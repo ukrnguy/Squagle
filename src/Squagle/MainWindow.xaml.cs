@@ -308,16 +308,55 @@ public sealed partial class MainWindow : Window
         return ring;
     }
 
-    private static Button ChromeButton(UIElement content, bool enabled = true) => new()
+    private static Button ChromeButton(UIElement content, bool enabled = true)
     {
-        Content = content,
-        Padding = new Thickness(0),
-        CornerRadius = new CornerRadius(6),
-        BorderThickness = new Thickness(0),
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-        VerticalAlignment = VerticalAlignment.Stretch,
-        IsEnabled = enabled,
-    };
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsEnabled = enabled,
+        };
+        Neutralize(button);
+        return button;
+    }
+
+    /// <summary>
+    /// Chrome stays neutral graphite: no filled tiles and no system accent colour. Orange is reserved
+    /// for "active or selected" and is applied by the ring around a tool, never by hover.
+    /// (Lightweight styling has to be set on each control; app-level overrides lose to the control library.)
+    /// </summary>
+    private static void Neutralize(Control control)
+    {
+        var clear = B(C(0x00000000));
+        var hover = B(C(0xFF232326));
+        var pressed = B(C(0xFF2A2A2E));
+        var r = control.Resources;
+        foreach (var prefix in new[] { "Button", "ToggleButton" })
+        {
+            r[prefix + "Background"] = clear;
+            r[prefix + "BackgroundPointerOver"] = hover;
+            r[prefix + "BackgroundPressed"] = pressed;
+            r[prefix + "BackgroundDisabled"] = clear;
+            r[prefix + "BorderBrush"] = clear;
+            r[prefix + "BorderBrushPointerOver"] = clear;
+            r[prefix + "BorderBrushPressed"] = clear;
+            r[prefix + "BorderBrushDisabled"] = clear;
+        }
+        r["ToggleButtonBackgroundChecked"] = clear;
+        r["ToggleButtonBackgroundCheckedPointerOver"] = hover;
+        r["ToggleButtonBackgroundCheckedPressed"] = pressed;
+        r["ToggleButtonBorderBrushChecked"] = clear;
+        r["ToggleButtonBorderBrushCheckedPointerOver"] = clear;
+        r["ToggleButtonBorderBrushCheckedPressed"] = clear;
+        r["ToggleButtonForegroundChecked"] = B(TextColor);
+        r["ToggleButtonForegroundCheckedPointerOver"] = B(TextColor);
+        r["ToggleButtonForegroundCheckedPressed"] = B(TextColor);
+        control.Background = clear;
+    }
 
     private Border ActionButton(string iconKey, string label, Action? onClick)
     {
@@ -370,6 +409,7 @@ public sealed partial class MainWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
+        Neutralize(_gridToggle);
         _gridToggle.Checked += (_, _) => SetGrid(true);
         _gridToggle.Unchecked += (_, _) => SetGrid(false);
         left.Children.Add(Ring(_gridToggle, "Grid (G)"));
@@ -396,6 +436,7 @@ public sealed partial class MainWindow : Window
         title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Prototype / ", Foreground = B(MutedColor) });
         title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Ink test page", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
         center.Children.Add(title);
+        _centerTitle = title;
 
         var searchContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         searchContent.Children.Add(new Viewbox { Width = 14, Height = 14, Child = Icon("search", MutedColor) });
@@ -414,6 +455,8 @@ public sealed partial class MainWindow : Window
         };
         ToolTipService.SetToolTip(search, "Search arrives in a later milestone");
         center.Children.Add(search);
+        _searchBox = search;
+        _searchLabel = searchContent;
 
         _diagToggle = new ToggleButton
         {
@@ -425,6 +468,7 @@ public sealed partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
         };
+        Neutralize(_diagToggle);
         _diagToggle.Checked += (_, _) => { if (_hud is not null) _hud.Visibility = Visibility.Visible; };
         _diagToggle.Unchecked += (_, _) => { if (_hud is not null) _hud.Visibility = Visibility.Collapsed; };
         var centerButtons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -446,6 +490,28 @@ public sealed partial class MainWindow : Window
         }
         Grid.SetColumn(right, 2);
         TopBarGrid.Children.Add(right);
+        TopBarGrid.SizeChanged += (_, _) => FitCentre();
+    }
+
+    private TextBlock _centerTitle = null!;
+    private Border _searchBox = null!;
+    private StackPanel _searchLabel = null!;
+
+    /// <summary>
+    /// The ribbons always keep every tool visible. When the window is narrow the centre gives way:
+    /// first the page title goes, then search shrinks to its icon.
+    /// </summary>
+    private void FitCentre()
+    {
+        double w = TopBarGrid.ActualWidth;
+        double target = _tablet ? 44 : 40;
+        // 18 ribbon buttons, 4 dividers, bar padding, then the two centre buttons and spacing.
+        double free = w - 18 * (target + 2) - 4 * 13 - 16 - 2 * (target + 2) - 24;
+        _centerTitle.Visibility = free > 400 ? Visibility.Visible : Visibility.Collapsed;
+        bool wideSearch = free > 230;
+        foreach (var child in _searchLabel.Children.Skip(1))
+            child.Visibility = wideSearch ? Visibility.Visible : Visibility.Collapsed;
+        _searchBox.Visibility = free > 40 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private Border ToolButton(ToolDef def)
@@ -595,6 +661,14 @@ public sealed partial class MainWindow : Window
     private CheckBox Option(string label, bool initial, Action<bool> changed)
     {
         var box = new CheckBox { Content = label, IsChecked = initial, FontSize = 12, MinHeight = 28, Padding = new Thickness(6, 4, 0, 0) };
+        var orange = B(OrangeColor);
+        foreach (var key in new[] { "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundFillCheckedPointerOver",
+                                    "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeChecked",
+                                    "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed" })
+            box.Resources[key] = orange;
+        foreach (var key in new[] { "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver",
+                                    "CheckBoxCheckGlyphForegroundCheckedPressed" })
+            box.Resources[key] = B(WindowColor);
         box.Checked += (_, _) => changed(true);
         box.Unchecked += (_, _) => changed(false);
         return box;
@@ -779,6 +853,7 @@ public sealed partial class MainWindow : Window
             ring.Width = _tablet ? 44 : 40;
             ring.Height = _tablet ? 44 : 40;
         }
+        if (_centerTitle is not null) FitCentre();
         UpdateBucket();
     }
 
