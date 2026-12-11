@@ -172,3 +172,57 @@ public sealed class StoreTests : IDisposable
         Assert.Contains("newer Squagle", ex.Message);
     }
 }
+
+public sealed class StoreEditTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "squagle-tests-" + Guid.NewGuid().ToString("N"));
+    private string File => Path.Combine(_dir, "Edit.sqn");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    private (NotebookStore, InkDocument) Open()
+    {
+        var store = NotebookStore.Open(File);
+        var doc = new InkDocument();
+        store.Attach(store.OpenLastPage().Id, doc);
+        return (store, doc);
+    }
+
+    [Fact]
+    public void Transform_recolor_replace_and_shapes_survive_a_restart()
+    {
+        var (store, doc) = Open();
+        var a = Line(0, 0);
+        var shape = new Stroke(0xFF5FA8F5, 1.6f, false, isShape: true);
+        shape.Add(new InkPoint(0, 0, 0.5f)); shape.Add(new InkPoint(100, 0, 0.5f));
+        var m = System.Numerics.Matrix3x2.CreateScale(1.5f);
+        using (store)
+        {
+            doc.Add(a); doc.Commit(new AddOp(new[] { a }));
+            doc.Add(shape); doc.Commit(new AddOp(new[] { shape }));
+            doc.Transform(new[] { a }, m); doc.Commit(new TransformOp(new[] { a }, m));
+            doc.Recolor(new[] { a }, new[] { 0xFFFF7A1Au }); doc.Commit(new RecolorOp(new[] { a }, 0xFFFF7A1Au, new[] { 0xFFEDEBE6u }));
+            var piece = Line(5, 5);
+            doc.Remove(shape); doc.Add(piece); doc.Commit(new ReplaceOp(new[] { shape }, new[] { piece }));
+        }
+        (store, doc) = Open();
+        using (store)
+        {
+            var a2 = doc.Strokes.First(s => s.Id == a.Id);
+            Assert.Equal(0xFFFF7A1Au, a2.Color);
+            Assert.Equal(3.6f, a2.Width, 3);
+            Assert.DoesNotContain(doc.Strokes, s => s.Id == shape.Id);
+            doc.Undo(); // replace
+            var back = doc.Strokes.First(s => s.Id == shape.Id);
+            Assert.True(back.IsShape);
+            doc.Undo(); // recolor
+            Assert.Equal(0xFFEDEBE6u, a2.Color);
+            doc.Undo(); // transform
+            Assert.Equal(2.4f, a2.Width, 3);
+        }
+    }
+}

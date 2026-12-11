@@ -28,12 +28,11 @@ namespace Squagle.Controls;
 ///  - the stroke being written, drawn on top and presented on every pen report.
 /// Paper and tiles are composed into one screen-sized bitmap that is reused until the view or the ink changes.
 /// </summary>
-public sealed class InkSurface : Grid
+public sealed partial class InkSurface : Grid
 {
     private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
     private static readonly Color Muted = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
 
-    private const float EraserRadius = 10f;  // screen DIPs
     private const int MaxTiles = 240;         // about 100 MB at 125% display scale
     private const double TileBudgetMs = 6;    // per frame, for drawing tiles that are not cached yet
     private const float RotateThreshold = 10 * MathF.PI / 180; // twist needed before the page starts rotating
@@ -73,7 +72,7 @@ public sealed class InkSurface : Grid
     private List<Stroke> _selection = new();
     private HashSet<Stroke> _selectionSet = new();
     private HashSet<Stroke>? _hidden;
-    private Vector2 _moveStart, _moveDelta;
+    private Vector2 _lastPenScreen;
     private ulong _lastPointTs, _newestTs, _strokeStartTs;
     private InkPoint? _predicted;
     private readonly Queue<(ulong Ts, Vector2 Pos)> _recent = new();
@@ -260,6 +259,7 @@ public sealed class InkSurface : Grid
         _selection = new List<Stroke>();
         _selectionSet = new HashSet<Stroke>();
         Render();
+        SelectionChanged?.Invoke();
     }
 
     public void DeleteSelection()
@@ -453,11 +453,11 @@ public sealed class InkSurface : Grid
                 ds.DrawImage(_dry);
                 ds.Transform = _view.WorldToScreen;
 
-                if (_gesture == Gesture.MoveSelection)
-                    foreach (var s in _selection)
-                        ds.DrawImage(InkRenderer.GetCache(_device, s), _moveDelta);
-
-                if (_wet is not null)
+                if (_wet is not null && _snapped is not null)
+                {
+                    DrawSnappedPreview(ds);
+                }
+                else if (_wet is not null)
                 {
                     var predicted = Prediction ? _predicted : null;
                     var color = _wet.Color.ToColor();
@@ -479,26 +479,18 @@ public sealed class InkSurface : Grid
                         ds.DrawLine(_lasso[i - 1], _lasso[i], Orange, 1.5f * px, Dashed);
                 }
 
-                if (_selection.Count > 0 && InkDocument.Union(_selection) is { IsEmpty: false } b)
-                {
-                    float left = b.X + _moveDelta.X - 4 * px, top = b.Y + _moveDelta.Y - 4 * px;
-                    float right = left + b.Width + 8 * px, bottom = top + b.Height + 8 * px;
-                    ds.DrawRectangle(left, top, right - left, bottom - top, Orange, 1.2f * px, Dashed);
-                    float hs = 8 * px;
-                    foreach (var c in new[] { new Vector2(left, top), new Vector2(right, top), new Vector2(left, bottom), new Vector2(right, bottom) })
-                    {
-                        ds.FillRectangle(c.X - hs / 2, c.Y - hs / 2, hs, hs, PaperRenderer.Paper);
-                        ds.DrawRectangle(c.X - hs / 2, c.Y - hs / 2, hs, hs, Orange, px);
-                    }
-                }
+                DrawSelection(ds);
 
                 ds.Transform = Matrix3x2.Identity;
                 _hoverRingShown = false;
                 if (_hoverScreen is { } hover && ShowsEraserRing())
                 {
-                    ds.DrawCircle(hover, EraserRadius, Muted, 1f);
+                    ds.DrawCircle(hover, EraserSize, Muted, 1f);
                     _hoverRingShown = true;
                 }
+                DrawRuler(ds);
+                DrawSelectionLabel(ds);
+                DrawConstraintLabel(ds, _lastPenScreen);
             }
 
             _swap.Present(syncInterval);
@@ -647,6 +639,7 @@ public sealed class InkSurface : Grid
         InvalidateDry();
         Render();
         ViewChanged?.Invoke(settled);
+        if (_selection.Count > 0) SelectionChanged?.Invoke();
     }
 
     /// <summary>Fingers lifted, or the wheel stopped: snap the rotation straight if close, and re-tile sharp.</summary>
@@ -905,24 +898,14 @@ public sealed class InkSurface : Grid
         }
 
         var tool = EffectiveTool(pt.Properties);
-        var world = ToWorld(pt.Position);
+        var screen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
+        var world = _view.ToWorld(screen);
+        _lastPenScreen = screen;
+        _constraint = Constraint.None;
 
         if (_selection.Count > 0)
         {
-            if (tool != InkTool.Eraser && InkDocument.Union(_selection) is { IsEmpty: false } b)
-            {
-                float pad = 12f / _view.Scale;
-                if (world.X >= b.X - pad && world.X <= b.X + b.Width + pad && world.Y >= b.Y - pad && world.Y <= b.Y + b.Height + pad)
-                {
-                    _gesture = Gesture.MoveSelection;
-                    _moveStart = world;
-                    _moveDelta = Vector2.Zero;
-                    Diagnostics.Gesture = "Moving selection";
-                    HideSelectionForMove();
-                    Render();
-                    return;
-                }
-            }
+            if (TryBeginSelectionGesture(screen, world, tool)) return;
             ClearSelection();
         }
 
@@ -932,6 +915,9 @@ public sealed class InkSurface : Grid
             case InkTool.Highlighter:
             {
                 var preset = tool == InkTool.Highlighter ? Highlighter : Pen;
+                PickConstraint(screen);
+                if (_constraint != Constraint.None) world = _view.ToWorld(Constrain(screen));
+                if (_constraint == Constraint.None) ArmHold(screen); else _snapped = null;
                 _wet = new Stroke(preset.Color, preset.Width, tool == InkTool.Highlighter);
                 _wet.Add(Sample(world, pt));
                 _recent.Enqueue((pt.Timestamp, world));
@@ -942,9 +928,8 @@ public sealed class InkSurface : Grid
             }
             case InkTool.Eraser:
                 _gesture = Gesture.Erase;
-                _erased.Clear();
-                _hoverScreen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
-                EraseAt(world);
+                _hoverScreen = screen;
+                BeginErase(world);
                 Diagnostics.Gesture = "Erasing";
                 break;
             case InkTool.Lasso:
@@ -969,13 +954,19 @@ public sealed class InkSurface : Grid
             if (!p.IsInContact || p.Timestamp <= _lastPointTs) continue;
             _lastPointTs = p.Timestamp;
             _newestTs = p.Timestamp;
-            var world = ToWorld(p.Position);
+            var screen = new Vector2((float)p.Position.X, (float)p.Position.Y);
+            _lastPenScreen = screen;
+            var world = _view.ToWorld(_gesture == Gesture.Ink ? Constrain(screen) : screen);
             added++;
 
             switch (_gesture)
             {
+                case Gesture.Ink when _wet is not null && _snapped is not null:
+                    UpdateSnappedLine(world);
+                    break;
                 case Gesture.Ink when _wet is not null:
                 {
+                    PenMovedWhileInking(screen);
                     var last = _wet.Points[^1];
                     if (Math.Abs(last.X - world.X) < 0.01f && Math.Abs(last.Y - world.Y) < 0.01f) continue;
                     _wet.Add(Sample(world, p));
@@ -991,7 +982,7 @@ public sealed class InkSurface : Grid
                     _lasso.Add(world);
                     break;
                 case Gesture.MoveSelection:
-                    _moveDelta = world - _moveStart;
+                    ContinueSelectionGesture(world);
                     break;
             }
         }
@@ -1030,61 +1021,47 @@ public sealed class InkSurface : Grid
     {
         var gesture = _gesture;
         _gesture = Gesture.None;
+        _holdTimer?.Stop();
         switch (gesture)
         {
             case Gesture.Ink when _wet is not null:
             {
                 var stroke = _wet;
+                var snapped = _snapped;
                 _wet = null;
+                _snapped = null;
                 Document.Add(stroke);
                 Document.Commit(new AddOp(new[] { stroke }));
-                break;
-            }
-            case Gesture.Erase when _erased.Count > 0:
-                Document.Commit(new EraseOp(_erased.ToList()));
-                break;
-            case Gesture.Lasso:
-                _selection = Document.Strokes.Where(s => InkGeometry.IsLassoed(s, _lasso)).ToList();
-                _selectionSet = new HashSet<Stroke>(_selection);
-                Diagnostics.Log($"Lasso selected {_selection.Count} stroke(s)");
-                break;
-            case Gesture.MoveSelection:
-            {
-                var delta = _moveDelta;
-                _moveDelta = Vector2.Zero;
-                ShowHidden();
-                if (delta.LengthSquared() > 0.0001f)
+                if (snapped is not null)
                 {
-                    var moved = _selection.ToList();
-                    Document.Translate(moved, delta.X, delta.Y);
-                    Document.Commit(new MoveOp(moved, delta.X, delta.Y));
+                    // Two undo steps: the first undo brings back the hand-drawn stroke.
+                    var shape = BuildShape(stroke, snapped);
+                    Document.Remove(stroke);
+                    Document.Add(shape);
+                    Document.Commit(new ReplaceOp(new[] { stroke }, new[] { shape }));
                 }
                 break;
             }
+            case Gesture.Erase:
+                EndErase();
+                break;
+            case Gesture.Lasso:
+                Select(Document.Strokes.Where(s => InkGeometry.IsLassoed(s, _lasso)));
+                Diagnostics.Log($"Lasso selected {_selection.Count} stroke(s)");
+                break;
+            case Gesture.MoveSelection:
+                EndSelectionGesture();
+                break;
         }
 
         _wet = null;
+        _snapped = null;
+        _constraint = Constraint.None;
         _lasso.Clear();
-        _erased.Clear();
         _predicted = null;
-        _moveDelta = Vector2.Zero;
         _newestTs = 0;
         Diagnostics.Gesture = "-";
         Render();
-    }
-
-    private void EraseAt(Vector2 world)
-    {
-        float r = EraserRadius / _view.Scale;
-        List<Stroke>? hits = null;
-        for (int i = Document.Strokes.Count - 1; i >= 0; i--)
-        {
-            var s = Document.Strokes[i];
-            if (InkGeometry.HitStroke(s, world, r)) (hits ??= new()).Add(s);
-        }
-        if (hits is null) return;
-        _erased.AddRange(hits);
-        Document.Remove(hits);
     }
 
     // ------------------------------------------------------------------ touch (navigation only)
@@ -1092,6 +1069,8 @@ public sealed class InkSurface : Grid
     private void TouchPressed(PointerRoutedEventArgs e, PointerPoint pt)
     {
         uint id = e.Pointer.PointerId;
+        var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
+        if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
         if (_gesture != Gesture.None || PenNear)
         {
             Reject(id, "pen in range");
@@ -1136,9 +1115,10 @@ public sealed class InkSurface : Grid
     private void TouchMoved(PointerRoutedEventArgs e)
     {
         uint id = e.Pointer.PointerId;
-        if (_rejectedTouches.Contains(id) || !_touches.ContainsKey(id)) return;
         var pt = e.GetCurrentPoint(this);
         var pos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
+        if (RulerTouchMoved(id, pos)) return;
+        if (_rejectedTouches.Contains(id) || !_touches.ContainsKey(id)) return;
         _touches[id] = pos;
         _touchTravel = Math.Max(_touchTravel, Vector2.Distance(pos, _touchStart[id]));
 
@@ -1177,6 +1157,7 @@ public sealed class InkSurface : Grid
 
     private void TouchReleased(uint id)
     {
+        if (RulerTouchReleased(id)) return;
         if (_rejectedTouches.Remove(id)) return;
         if (!_touches.Remove(id)) return;
         _touchOrder.Remove(id);

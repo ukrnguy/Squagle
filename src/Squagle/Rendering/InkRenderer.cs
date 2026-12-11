@@ -30,7 +30,7 @@ public static class InkRenderer
         }
         else
         {
-            DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, false, null);
+            DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, s.IsShape, null);
         }
     }
 
@@ -49,16 +49,17 @@ public static class InkRenderer
 
     /// <summary>
     /// Draws a pressure-varying polyline as round-capped segments.
+    /// <paramref name="even"/> draws one width throughout (highlighter and shapes).
     /// <paramref name="predicted"/> optionally extends the end with a predicted point (not stored).
     /// </summary>
     public static void DrawPoints(CanvasDrawingSession ds, IReadOnlyList<InkPoint> pts, Color color, float width,
-        bool highlighter, InkPoint? predicted)
+        bool even, InkPoint? predicted)
     {
         if (pts.Count == 0) return;
 
         if (pts.Count == 1 && predicted is null)
         {
-            ds.FillCircle(pts[0].Position, Stroke.WidthFor(width, highlighter, pts[0].Pressure) / 2, color);
+            ds.FillCircle(pts[0].Position, Stroke.WidthFor(width, even, pts[0].Pressure) / 2, color);
             return;
         }
 
@@ -66,14 +67,14 @@ public static class InkRenderer
         {
             var a = pts[i - 1];
             var b = pts[i];
-            float w = (Stroke.WidthFor(width, highlighter, a.Pressure) + Stroke.WidthFor(width, highlighter, b.Pressure)) / 2;
+            float w = (Stroke.WidthFor(width, even, a.Pressure) + Stroke.WidthFor(width, even, b.Pressure)) / 2;
             ds.DrawLine(a.Position, b.Position, color, w, Round);
         }
 
         if (predicted is { } p)
         {
             var last = pts[^1];
-            float w = Stroke.WidthFor(width, highlighter, last.Pressure);
+            float w = Stroke.WidthFor(width, even, last.Pressure);
             ds.DrawLine(last.Position, p.Position, color, w, Round);
         }
     }

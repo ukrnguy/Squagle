@@ -7,9 +7,12 @@ Built so far:
 
 - **M0, pen and ink prototype** (done): ink smoother than OneNote on the HP OmniBook, the pen never pans,
   no pop-ups, palm rejection, pen buttons and the tool wheel.
-- **M1, canvas engine** (this build): your notes are saved as you write, reopen where you left off with
+- **M1, canvas engine** (done): your notes are saved as you write, reopen where you left off with
   undo history intact, stacked Letter or A4 sheets or an infinite canvas, paper templates, two-finger
   rotate, and a tile cache so busy pages pan and zoom at 60 fps.
+- **M2, editing and precision** (this build): hold-to-snap shapes with grid and 15° snapping, lasso
+  move, resize, rotate and recolour with alignment guides, copy, cut, paste and duplicate, a pixel eraser,
+  and a ruler and protractor that pen strokes follow.
 
 ## What it does
 
@@ -23,11 +26,16 @@ Built so far:
 | Two fingers | Pinch zoom and pan; a deliberate twist rotates the page, and it snaps straight when close |
 | Two-finger tap / three-finger tap | Undo / redo |
 | Rest your palm while writing | Ignored. Touches are ignored while the pen is near the screen, and big contacts are treated as palms. |
+| Hold the pen still at the end of a stroke | The stroke snaps to a clean line, circle, ellipse, rectangle, triangle, arc or polyline; with Snap on, corners land on grid crossings |
+| Lasso, then drag a corner / the round handle | Resize / rotate the selection (15° steps); drag inside to move, with alignment guides |
+| Tap the active eraser | Eraser options: whole strokes or only what it touches, and size |
+| Ruler button (or R) | A ruler or protractor; one finger moves it, two turn it; pen strokes along an edge follow it |
 | Paper button (top left) | Pages or infinite canvas; engineering grid, lined, dots or blank; Letter or A4 |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
 Keyboard: `Ctrl+Z` undo, `Ctrl+Y` redo, `P` white pen, `H` highlighter, `E` eraser, `V` lasso,
-`G` show or hide the paper pattern, `Delete` delete selection, `Esc` close wheel / clear selection,
+`G` show or hide the paper pattern, `S` snap to grid, `R` ruler, `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copy, cut,
+paste, `Ctrl+D` duplicate, `Ctrl+A` select all, `Delete` delete selection, `Esc` close wheel / clear selection,
 `Ctrl+0` straighten and fit the page, `F11` full screen, `F12` show or hide the test panel.
 
 ## Where your notes are
@@ -89,6 +97,8 @@ See [docs/TESTING.md](docs/TESTING.md) for the current milestone's step-by-step 
 | `src/Squagle/Controls/InkSurface.cs` | The writing surface: pen, touch and mouse routing, palm rejection, pen buttons, pan, zoom and rotate, composing paper and ink |
 | `src/Squagle/Rendering/` | Win2D drawing of strokes (`InkRenderer`), paper and sheets (`PaperRenderer`), the ink tile cache (`TileCache`) |
 | `src/Squagle.Core/Ink/` | Strokes, the page document in stacking order, undo and redo, hit testing (no Windows dependencies) |
+| `src/Squagle.Core/Precision/` | Shape recogniser, grid and angle snapping, alignment guides, the pixel eraser's cutting |
+| `src/Squagle/Controls/InkSurface.Editing.cs` | Selection handles, clipboard, hold-to-snap, pixel eraser, ruler and protractor |
 | `src/Squagle.Core/Pages/` | Page modes, paper patterns and sheet sizes |
 | `src/Squagle.Core/Storage/` | The notebook file: schema, migrations, packed stroke points, autosave and the saved undo history |
 | `tests/Squagle.Core.Tests/` | Unit tests for the model, undo, page geometry and the file (round trip, force quit, purge, load time) |

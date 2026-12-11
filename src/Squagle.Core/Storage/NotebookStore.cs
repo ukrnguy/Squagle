@@ -23,6 +23,7 @@ public sealed class NotebookStore : IDisposable
 
     private const int ElementStroke = 1;
     private const int FlagHighlighter = 1;
+    private const int FlagShape = 2;
 
     private readonly SqliteConnection _db;
     private readonly object _dbLock = new();
@@ -201,8 +202,9 @@ public sealed class NotebookStore : IDisposable
                     string id = r.GetString(0);
                     try
                     {
+                        long flags = r.GetInt64(4);
                         var s = new Stroke(Guid.Parse(id), r.GetInt64(1), (uint)r.GetInt64(2), r.GetFloat(3),
-                            (r.GetInt64(4) & FlagHighlighter) != 0);
+                            (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0);
                         s.AddRange(StrokeCodec.Decode((byte[])r.GetValue(5)));
                         if (s.Points.Count == 0) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
@@ -242,11 +244,15 @@ public sealed class NotebookStore : IDisposable
                     long seq = r.GetInt64(0);
                     nextOp = Math.Max(nextOp, seq + 1);
                     if (!refs.TryGetValue(seq, out var strokes) || strokes.Count == 0) continue;
+                    byte[] data = r.IsDBNull(3) ? Array.Empty<byte>() : (byte[])r.GetValue(3);
                     InkOp? op = (InkOpKind)r.GetInt32(1) switch
                     {
                         InkOpKind.Add => new AddOp(strokes),
                         InkOpKind.Erase => new EraseOp(strokes),
-                        InkOpKind.Move when !r.IsDBNull(3) => DecodeMove(strokes, (byte[])r.GetValue(3)),
+                        InkOpKind.Move => DecodeMove(strokes, data),
+                        InkOpKind.Transform => OpCodec.DecodeTransform(strokes, data),
+                        InkOpKind.Recolor => OpCodec.DecodeRecolor(strokes, data),
+                        InkOpKind.Replace => OpCodec.DecodeReplace(strokes, data),
                         _ => null,
                     };
                     if (op is null) continue;
@@ -287,6 +293,7 @@ public sealed class NotebookStore : IDisposable
     private static MoveOp? DecodeMove(IReadOnlyList<Stroke> strokes, byte[] data)
     {
         if (data.Length < 8) return null;
+        if (data.Length < 8) return null;
         return new MoveOp(strokes, BinaryPrimitives.ReadSingleLittleEndian(data), BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(4)));
     }
 
@@ -302,7 +309,8 @@ public sealed class NotebookStore : IDisposable
                 foreach (var s in change.Strokes)
                 {
                     if (_persisted.Add(s.Id))
-                        inserts.Add((Key(s.Id), s.Seq, s.Color, s.Width, s.IsHighlighter ? FlagHighlighter : 0, s.Bounds, StrokeCodec.Encode(s.Points)));
+                        inserts.Add((Key(s.Id), s.Seq, s.Color, s.Width, (s.IsHighlighter ? FlagHighlighter : 0) | (s.IsShape ? FlagShape : 0),
+                            s.Bounds, StrokeCodec.Encode(s.Points)));
                     else
                         restores.Add((Key(s.Id), s.Seq));
                 }
@@ -350,18 +358,30 @@ public sealed class NotebookStore : IDisposable
                 });
                 break;
             }
+            case StrokeChangeKind.Restyled:
+            {
+                var rows = change.Strokes.Select(s => (Id: Key(s.Id), Color: (long)s.Color)).ToList();
+                Enqueue(tx =>
+                {
+                    using var cmd = Command(_db, tx, "UPDATE elements SET color = $c WHERE id = $id");
+                    var pid = Param(cmd, "$id"); var pc = Param(cmd, "$c");
+                    foreach (var e in rows) { pid.Value = e.Id; pc.Value = e.Color; cmd.ExecuteNonQuery(); }
+                    Touch(tx, page);
+                });
+                break;
+            }
             case StrokeChangeKind.Moved:
             {
-                var rows = change.Strokes.Select(s => (Id: Key(s.Id), B: s.Bounds, Body: StrokeCodec.Encode(s.Points))).ToList();
+                var rows = change.Strokes.Select(s => (Id: Key(s.Id), B: s.Bounds, W: s.Width, Body: StrokeCodec.Encode(s.Points))).ToList();
                 Enqueue(tx =>
                 {
                     using var cmd = Command(_db, tx,
-                        "UPDATE elements SET body = $b, min_x = $x0, min_y = $y0, max_x = $x1, max_y = $y1 WHERE id = $id");
-                    var pid = Param(cmd, "$id"); var pb = Param(cmd, "$b"); var x0 = Param(cmd, "$x0");
+                        "UPDATE elements SET body = $b, width = $w, min_x = $x0, min_y = $y0, max_x = $x1, max_y = $y1 WHERE id = $id");
+                    var pid = Param(cmd, "$id"); var pb = Param(cmd, "$b"); var pw = Param(cmd, "$w"); var x0 = Param(cmd, "$x0");
                     var y0 = Param(cmd, "$y0"); var x1 = Param(cmd, "$x1"); var y1 = Param(cmd, "$y1");
                     foreach (var e in rows)
                     {
-                        pid.Value = e.Id; pb.Value = e.Body; x0.Value = e.B.X; y0.Value = e.B.Y; x1.Value = e.B.Right; y1.Value = e.B.Bottom;
+                        pid.Value = e.Id; pb.Value = e.Body; pw.Value = e.W; x0.Value = e.B.X; y0.Value = e.B.Y; x1.Value = e.B.Right; y1.Value = e.B.Bottom;
                         cmd.ExecuteNonQuery();
                     }
                     Touch(tx, page);
@@ -382,13 +402,7 @@ public sealed class NotebookStore : IDisposable
                 var discarded = change.Discarded.Select(o => o.Id).ToList();
                 var ids = change.Op.Strokes.Select(s => Key(s.Id)).ToList();
                 int kind = (int)change.Op.Kind;
-                byte[]? data = null;
-                if (change.Op is MoveOp m)
-                {
-                    data = new byte[8];
-                    BinaryPrimitives.WriteSingleLittleEndian(data, m.Dx);
-                    BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(4), m.Dy);
-                }
+                byte[]? data = OpCodec.Encode(change.Op);
                 Enqueue(tx =>
                 {
                     foreach (var d in discarded)
