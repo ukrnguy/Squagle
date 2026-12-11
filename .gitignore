@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+AppPackages/
+BundleArtifacts/
+*.user
+*.suo
+.vs/
+*.binlog
+TestResults/
+artifacts/

@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }}
+
+      - name: Publish ready-to-run folder
+        shell: pwsh
+        run: |
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          dotnet publish src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -r $rid --self-contained -o publish/Squagle-${{ matrix.platform }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Squagle-${{ matrix.platform }}
+          path: publish/Squagle-${{ matrix.platform }}
+          retention-days: 30

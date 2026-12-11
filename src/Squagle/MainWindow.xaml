@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Squagle.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Squagle.Controls"
+    Title="Squagle">
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Title strip: Windows draws the caption buttons on the right. Shows Mica when UI effects are on. -->
+        <Grid x:Name="TitleStrip" Height="32" Background="Transparent">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="8">
+                <Viewbox x:Name="LogoBox" Width="16" Height="16" />
+                <TextBlock Text="Squagle" FontSize="12" FontWeight="SemiBold" Foreground="#FFEDEBE6" />
+                <TextBlock Text="ink prototype" FontSize="12" Foreground="#FF8E8A84" />
+            </StackPanel>
+        </Grid>
+
+        <!-- The one 48 px top bar: page ribbon (left, free hand), title and search (centre), writing ribbon (right, pen hand). Filled in code. -->
+        <Border x:Name="TopBar" Grid.Row="1" Height="48" Background="#FF151517" BorderBrush="#FF2C2C30" BorderThickness="0,1,0,1">
+            <Grid x:Name="TopBarGrid" Padding="8,0,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="Stage" Grid.Row="2">
+            <controls:InkSurface x:Name="Surface" />
+            <Canvas x:Name="WheelLayer" />
+        </Grid>
+    </Grid>
+</Window>
