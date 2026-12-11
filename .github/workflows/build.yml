@@ -22,11 +22,17 @@ jobs:
       - name: Build
         run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }}
 
-      - name: Publish ready-to-run folder
+      # The build output is already a complete, self-contained app (the same folder Visual Studio runs
+      # with F5). `dotnet publish` leaves out the app's resources.pri and compiled XAML for unpackaged
+      # WinUI apps, so we ship the build output instead.
+      - name: Collect ready-to-run folder
         shell: pwsh
         run: |
           $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
-          dotnet publish src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -r $rid --self-contained -o publish/Squagle-${{ matrix.platform }}
+          $out = "src/Squagle/bin/${{ matrix.platform }}/Release/net10.0-windows10.0.22621.0/$rid"
+          New-Item -ItemType Directory -Force publish | Out-Null
+          Copy-Item -Recurse $out publish/Squagle-${{ matrix.platform }}
+          Get-ChildItem publish/Squagle-${{ matrix.platform }} -Filter *.pri | Format-Table Name, Length
 
       - name: Smoke test (app starts and stays up)
         if: matrix.platform == 'x64'
@@ -43,7 +49,21 @@ jobs:
             throw "Squagle exited during startup with code $($p.ExitCode)"
           }
           "Squagle is running (window: '$($p.MainWindowTitle)')"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots/startup.png")
           Stop-Process -Id $p.Id
+
+      - name: Upload screenshot
+        if: matrix.platform == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: screenshots
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
