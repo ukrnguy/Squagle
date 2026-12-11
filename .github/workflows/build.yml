@@ -35,6 +35,8 @@ jobs:
           $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
           Start-Sleep -Seconds 20
           if ($p.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
             Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Format-List TimeCreated, Message
             throw "Squagle exited during startup with code $($p.ExitCode)"
           }
