@@ -3,11 +3,15 @@
 A pen-first notebook for engineering coursework, for Windows. The rule that drives everything:
 **the pen writes, fingers move the page, and nothing happens that you didn't ask for.**
 
-This repository currently holds **milestone 1: the pen and ink prototype**. It exists to answer one
-question on the real device (HP OmniBook 2-in-1 with the HP Tilt Pen 2.0): does writing feel at least
-as good as OneNote, with none of OneNote's pen problems? If yes, we keep building natively on WinUI 3.
+Built so far:
 
-## What the prototype does
+- **M0, pen and ink prototype** (done): ink smoother than OneNote on the HP OmniBook, the pen never pans,
+  no pop-ups, palm rejection, pen buttons and the tool wheel.
+- **M1, canvas engine** (this build): your notes are saved as you write, reopen where you left off with
+  undo history intact, stacked Letter or A4 sheets or an infinite canvas, paper templates, two-finger
+  rotate, and a tile cache so busy pages pan and zoom at 60 fps.
+
+## What it does
 
 | You do | What happens |
 | --- | --- |
@@ -16,22 +20,27 @@ as good as OneNote, with none of OneNote's pen problems? If yes, we keep buildin
 | Hold the **upper** pen button while writing | Lasso select, only while held. Then drag the selection with the pen to move it. |
 | Tap the **upper** button while hovering | Tool wheel at the pen tip. Same tools, same order as the top-right ribbon. |
 | One finger | Pan |
-| Two fingers | Pinch zoom and pan |
+| Two fingers | Pinch zoom and pan; a deliberate twist rotates the page, and it snaps straight when close |
 | Two-finger tap / three-finger tap | Undo / redo |
 | Rest your palm while writing | Ignored. Touches are ignored while the pen is near the screen, and big contacts are treated as palms. |
+| Paper button (top left) | Pages or infinite canvas; engineering grid, lined, dots or blank; Letter or A4 |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
 Keyboard: `Ctrl+Z` undo, `Ctrl+Y` redo, `P` white pen, `H` highlighter, `E` eraser, `V` lasso,
-`G` grid, `Delete` delete selection, `Esc` close wheel / clear selection, `Ctrl+0` reset zoom,
-`F11` full screen, `F12` show or hide the test panel.
+`G` show or hide the paper pattern, `Delete` delete selection, `Esc` close wheel / clear selection,
+`Ctrl+0` straighten and fit the page, `F11` full screen, `F12` show or hide the test panel.
 
-The top bar follows the approved design: page tools on the left (free hand), title and search in the
-centre, writing tools on the right (pen hand), favourite pens nearest the corner. Tools that belong to
-later milestones are shown dimmed so the layout can be judged, but they do nothing yet.
+## Where your notes are
 
-The **test panel** (bottom left) shows what the pen reports live (pressure, tilt, which button signal is
-on), the measured input-to-screen time, palm contacts ignored, and whether Windows says the laptop is in
-laptop or tablet mode. **Copy report** puts a summary on the clipboard to paste back into the project.
+Each notebook is one file, `Documents\Squagle\Notebooks\My notebook.sqn` (a SQLite database). If your
+Documents folder is synced by OneDrive, the live file goes to `%LOCALAPPDATA%\Squagle\Notebooks` instead,
+because sync tools can corrupt a database that is open. Every change is written within about a quarter of
+a second, on a background thread, so a crash loses at most the last moment of ink. The undo history is
+saved with the ink (up to 2,000 steps per page).
+
+The **test panel** (bottom left) shows what the pen reports live, draw time, pan and zoom frame times,
+tile cache use, save timing and start-up time. **Copy report** puts a summary on the clipboard to paste
+back into the project.
 
 ## Run it
 
@@ -71,15 +80,18 @@ You only need to do steps 1 to 3 once.
 
 ## Test checklist
 
-See [docs/TESTING.md](docs/TESTING.md) for the step-by-step test and what to report back.
+See [docs/TESTING.md](docs/TESTING.md) for the current milestone's step-by-step test and what to report back.
 
 ## Code layout
 
 | Path | What's in it |
 | --- | --- |
-| `src/Squagle/Controls/InkSurface.cs` | The writing surface: pen, touch and mouse routing, palm rejection, pen buttons, pan and zoom, rendering |
-| `src/Squagle/Ink/InkModel.cs` | Strokes, the page document, undo and redo operations, hit testing |
-| `src/Squagle/Ink/InkRenderer.cs` | Win2D drawing of strokes and the grid |
+| `src/Squagle/Controls/InkSurface.cs` | The writing surface: pen, touch and mouse routing, palm rejection, pen buttons, pan, zoom and rotate, composing paper and ink |
+| `src/Squagle/Rendering/` | Win2D drawing of strokes (`InkRenderer`), paper and sheets (`PaperRenderer`), the ink tile cache (`TileCache`) |
+| `src/Squagle.Core/Ink/` | Strokes, the page document in stacking order, undo and redo, hit testing (no Windows dependencies) |
+| `src/Squagle.Core/Pages/` | Page modes, paper patterns and sheet sizes |
+| `src/Squagle.Core/Storage/` | The notebook file: schema, migrations, packed stroke points, autosave and the saved undo history |
+| `tests/Squagle.Core.Tests/` | Unit tests for the model, undo, page geometry and the file (round trip, force quit, purge, load time) |
 | `src/Squagle/Ink/InkDiagnostics.cs` | Live pen numbers, latency samples per mode, the copyable report |
 | `src/Squagle/MainWindow.xaml(.cs)` | Window, top bar, tool wheel, test panel, laptop and tablet layout, UI effects |
 | `src/Squagle/Platform/NativeMethods.cs` | Tablet-mode detection and turning off Windows' pen ripple and press-and-hold ring |
@@ -97,5 +109,9 @@ See [docs/TESTING.md](docs/TESTING.md) for the step-by-step test and what to rep
   step is to try the experimental OS `InkCanvas` wet-ink path, then the Tauri fallback in the plan.
 - No `ScrollViewer` and no text boxes exist in the writing view, so the pen has nothing to pan and
   Windows has nothing to open a handwriting panel for.
-- The **Build** GitHub workflow compiles x64 and ARM64 on Windows for every push and uploads the
-  ready-to-run folders.
+- **Tile cache:** finished ink is pre-drawn into 256-DIP tiles at the current zoom and rotation. Panning
+  copies tiles; pinch-zoom and rotate stretch them, and once your fingers lift a sharp set is drawn a few
+  tiles per frame with the stretched set shown underneath. A new stroke is drawn straight onto the tiles
+  it touches, so writing never redraws the page.
+- The **Build** GitHub workflow runs the unit tests, compiles x64 and ARM64 on Windows for every push,
+  starts the app, kills it, checks that it reopens its notebook, and uploads the ready-to-run folders.

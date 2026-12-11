@@ -10,6 +10,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Squagle.Controls;
 using Squagle.Ink;
+using Squagle.Pages;
+using Squagle.Storage;
 using Squagle.Platform;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
@@ -20,8 +22,8 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 namespace Squagle;
 
 /// <summary>
-/// Main window for the ink prototype: the slim top bar from the design, the writing surface,
-/// the pen tool wheel, and a diagnostics panel for the device test.
+/// Main window: the slim top bar from the design, the writing surface, the pen tool wheel,
+/// and a test panel for device runs. Opens the notebook file and returns to the last page and position.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -65,9 +67,9 @@ public sealed partial class MainWindow : Window
         ["close"] = ["M6,6 L14,14 M14,6 L6,14"],
     };
 
-    private static readonly PenPreset PenBlue = new("Blue 0.3 mm", C(0xFF5FA8F5), 1.6f);
-    private static readonly PenPreset PenOrange = new("Orange 0.5 mm", C(0xFFFF7A1A), 2.4f);
-    private static readonly PenPreset PenWhite = new("White 0.5 mm", C(0xFFEDEBE6), 2.4f);
+    private static readonly PenPreset PenBlue = new("Blue 0.3 mm", 0xFF5FA8F5, 1.6f);
+    private static readonly PenPreset PenOrange = new("Orange 0.5 mm", 0xFFFF7A1A, 2.4f);
+    private static readonly PenPreset PenWhite = new("White 0.5 mm", 0xFFEDEBE6, 2.4f);
 
     /// <summary>One tool in the writing ribbon and tool wheel, in ribbon order from the corner inward.</summary>
     private sealed record ToolDef(string Key, string Label, string Shortcut, PenPreset? Pen, InkTool? Tool, string? IconKey);
@@ -88,6 +90,10 @@ public sealed partial class MainWindow : Window
     private const double WheelSize = 236;
 
     private readonly InkSurface Surface;
+    private NotebookStore? _store;
+    private PageRecord? _page;
+    private string _storeStatus = "not opened";
+    private double _startupMs = double.NaN;
     private Grid TitleStrip = null!;
     private Viewbox LogoBox = null!;
     private Border TopBar = null!;
@@ -144,7 +150,14 @@ public sealed partial class MainWindow : Window
         Surface.Pen = PenWhite;
         Surface.ToolWheelRequested += OpenWheel;
         Surface.ToolWheelDismissRequested += CloseWheel;
-        Surface.ViewChanged += ShowZoomBadge;
+        Surface.ViewChanged += OnViewChanged;
+        Surface.FirstCompleteFrame += () =>
+        {
+            _startupMs = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+            Surface.Diagnostics.Log($"Start to last page: {_startupMs:0} ms");
+        };
+        OpenNotebook();
+        Closed += (_, _) => CloseNotebook();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -381,7 +394,7 @@ public sealed partial class MainWindow : Window
         left.Children.Add(ActionButton("undo", "Undo (Ctrl+Z, or tap with two fingers)", () => Surface.Undo()));
         left.Children.Add(ActionButton("redo", "Redo (Ctrl+Y, or tap with three fingers)", () => Surface.Redo()));
         left.Children.Add(Divider());
-        left.Children.Add(ActionButton("paper", "Paper and template", null));
+        left.Children.Add(BuildPaperButton());
 
         // Grid works in the prototype: it is the precision aid, so it uses yellow when on.
         _gridIcon = Icon("grid", YellowColor);
@@ -433,8 +446,10 @@ public sealed partial class MainWindow : Window
             Spacing = 12,
         };
         var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
-        title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Prototype / ", Foreground = B(MutedColor) });
-        title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Ink test page", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
+        _notebookRun = new Microsoft.UI.Xaml.Documents.Run { Text = "Squagle / ", Foreground = B(MutedColor) };
+        _pageRun = new Microsoft.UI.Xaml.Documents.Run { Text = "", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) };
+        title.Inlines.Add(_notebookRun);
+        title.Inlines.Add(_pageRun);
         center.Children.Add(title);
         _centerTitle = title;
 
@@ -494,6 +509,7 @@ public sealed partial class MainWindow : Window
     }
 
     private TextBlock _centerTitle = null!;
+    private Microsoft.UI.Xaml.Documents.Run _notebookRun = null!, _pageRun = null!;
     private Border _searchBox = null!;
     private StackPanel _searchLabel = null!;
 
@@ -518,7 +534,7 @@ public sealed partial class MainWindow : Window
     {
         bool works = def.Tool is not null;
         UIElement content = def.Pen is { } pen
-            ? PenSwatch(pen.Color, pen.Width < 2 ? 4 : 5)
+            ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5)
             : Icon(def.IconKey!, works ? TextColor : DisabledColor);
         var button = ChromeButton(content, works);
         if (works) button.Click += (_, _) => SelectTool(def.Key);
@@ -580,7 +596,7 @@ public sealed partial class MainWindow : Window
             double x = c + radius * Math.Cos(angle) - size / 2;
             double y = c + radius * Math.Sin(angle) - size / 2;
             bool works = def.Tool is not null;
-            UIElement content = def.Pen is { } pen ? PenSwatch(pen.Color, pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works ? TextColor : DisabledColor);
+            UIElement content = def.Pen is { } pen ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works ? TextColor : DisabledColor);
             var button = ChromeButton(content, works);
             button.Width = size;
             button.Height = size;
@@ -704,12 +720,14 @@ public sealed partial class MainWindow : Window
         options.Children.Add(Option("Prediction (draws ~12 ms ahead)", true, on => Surface.Prediction = on));
         options.Children.Add(Option("Present on every pen report", true, on => Surface.DirectPresent = on));
         options.Children.Add(Option("Swap pen buttons", false, on => Surface.SwapPenButtons = on));
+        options.Children.Add(Option("Rotate the page with a two-finger twist", true, on => Surface.RotationEnabled = on));
 
         _copyButton = PanelButton("Copy report", CopyReport);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(_copyButton);
         buttons.Children.Add(PanelButton("Add 2,000 strokes", () => Surface.AddStressStrokes(2000)));
         buttons.Children.Add(PanelButton("Clear page", () => Surface.Document.Clear()));
+        buttons.Children.Add(PanelButton("Force quit", ForceQuit));
 
         var heading = new TextBlock { Text = "Test panel", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(MutedColor), Margin = new Thickness(0, 0, 0, 6) };
         var stack = new StackPanel();
@@ -757,11 +775,29 @@ public sealed partial class MainWindow : Window
             $"Rate      {d.PointsPerSecond} pen points/s, {d.PresentsPerSecond} frames/s",
             $"Touch     {d.ActiveTouches} active, {d.PalmsRejected} palm contacts ignored",
             $"Mode      {(_tablet ? "tablet" : "laptop")}, effects {(_effectsOn ? "on" : "off")}, {scale * 100:0}% scale",
-            $"Page      {Surface.Document.Strokes.Count} strokes, zoom {Surface.Zoom * 100:0}%",
+            $"Page      {Surface.Document.Strokes.Count} strokes, zoom {Surface.Zoom * 100:0}%, turned {Surface.RotationDegrees:0}°",
+            $"Pan/zoom  {PanLine()}",
+            $"Tiles     {d.TilesDrawn} on screen, {d.TilesInMemory} in memory",
+            $"Saving    {SaveLine()}",
+            $"Start     {(double.IsNaN(_startupMs) ? "-" : $"{_startupMs:0} ms to the last page")}, file read in {_store?.LastLoadMs ?? 0:0} ms",
             "Recent",
         };
         lines.AddRange(Enumerable.Reverse(d.RecentEvents.ToList()).Select(e => "  " + e));
         _hudText.Text = string.Join("\n", lines);
+    }
+
+    private string PanLine()
+    {
+        var (median, p95, n) = Surface.Diagnostics.PanStats();
+        return n == 0 ? "move the page to measure" : $"{median:0.0} ms median, {p95:0.0} ms p95 per frame ({n})";
+    }
+
+    private string SaveLine()
+    {
+        if (_store is null) return _storeStatus;
+        if (_store.SavesCompleted == 0) return $"{_store.Pending} change(s) waiting";
+        double ago = (DateTime.UtcNow - _store.LastSaved).TotalSeconds;
+        return $"{_store.Pending} waiting, last write {ago:0.0} s ago ({_store.LastSaveMs:0} ms)";
     }
 
     private void CopyReport()
@@ -772,7 +808,10 @@ public sealed partial class MainWindow : Window
             $"Posture now: {(_tablet ? "tablet" : "laptop")}, UI effects {(_effectsOn ? "on" : "off")}\n" +
             $"Prediction {(Surface.Prediction ? "on" : "off")}, present on every pen report {(Surface.DirectPresent ? "on" : "off")}, " +
             $"pen buttons swapped {(Surface.SwapPenButtons ? "yes" : "no")}\n" +
-            $"Strokes on page: {Surface.Document.Strokes.Count}";
+            $"Strokes on page: {Surface.Document.Strokes.Count}, paper {Surface.Settings.Layout} / {Surface.Settings.Pattern} / {Surface.Settings.Size}\n" +
+            $"Start to last page: {(double.IsNaN(_startupMs) ? "not measured" : $"{_startupMs:0} ms")}, notebook read in {_store?.LastLoadMs ?? 0:0} ms\n" +
+            $"Saving: {SaveLine()}\n" +
+            $"Notebook file: {_store?.FilePath ?? _storeStatus}";
         var package = new DataPackage();
         package.SetText(Surface.Diagnostics.BuildReport(extra));
         Clipboard.SetContent(package);
@@ -807,10 +846,118 @@ public sealed partial class MainWindow : Window
     private void ShowZoomBadge()
     {
         // Zoom appears only while moving the page, then fades: no permanent status bar.
-        _zoomText.Text = $"{Surface.Zoom * 100:0}%";
+        float deg = Surface.RotationDegrees;
+        _zoomText.Text = MathF.Abs(deg) < 0.5f ? $"{Surface.Zoom * 100:0}%" : $"{Surface.Zoom * 100:0}%  ·  {deg:0}°";
         _zoomBadge.Opacity = 1;
         _zoomHideTimer.Stop();
         _zoomHideTimer.Start();
+    }
+
+    // ---------------------------------------------------------------- notebook
+
+    private void OpenNotebook()
+    {
+        try
+        {
+            _store = NotebookStore.Open(NotebookPaths.DefaultNotebook());
+            _store.SaveFailed += ex => DispatcherQueue.TryEnqueue(() =>
+            {
+                _storeStatus = "save failed, retrying: " + ex.Message;
+                Surface.Diagnostics.Log("Autosave failed, retrying: " + ex.Message);
+                App.LogCrash("autosave", ex);
+            });
+            _page = _store.OpenLastPage();
+            Surface.Settings = _page.Settings;
+            _store.Attach(_page.Id, Surface.Document);
+            if (_page.View is { } view) Surface.View = view;
+            _notebookRun.Text = System.IO.Path.GetFileNameWithoutExtension(_store.FilePath) + " / ";
+            _pageRun.Text = _page.Title;
+            UpdatePaperChecks();
+            Surface.Diagnostics.Log($"Opened \"{_page.Title}\": {Surface.Document.Strokes.Count} strokes in {_store.LastLoadMs:0} ms");
+        }
+        catch (Exception ex)
+        {
+            App.LogCrash("open notebook", ex);
+            _store?.Dispose();
+            _store = null;
+            _page = null;
+            _storeStatus = "NOT SAVING: " + ex.Message;
+            _notebookRun.Text = "";
+            _pageRun.Text = "Not saving: see the test panel";
+            Surface.Diagnostics.Log("Could not open the notebook: " + ex.Message);
+        }
+    }
+
+    private void CloseNotebook()
+    {
+        if (_store is null) return;
+        try
+        {
+            if (_page is not null) _store.SaveView(_page.Id, Surface.View);
+            _store.Dispose();
+        }
+        catch (Exception ex)
+        {
+            App.LogCrash("close notebook", ex);
+        }
+        _store = null;
+    }
+
+    private void OnViewChanged(bool settled)
+    {
+        ShowZoomBadge();
+        if (_store is not null && _page is not null) _store.SaveView(_page.Id, Surface.View);
+    }
+
+    /// <summary>Ends the app the hard way, like a crash or power cut, to check that the last second of ink was saved.</summary>
+    private void ForceQuit()
+    {
+        System.Diagnostics.Process.GetCurrentProcess().Kill();
+    }
+
+    // ---------------------------------------------------------------- paper
+
+    private readonly List<(RadioMenuFlyoutItem Item, Func<PageSettings, bool> IsOn)> _paperItems = new();
+
+    private Border BuildPaperButton()
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        void Item(string text, string group, Func<PageSettings, bool> isOn, Func<PageSettings, PageSettings> apply)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = group };
+            item.Click += (_, _) => SetPaper(apply(Surface.Settings));
+            menu.Items.Add(item);
+            _paperItems.Add((item, isOn));
+        }
+
+        Item("Pages", "layout", s => s.Layout == PageLayout.Pages, s => s with { Layout = PageLayout.Pages });
+        Item("Infinite canvas", "layout", s => s.Layout == PageLayout.Infinite, s => s with { Layout = PageLayout.Infinite });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Engineering grid, 5 mm", "pattern", s => s.Pattern == PaperPattern.EngineeringGrid, s => s with { Pattern = PaperPattern.EngineeringGrid });
+        Item("Lined, college rule", "pattern", s => s.Pattern == PaperPattern.Lined, s => s with { Pattern = PaperPattern.Lined });
+        Item("Dots, 5 mm", "pattern", s => s.Pattern == PaperPattern.Dots, s => s with { Pattern = PaperPattern.Dots });
+        Item("Blank", "pattern", s => s.Pattern == PaperPattern.Blank, s => s with { Pattern = PaperPattern.Blank });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Letter (8.5 x 11 in)", "size", s => s.Size == PaperSize.Letter, s => s with { Size = PaperSize.Letter });
+        Item("A4 (210 x 297 mm)", "size", s => s.Size == PaperSize.A4, s => s with { Size = PaperSize.A4 });
+        menu.Opening += (_, _) => UpdatePaperChecks();
+
+        var button = ChromeButton(Icon("paper", TextColor));
+        button.Flyout = menu;
+        return Ring(button, "Paper and template");
+    }
+
+    private void SetPaper(PageSettings settings)
+    {
+        Surface.Settings = settings;
+        if (_store is not null && _page is not null) _store.SaveSettings(_page.Id, settings);
+        UpdatePaperChecks();
+        Surface.Diagnostics.Log($"Paper: {settings.Layout}, {settings.Pattern}, {settings.Size}");
+    }
+
+    private void UpdatePaperChecks()
+    {
+        foreach (var (item, isOn) in _paperItems) item.IsChecked = isOn(Surface.Settings);
     }
 
     // ---------------------------------------------------------------- modes
