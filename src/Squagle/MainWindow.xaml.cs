@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         Surface.ToolWheelRequested += OpenWheel;
         Surface.ToolWheelDismissRequested += CloseWheel;
         Surface.ViewChanged += OnViewChanged;
+        Surface.SelectionChanged += PlaceSelectionBar;
         Surface.FirstCompleteFrame += () =>
         {
             _startupMs = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
@@ -190,7 +191,6 @@ public sealed partial class MainWindow : Window
         };
         titleContent.Children.Add(LogoBox);
         titleContent.Children.Add(new TextBlock { Text = "Squagle", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
-        titleContent.Children.Add(new TextBlock { Text = "ink prototype", FontSize = 12, Foreground = B(MutedColor) });
         TitleStrip = new Grid { Height = 32, Background = B(C(0x00000000)) };
         TitleStrip.Children.Add(titleContent);
         Root.Children.Add(TitleStrip);
@@ -427,8 +427,8 @@ public sealed partial class MainWindow : Window
         _gridToggle.Unchecked += (_, _) => SetGrid(false);
         left.Children.Add(Ring(_gridToggle, "Grid (G)"));
 
-        left.Children.Add(ActionButton("snap", "Snap", null));
-        left.Children.Add(ActionButton("ruler", "Ruler and protractor", null));
+        left.Children.Add(YellowToggle("snap", "Snap shapes to the grid (S)", true, on => Surface.SnapToGrid = on, out _snapToggle));
+        left.Children.Add(BuildRulerButton());
         left.Children.Add(Divider());
         left.Children.Add(ActionButton("image", "Insert image or PDF", null));
         left.Children.Add(ActionButton("plot", "Plot", null));
@@ -537,7 +537,12 @@ public sealed partial class MainWindow : Window
             ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5)
             : Icon(def.IconKey!, works ? TextColor : DisabledColor);
         var button = ChromeButton(content, works);
-        if (works) button.Click += (_, _) => SelectTool(def.Key);
+        if (works) button.Click += (_, _) =>
+        {
+            // Tapping the active eraser again opens its options; options never open on their own.
+            if (def.Key == "eraser" && _activeTool == "eraser") ShowEraserOptions(button);
+            else SelectTool(def.Key);
+        };
         string label = def.Shortcut.Length > 0 ? $"{def.Label} ({def.Shortcut})" : def.Label;
         var ring = Ring(button, label);
         if (works) _toolRings.Add((ring, def.Key));
@@ -721,6 +726,7 @@ public sealed partial class MainWindow : Window
         options.Children.Add(Option("Present on every pen report", true, on => Surface.DirectPresent = on));
         options.Children.Add(Option("Swap pen buttons", false, on => Surface.SwapPenButtons = on));
         options.Children.Add(Option("Rotate the page with a two-finger twist", true, on => Surface.RotationEnabled = on));
+        options.Children.Add(Option("Hold the pen still to snap a shape", true, on => Surface.ShapeSnapping = on));
 
         _copyButton = PanelButton("Copy report", CopyReport);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
@@ -960,6 +966,177 @@ public sealed partial class MainWindow : Window
         foreach (var (item, isOn) in _paperItems) item.IsChecked = isOn(Surface.Settings);
     }
 
+    // ---------------------------------------------------------------- editing (M2)
+
+    private ToggleButton _snapToggle = null!;
+
+    /// <summary>A precision toggle: yellow icon and underline when on, like the grid.</summary>
+    private Border YellowToggle(string iconKey, string label, bool initial, Action<bool> changed, out ToggleButton toggle)
+    {
+        var icon = Icon(iconKey, initial ? YellowColor : TextColor);
+        var underline = new Rectangle
+        {
+            Height = 2, RadiusX = 1, RadiusY = 1, Fill = B(YellowColor),
+            Margin = new Thickness(10, 0, 10, 3), VerticalAlignment = VerticalAlignment.Bottom,
+            Visibility = initial ? Visibility.Visible : Visibility.Collapsed,
+        };
+        var content = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        content.Children.Add(new Grid { Children = { icon }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(underline);
+        var t = new ToggleButton
+        {
+            Content = content, IsChecked = initial, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
+        Neutralize(t);
+        void Apply(bool on)
+        {
+            SetIconColor(icon, on ? YellowColor : TextColor);
+            underline.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            changed(on);
+        }
+        t.Checked += (_, _) => Apply(true);
+        t.Unchecked += (_, _) => Apply(false);
+        toggle = t;
+        return Ring(t, label);
+    }
+
+    private FrameworkElement _rulerIcon = null!;
+
+    private Border BuildRulerButton()
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var ruler = new RadioMenuFlyoutItem { Text = "Ruler (R)", GroupName = "ruler" };
+        var protractor = new RadioMenuFlyoutItem { Text = "Protractor", GroupName = "ruler" };
+        var none = new RadioMenuFlyoutItem { Text = "Hide", GroupName = "ruler" };
+        ruler.Click += (_, _) => SetRuler(RulerKind.Ruler);
+        protractor.Click += (_, _) => SetRuler(RulerKind.Protractor);
+        none.Click += (_, _) => SetRuler(RulerKind.None);
+        menu.Items.Add(ruler);
+        menu.Items.Add(protractor);
+        menu.Items.Add(none);
+        menu.Opening += (_, _) =>
+        {
+            ruler.IsChecked = Surface.Ruler == RulerKind.Ruler;
+            protractor.IsChecked = Surface.Ruler == RulerKind.Protractor;
+            none.IsChecked = Surface.Ruler == RulerKind.None;
+        };
+        _rulerIcon = Icon("ruler", TextColor);
+        var button = ChromeButton(_rulerIcon);
+        button.Flyout = menu;
+        return Ring(button, "Ruler and protractor (R)");
+    }
+
+    private void SetRuler(RulerKind kind)
+    {
+        Surface.Ruler = kind;
+        SetIconColor(_rulerIcon, kind == RulerKind.None ? TextColor : YellowColor);
+        Surface.Diagnostics.Log(kind == RulerKind.None ? "Ruler hidden" : $"{kind} shown: move it with one finger, turn it with two");
+    }
+
+    private void ShowEraserOptions(FrameworkElement anchor)
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        void Item(string text, string group, bool on, Action apply)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = group, IsChecked = on };
+            item.Click += (_, _) => apply();
+            menu.Items.Add(item);
+        }
+        Item("Whole strokes", "mode", !Surface.PixelEraser, () => Surface.PixelEraser = false);
+        Item("Only what it touches", "mode", Surface.PixelEraser, () => Surface.PixelEraser = true);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Small", "size", Surface.EraserSize == 6, () => Surface.EraserSize = 6);
+        Item("Medium", "size", Surface.EraserSize == 10, () => Surface.EraserSize = 10);
+        Item("Large", "size", Surface.EraserSize == 20, () => Surface.EraserSize = 20);
+        menu.ShowAt(anchor);
+    }
+
+    // The selection bar floats above a lasso selection.
+    private Border? _selectionBar;
+
+    private static readonly (string Name, uint Color)[] RecolorChoices =
+    [
+        ("White", 0xFFEDEBE6), ("Orange", 0xFFFF7A1A), ("Blue", 0xFF5FA8F5),
+        ("Yellow", 0xFFFFC83D), ("Green", 0xFF5FD38D), ("Red", 0xFFFF4D5E),
+    ];
+
+    private Border BuildSelectionBar()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        Button TextButton(string text, string tip, Action onClick)
+        {
+            var b = new Button
+            {
+                Content = new TextBlock { Text = text, FontSize = 12, Foreground = B(TextColor) },
+                Padding = new Thickness(10, 6, 10, 7), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(0),
+                MinHeight = _tablet ? 40 : 32,
+            };
+            Neutralize(b);
+            b.Click += (_, _) => onClick();
+            ToolTipService.SetToolTip(b, tip);
+            row.Children.Add(b);
+            return b;
+        }
+        TextButton("Copy", "Copy (Ctrl+C)", () => Surface.CopySelection());
+        TextButton("Cut", "Cut (Ctrl+X)", () => Surface.CutSelection());
+        TextButton("Duplicate", "Duplicate (Ctrl+D)", () => Surface.DuplicateSelection());
+        var colour = TextButton("Colour", "Change colour", () => { });
+        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var flyout = new Flyout { Content = swatches };
+        foreach (var (name, color) in RecolorChoices)
+        {
+            var swatch = new Button
+            {
+                Width = 36, Height = 36, Padding = new Thickness(0), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(0),
+                Content = new Ellipse { Width = 18, Height = 18, Fill = B(C(color)) },
+            };
+            Neutralize(swatch);
+            ToolTipService.SetToolTip(swatch, name);
+            AutomationProperties.SetName(swatch, name);
+            swatch.Click += (_, _) => { Surface.RecolorSelection(color); flyout.Hide(); };
+            swatches.Children.Add(swatch);
+        }
+        colour.Flyout = flyout;
+        TextButton("Delete", "Delete (Del)", () => Surface.DeleteSelection());
+
+        return new Border
+        {
+            Child = row,
+            Background = B(RaisedColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(4),
+            Visibility = Visibility.Collapsed,
+        };
+    }
+
+    private void PlaceSelectionBar()
+    {
+        if (_selectionBar is null)
+        {
+            _selectionBar = BuildSelectionBar();
+            WheelLayer.Children.Insert(0, _selectionBar);
+        }
+        if (Surface.SelectionScreenBounds is not { } r)
+        {
+            _selectionBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _selectionBar.Visibility = Visibility.Visible;
+        _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = _selectionBar.DesiredSize;
+        double x = r.X + r.Width / 2 - size.Width / 2;
+        double y = r.Y - size.Height - 44; // clear of the rotate handle
+        if (y < 8) y = r.Y + r.Height + 16;
+        x = Math.Clamp(x, 8, Math.Max(8, Stage.ActualWidth - size.Width - 8));
+        y = Math.Clamp(y, 8, Math.Max(8, Stage.ActualHeight - size.Height - 8));
+        Canvas.SetLeft(_selectionBar, x);
+        Canvas.SetTop(_selectionBar, y);
+    }
+
     // ---------------------------------------------------------------- modes
 
     private void ApplyEffects(bool on)
@@ -1030,6 +1207,13 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.V, VirtualKeyModifiers.None, () => SelectTool("lasso"));
         Accel(VirtualKey.G, VirtualKeyModifiers.None, () => _gridToggle.IsChecked = _gridToggle.IsChecked != true);
         Accel(VirtualKey.Delete, VirtualKeyModifiers.None, () => Surface.DeleteSelection());
+        Accel(VirtualKey.C, VirtualKeyModifiers.Control, () => Surface.CopySelection());
+        Accel(VirtualKey.X, VirtualKeyModifiers.Control, () => Surface.CutSelection());
+        Accel(VirtualKey.V, VirtualKeyModifiers.Control, () => Surface.Paste());
+        Accel(VirtualKey.D, VirtualKeyModifiers.Control, () => Surface.DuplicateSelection());
+        Accel(VirtualKey.A, VirtualKeyModifiers.Control, () => Surface.SelectAll());
+        Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
+        Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
         Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);

@@ -26,15 +26,25 @@ public sealed class Stroke
 {
     private float _minX = float.MaxValue, _minY = float.MaxValue, _maxX = float.MinValue, _maxY = float.MinValue;
 
-    public Stroke(uint color, float width, bool isHighlighter) : this(Guid.NewGuid(), 0, color, width, isHighlighter) { }
+    public Stroke(uint color, float width, bool isHighlighter, bool isShape = false)
+        : this(Guid.NewGuid(), 0, color, width, isHighlighter, isShape) { }
 
-    public Stroke(Guid id, long seq, uint color, float width, bool isHighlighter)
+    public Stroke(Guid id, long seq, uint color, float width, bool isHighlighter, bool isShape = false)
     {
         Id = id;
         Seq = seq;
         Color = color;
         Width = width;
         IsHighlighter = isHighlighter;
+        IsShape = isShape;
+    }
+
+    /// <summary>A copy with a new id, for copy and paste. Not yet on any page.</summary>
+    public Stroke Clone()
+    {
+        var c = new Stroke(Color, Width, IsHighlighter, IsShape);
+        c.AddRange(Points);
+        return c;
     }
 
     /// <summary>Random id, so strokes from two PCs never collide.</summary>
@@ -46,11 +56,14 @@ public sealed class Stroke
     public List<InkPoint> Points { get; } = new();
 
     /// <summary>0xAARRGGBB</summary>
-    public uint Color { get; }
+    public uint Color { get; internal set; }
 
     /// <summary>Width in world DIPs at medium pressure.</summary>
-    public float Width { get; }
+    public float Width { get; internal set; }
     public bool IsHighlighter { get; }
+
+    /// <summary>A snapped shape (line, circle, polygon...): drawn at even width, whatever the pressure.</summary>
+    public bool IsShape { get; }
 
     /// <summary>The renderer's cached drawing of this stroke. Owned by the renderer; the model only clears it.</summary>
     public IDisposable? RenderCache { get; set; }
@@ -66,14 +79,15 @@ public sealed class Stroke
         }
     }
 
-    private float MaxWidth => IsHighlighter ? Width : Width * 1.65f;
+    private float MaxWidth => IsHighlighter || IsShape ? Width : Width * 1.65f;
 
     /// <summary>Pressure shapes the width: light touch is thin, firm is thick. Highlighter is constant.</summary>
-    public float WidthAt(float pressure) => WidthFor(Width, IsHighlighter, pressure);
+    public float WidthAt(float pressure) => WidthFor(Width, IsHighlighter || IsShape, pressure);
 
-    public static float WidthFor(float width, bool highlighter, float pressure)
+    /// <param name="even">Highlighters and shapes keep one width.</param>
+    public static float WidthFor(float width, bool even, float pressure)
     {
-        if (highlighter) return width;
+        if (even) return width;
         pressure = Math.Clamp(pressure, 0f, 1f);
         return width * (0.35f + 1.3f * pressure);
     }
@@ -87,6 +101,21 @@ public sealed class Stroke
     public void AddRange(IEnumerable<InkPoint> points)
     {
         foreach (var p in points) Add(p);
+    }
+
+    /// <summary>Moves, scales or rotates the points. Width follows the scale, so a resized shape keeps its look.</summary>
+    internal void Transform(Matrix3x2 m)
+    {
+        for (int i = 0; i < Points.Count; i++)
+        {
+            var p = Points[i];
+            var q = Vector2.Transform(p.Position, m);
+            Points[i] = p with { X = q.X, Y = q.Y };
+        }
+        float scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant()));
+        if (scale > 0 && float.IsFinite(scale)) Width *= scale;
+        RecomputeBounds();
+        InvalidateCache();
     }
 
     internal void Translate(float dx, float dy)
@@ -123,7 +152,8 @@ public sealed class Stroke
     }
 }
 
-public enum StrokeChangeKind { Added, Removed, Moved }
+/// <summary>Moved covers any change of shape or size; Restyled is a colour change only.</summary>
+public enum StrokeChangeKind { Added, Removed, Moved, Restyled }
 
 /// <summary>What changed on the page, and the world area that needs redrawing.</summary>
 public sealed record StrokeChange(StrokeChangeKind Kind, IReadOnlyList<Stroke> Strokes, RectF Dirty, bool AppendedOnTop);
