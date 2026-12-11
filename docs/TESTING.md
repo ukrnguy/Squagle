@@ -1,82 +1,70 @@
-# M2 editing and precision: device test
+# M3 text, LaTeX and pictures: device test
 
-Goal: check selection editing, shapes and precision tools on the HP OmniBook. Takes about 25 minutes.
+Goal: check typed text, formulas and pictures on the HP OmniBook. Takes about 20 minutes.
 The milestone is done when:
 
-1. **Shapes are recognised correctly 9 times in 10** on your own sketches.
-2. **Snapped points land exactly on the grid.**
-3. **Every action undoes.**
+1. **50 formulas render correctly.** The build checks lay out the same 50 formulas automatically
+   (`BlockTests.Fifty_formulas_lay_out`); here you check that they also *look* right on screen.
+2. **No pen action can create a text box.** Only the Text tool (T) and the LaTeX tool (M) make boxes.
 
-Earlier checklists: [M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
+Earlier checklists: [M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
 
 ## Get the build
 
 Download **Squagle-x64** from the newest green **Build** run (README, Option A), unzip it to a new folder,
-run **Squagle.exe**. It opens your existing notebook.
+run **Squagle.exe**. It opens your existing notebook (it is upgraded to the new format on first open, so
+older builds can't open it afterwards).
 
-## 1. Hold to snap shapes (finish checks 1 and 2)
+## 1. The pen never makes a text box (finish check 2)
 
-Draw each shape the way you normally would, and at the end **keep the pen on the screen, still, for about
-half a second**. It turns into a clean shape. Lift the pen to keep it.
+- [ ] With the pen tool, write, tap, double-tap, press and hold, and write fast near the edges of the page
+      for a minute. No text box, keyboard or handwriting panel appears.
+- [ ] Do the same with the highlighter, eraser and lasso.
+- [ ] Do the same on top of an existing text block (make one in step 2 first): you write ink over it,
+      nothing opens.
 
-- [ ] Draw 10 of each and count how many come out right: **line, circle, ellipse, rectangle, triangle,
-      arc** (part of a circle), and an open **zig-zag or angle** (polyline). Write the counts down.
-- [ ] After a **line** snaps, keep the pen down and move it: the end follows the pen, landing on grid
-      crossings.
-- [ ] With **Snap** on (the magnet button, yellow underline; **S** toggles it), zoom in: corners of
-      rectangles, triangles and line ends sit **exactly** on grid crossings, and circle centres too.
-- [ ] Turn **Snap** off and draw lines: they still straighten to 0, 15, 30, 45... degrees when you're close.
-- [ ] Write normally for a few lines without pausing: nothing turns into a shape. If it does while you
-      write, tell me which letters (you can turn it off in the test panel: "Hold the pen still...").
-- [ ] **Ctrl+Z** once after a snap brings back your hand-drawn stroke; a second Ctrl+Z removes it.
+## 2. Text
 
-## 2. Lasso editing
+- [ ] Pick **Text** (top right, or **T**). Tap on the page: a box opens at the pen, the caret blinks, type.
+      Enter makes new lines; lines wrap at the page's right margin.
+- [ ] Drag across the page with the Text tool instead of tapping: the box takes the width you dragged.
+- [ ] Tap elsewhere (or press **Esc**): the box closes and the text stays. **Ctrl+Z** removes it,
+      **Ctrl+Y** brings it back.
+- [ ] Tap the text again with the Text tool: you edit it; the change is one undo step.
+- [ ] Delete all the text in a box and close it: the block goes away.
+- [ ] While a box is open, the single-letter shortcuts (P, E, V...) type letters instead of switching tools.
+- [ ] Tap into the box with the pen to move the caret. Does Windows offer its handwriting panel or the
+      touch keyboard **inside an open box**? Tell me either way (that one is wanted, but I want to know).
+- [ ] Lasso the text: move, resize and rotate it like ink; **Edit** on the selection bar reopens it,
+      **Colour** recolours it.
+- [ ] Pan, zoom and twist the page while a box is open: the box stays on its text.
 
-Hold the upper pen button and circle some strokes (or pick the lasso tool).
+## 3. LaTeX (finish check 1)
 
-- [ ] **Move:** drag inside the box. Near other ink or the sheet edges, yellow dashed **guides** appear and
-      the selection clicks into line with them.
-- [ ] **Resize:** drag a corner square. It scales from the opposite corner; line widths scale too.
-- [ ] **Rotate:** drag the round handle above the box. The angle shows in the middle and clicks to 15° steps.
-- [ ] The **selection bar** above the box: **Copy**, **Cut**, **Duplicate**, **Colour** (six colours),
-      **Delete**. Also Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D, Delete, and Ctrl+A to select everything.
-- [ ] Paste with the original on screen: the copy lands just beside it. Scroll away and paste: it lands
-      in the middle of the screen.
-- [ ] Undo each of these, one at a time.
+- [ ] Pick **LaTeX** (**M**), tap the page. A small panel opens under the spot; type `\frac{a}{b}`. The
+      formula appears on the page **as you type**; a mistake shows a red message in the panel.
+- [ ] **Enter** places it, **Esc** cancels. Tap a formula with the LaTeX or Text tool to edit it.
+- [ ] Type these (copy from `tests/Squagle.Core.Tests/BlockTests.cs` if easier) and check each looks right:
+      quadratic formula, an integral with limits, a sum, a 2x2 `bmatrix`, a `cases` piecewise function,
+      `\vec{F}`, Greek letters, `\sqrt[3]{x}`, `\partial`, `\nabla \times \vec{B}`. Count any that look wrong
+      and send me the LaTeX.
+- [ ] Zoom to 400%: formulas stay sharp (they are drawn as outlines, not pictures).
+- [ ] The formula takes the current pen's colour; **Colour** on the selection bar changes it.
 
-## 3. Eraser
+## 4. Pictures
 
-- [ ] Pick the eraser, then **tap it again**: options appear. Choose **Only what it touches**.
-- [ ] Rub across the middle of a long stroke: it splits into two pieces, cut where the ring went.
-- [ ] Hold the **lower pen button** while writing: it uses the same eraser mode.
-- [ ] Try sizes Small, Medium, Large. Undo a pixel-erase sweep: the stroke comes back whole.
+- [ ] **Insert** button (picture icon, top left) > **Picture from a file**: pick one or several. Each
+      lands in the middle of the view, selected, ready to move or resize.
+- [ ] Copy a screenshot (Win+Shift+S) and press **Ctrl+V** in Squagle: it is pasted as a picture.
+- [ ] Copy text in another app and press Ctrl+V: it becomes a text block.
+- [ ] Copy ink in Squagle, then Ctrl+V: you get ink again (whatever was copied last wins).
+- [ ] Drag a picture from File Explorer onto the page: it lands where you drop it.
+- [ ] **Insert > Take a photo**: the camera opens; the photo is added.
+- [ ] Write over a picture: the ink is on top. The eraser doesn't erase pictures, text or formulas
+      (lasso them and press Delete).
+- [ ] Close Squagle, reopen: text, formulas and pictures are all back where they were, and undo still works.
 
-## 4. Ruler and protractor
+## 5. Report
 
-- [ ] Tap the **ruler** button (or press **R**). A ruler appears in the middle.
-- [ ] **One finger** on the ruler moves it; **two fingers** turn it (clicks onto 15° steps; the angle is
-      printed in the middle). Fingers elsewhere still move the page.
-- [ ] Start a pen stroke along either long edge: the line follows the edge exactly, and the length in mm
-      shows above the pen. You can keep one hand on the ruler while drawing.
-- [ ] Ruler button > **Protractor**: draw along the curved edge to get an exact arc with its angle shown;
-      the flat edge works like a ruler.
-- [ ] Ticks match the paper: 10 mm on the ruler = 2 big grid squares.
-
-## 5. Every action undoes (finish check 3)
-
-- [ ] Do one of each: write, snap a shape, pixel-erase, stroke-erase, move, resize, rotate, recolour,
-      duplicate, paste, delete. Then press **Ctrl+Z** repeatedly: each step reverses in order. **Ctrl+Y**
-      redoes them. Close and reopen Squagle in the middle: undo still works.
-
-## Report back
-
-1. **Copy report** from the test panel, paste it into the project chat.
-2. Your shape counts out of 10 for each kind.
-3. A sentence each: anything that snapped when it shouldn't have; whether the handles are easy to hit with
-   the pen; whether the ruler stays put while you draw along it.
-
-## Known limits in M2
-
-- Selections resize uniformly (no stretching one side yet).
-- Copy and paste work inside Squagle only, not with other apps yet.
-- Shapes are drawn as clean ink; editing a circle's radius directly comes later (lasso resize works now).
+Open the test panel (F12), press **Copy report** and paste it to me with your answers. The **Add sample
+blocks** button there adds one of each block if you want a quick look.

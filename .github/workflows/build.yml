@@ -42,7 +42,8 @@ jobs:
         if: matrix.platform == 'x64'
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          # --sample-blocks adds a text block, a formula and a picture once the page has drawn.
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--sample-blocks' -PassThru
           Start-Sleep -Seconds 20
           if ($p.HasExited) {
             $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
@@ -59,10 +60,6 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force screenshots | Out-Null
           $bmp.Save("screenshots/startup.png")
-          "SCREENSHOT-BASE64-BEGIN"
-          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/startup.png"))
-          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
-          "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p.Id
 
           # The first run created the notebook; it was just killed, like a force-quit. It must reopen.
@@ -77,6 +74,13 @@ jobs:
             throw "Squagle did not reopen its notebook after being killed (exit code $($p2.ExitCode))"
           }
           "Reopened after a kill: OK"
+          # This screenshot is after the kill and reopen, so the blocks in it were saved and loaded back.
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("screenshots/reopened.png")
+          "SCREENSHOT-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/reopened.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p2.Id
 
       - name: Upload screenshot

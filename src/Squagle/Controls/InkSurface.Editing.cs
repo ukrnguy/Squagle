@@ -264,7 +264,8 @@ public sealed partial class InkSurface
     {
         if (_selection.Count == 0) return;
         s_clipboard = _selection.Select(s => s.Clone()).ToList();
-        Diagnostics.Log($"Copied {s_clipboard.Count} stroke(s)");
+        PublishClipboard(s_clipboard);
+        Diagnostics.Log($"Copied {s_clipboard.Count} item(s)");
     }
 
     public void CutSelection()
@@ -301,7 +302,7 @@ public sealed partial class InkSurface
     {
         var placed = source.Select(s =>
         {
-            var c = new Stroke(s.Color, s.Width, s.IsHighlighter, s.IsShape);
+            var c = new Stroke(Guid.NewGuid(), 0, s.Color, s.Width, s.IsHighlighter, s.IsShape, s.Block);
             c.AddRange(s.Points.Select(p => p with { X = p.X + offset.X, Y = p.Y + offset.Y }));
             return c;
         }).ToList();
@@ -314,8 +315,9 @@ public sealed partial class InkSurface
 
     public void RecolorSelection(uint color)
     {
-        if (_selection.Count == 0) return;
-        var strokes = _selection.ToList();
+        // Pictures keep their own colours.
+        var strokes = _selection.Where(s => s.Block is not ImageContent).ToList();
+        if (strokes.Count == 0) return;
         var old = strokes.Select(s => s.Color).ToList();
         Document.Recolor(strokes, strokes.Select(_ => color).ToList());
         Document.Commit(new RecolorOp(strokes, color, old));
@@ -442,6 +444,8 @@ public sealed partial class InkSurface
             for (int i = Document.Strokes.Count - 1; i >= 0; i--)
             {
                 var s = Document.Strokes[i];
+                // The eraser leaves text, formulas and pictures alone: select them and press Delete instead.
+                if (s.IsBlock) continue;
                 if (HitsSegment(s, from, world, r)) (hits ??= new()).Add(s);
             }
             if (hits is null) return;
@@ -454,6 +458,7 @@ public sealed partial class InkSurface
         var added = new List<Stroke>();
         foreach (var s in Document.Strokes)
         {
+            if (s.IsBlock) continue;
             var pieces = Precision.PixelEraser.Cut(s, from, world, r);
             if (pieces is null) continue;
             removed.Add(s);

@@ -30,6 +30,9 @@ Built so far:
 | Lasso, then drag a corner / the round handle | Resize / rotate the selection (15° steps); drag inside to move, with alignment guides |
 | Tap the active eraser | Eraser options: whole strokes or only what it touches, and size |
 | Ruler button (or R) | A ruler or protractor; one finger moves it, two turn it; pen strokes along an edge follow it |
+| Text tool (T), then tap or drag | A typed text box; tap a box again to edit it. Only this tool (and pasting text) makes text boxes. |
+| LaTeX tool (M), then tap | A formula box with a live preview on the page; Enter places it |
+| Insert button, Ctrl+V or drag and drop | Pictures from a file, the camera or the clipboard; pasted text becomes a text block |
 | Paper button (top left) | Pages or infinite canvas; engineering grid, lined, dots or blank; Letter or A4 |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
@@ -99,6 +102,10 @@ See [docs/TESTING.md](docs/TESTING.md) for the current milestone's step-by-step 
 | `src/Squagle.Core/Ink/` | Strokes, the page document in stacking order, undo and redo, hit testing (no Windows dependencies) |
 | `src/Squagle.Core/Precision/` | Shape recogniser, grid and angle snapping, alignment guides, the pixel eraser's cutting |
 | `src/Squagle/Controls/InkSurface.Editing.cs` | Selection handles, clipboard, hold-to-snap, pixel eraser, ruler and protractor |
+| `src/Squagle/Controls/InkSurface.Blocks.cs` | Text and LaTeX editing boxes, pictures, paste and drag and drop |
+| `src/Squagle/Rendering/BlockRenderer.cs` | Draws text, formulas (as outlines) and pictures |
+| `src/Squagle.Core/Ink/Blocks.cs` | Text, formula and picture content; blocks keep three corner points so they move, resize and rotate like ink |
+| `src/Squagle.Core/Formulas/MathLayout.cs` | LaTeX layout with CSharpMath, recorded as outlines (tested on Linux too) |
 | `src/Squagle.Core/Pages/` | Page modes, paper patterns and sheet sizes |
 | `src/Squagle.Core/Storage/` | The notebook file: schema, migrations, packed stroke points, autosave and the saved undo history |
 | `tests/Squagle.Core.Tests/` | Unit tests for the model, undo, page geometry and the file (round trip, force quit, purge, load time) |

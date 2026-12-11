@@ -83,11 +83,16 @@ internal sealed class TileCache : IDisposable
         CanvasDrawingSession? ds = null;
         try
         {
-            foreach (var s in strokes)
+            // Text, formulas and pictures sit under the ink, so handwriting on a picture stays visible.
+            for (int pass = 0; pass < 2; pass++)
             {
-                if (!s.Bounds.Intersects(area) || (hidden is not null && hidden.Contains(s))) continue;
-                ds ??= Begin(device, key, tile, clear: true);
-                ds.DrawImage(InkRenderer.GetCache(device, s));
+                bool blocks = pass == 0;
+                foreach (var s in strokes)
+                {
+                    if (s.IsBlock != blocks || !s.Bounds.Intersects(area) || (hidden is not null && hidden.Contains(s))) continue;
+                    ds ??= Begin(device, key, tile, clear: true);
+                    ds.DrawImage(InkRenderer.GetCache(device, s));
+                }
             }
             if (ds is null && tile.Target is not null)
             {

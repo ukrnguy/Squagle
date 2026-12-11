@@ -22,6 +22,11 @@ public static class InkRenderer
 
     public static void DrawStroke(CanvasDrawingSession ds, Stroke s)
     {
+        if (s.IsBlock)
+        {
+            BlockRenderer.Draw(ds, s);
+            return;
+        }
         if (s.IsHighlighter)
         {
             // Draw opaque inside a translucent layer so overlapping segments don't darken.

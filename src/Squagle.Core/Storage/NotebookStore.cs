@@ -16,12 +16,13 @@ public sealed record PageRecord(string Id, string Title, PageSettings Settings, 
 /// mode. A crash or force-quit therefore loses at most the last fraction of a second, and the undo history
 /// (the operation log) is saved with the ink so undo works after a restart.
 /// </summary>
-public sealed class NotebookStore : IDisposable
+public sealed class NotebookStore : IDisposable, IAssetStore
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     public const int BatchDelayMs = 250;
 
     private const int ElementStroke = 1;
+    // Blocks: 1 + BlockKind (2 text, 3 formula, 4 picture).
     private const int FlagHighlighter = 1;
     private const int FlagShape = 2;
 
@@ -111,6 +112,15 @@ public sealed class NotebookStore : IDisposable
             string now = Now();
             Exec(db, tx, "INSERT INTO meta(key, value) VALUES ('created', $now), ('app', 'Squagle')", ("$now", now));
         }
+        if (version < 2)
+        {
+            // M3: text, formula and picture blocks keep their content beside their corner points,
+            // and pictures are stored once per notebook by their SHA-256.
+            Exec(db, tx, """
+                ALTER TABLE elements ADD COLUMN content BLOB;
+                CREATE TABLE assets(id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, created TEXT NOT NULL);
+                """);
+        }
         Exec(db, tx, $"PRAGMA user_version = {SchemaVersion}");
         tx.Commit();
     }
@@ -193,8 +203,8 @@ public sealed class NotebookStore : IDisposable
             PurgeUnreferenced(null, pageId);
             var all = new Dictionary<string, (Stroke Stroke, bool Deleted)>();
             using (var cmd = Command(_db, null,
-                "SELECT id, z, color, width, flags, body, deleted FROM elements WHERE page_id = $p AND type = $t",
-                ("$p", pageId), ("$t", ElementStroke)))
+                "SELECT id, z, color, width, flags, body, deleted, type, content FROM elements WHERE page_id = $p",
+                ("$p", pageId)))
             using (var r = cmd.ExecuteReader())
             {
                 while (r.Read())
@@ -203,8 +213,15 @@ public sealed class NotebookStore : IDisposable
                     try
                     {
                         long flags = r.GetInt64(4);
+                        int type = r.GetInt32(7);
+                        BlockContent? block = null;
+                        if (type != ElementStroke)
+                        {
+                            if (r.IsDBNull(8)) continue;
+                            block = BlockCodec.Decode((byte[])r.GetValue(8));
+                        }
                         var s = new Stroke(Guid.Parse(id), r.GetInt64(1), (uint)r.GetInt64(2), r.GetFloat(3),
-                            (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0);
+                            (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0, block);
                         s.AddRange(StrokeCodec.Decode((byte[])r.GetValue(5)));
                         if (s.Points.Count == 0) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
@@ -304,13 +321,14 @@ public sealed class NotebookStore : IDisposable
         {
             case StrokeChangeKind.Added:
             {
-                var inserts = new List<(string Id, long Z, uint Color, float Width, int Flags, RectF B, byte[] Body)>();
+                var inserts = new List<(string Id, long Z, uint Color, float Width, int Flags, RectF B, byte[] Body, int Type, byte[]? Content)>();
                 var restores = new List<(string Id, long Z)>();
                 foreach (var s in change.Strokes)
                 {
                     if (_persisted.Add(s.Id))
                         inserts.Add((Key(s.Id), s.Seq, s.Color, s.Width, (s.IsHighlighter ? FlagHighlighter : 0) | (s.IsShape ? FlagShape : 0),
-                            s.Bounds, StrokeCodec.Encode(s.Points)));
+                            s.Bounds, StrokeCodec.Encode(s.Points),
+                            s.Block is { } b ? 1 + (int)b.Kind : ElementStroke, s.Block is { } c ? BlockCodec.Encode(c) : null));
                     else
                         restores.Add((Key(s.Id), s.Seq));
                 }
@@ -319,18 +337,18 @@ public sealed class NotebookStore : IDisposable
                     if (inserts.Count > 0)
                     {
                         using var cmd = Command(_db, tx, """
-                            INSERT INTO elements(id, page_id, type, z, color, width, flags, min_x, min_y, max_x, max_y, body, deleted)
-                            VALUES ($id, $p, $t, $z, $c, $w, $f, $x0, $y0, $x1, $y1, $b, 0)
+                            INSERT INTO elements(id, page_id, type, z, color, width, flags, min_x, min_y, max_x, max_y, body, deleted, content)
+                            VALUES ($id, $p, $t, $z, $c, $w, $f, $x0, $y0, $x1, $y1, $b, 0, $ct)
                             ON CONFLICT(id) DO UPDATE SET deleted = 0, z = excluded.z, body = excluded.body,
                                 min_x = excluded.min_x, min_y = excluded.min_y, max_x = excluded.max_x, max_y = excluded.max_y
                             """);
                         var pid = Param(cmd, "$id"); var pz = Param(cmd, "$z"); var pc = Param(cmd, "$c"); var pw = Param(cmd, "$w");
                         var pf = Param(cmd, "$f"); var x0 = Param(cmd, "$x0"); var y0 = Param(cmd, "$y0"); var x1 = Param(cmd, "$x1");
-                        var y1 = Param(cmd, "$y1"); var pb = Param(cmd, "$b");
+                        var y1 = Param(cmd, "$y1"); var pb = Param(cmd, "$b"); var pt = Param(cmd, "$t"); var pct = Param(cmd, "$ct");
                         cmd.Parameters.AddWithValue("$p", page);
-                        cmd.Parameters.AddWithValue("$t", ElementStroke);
                         foreach (var e in inserts)
                         {
+                            pt.Value = e.Type; pct.Value = (object?)e.Content ?? DBNull.Value;
                             pid.Value = e.Id; pz.Value = e.Z; pc.Value = (long)e.Color; pw.Value = e.Width; pf.Value = e.Flags;
                             x0.Value = e.B.X; y0.Value = e.B.Y; x1.Value = e.B.Right; y1.Value = e.B.Bottom; pb.Value = e.Body;
                             cmd.ExecuteNonQuery();
@@ -460,6 +478,38 @@ public sealed class NotebookStore : IDisposable
 
     private void Touch(SqliteTransaction tx, string page) =>
         Exec(_db, tx, "UPDATE pages SET modified = $m WHERE id = $id", ("$m", Now()), ("$id", page));
+
+    // ------------------------------------------------------------------ pictures
+
+    private readonly Dictionary<string, byte[]> _assetCache = new();
+    private readonly object _assetLock = new();
+
+    /// <summary>Stores a picture once per notebook (by SHA-256) and returns its id. Written with the next batch.</summary>
+    public string Put(byte[] bytes, string mime)
+    {
+        string id = MemoryAssetStore.AssetId(bytes);
+        lock (_assetLock)
+        {
+            if (_assetCache.ContainsKey(id)) return id;
+            _assetCache[id] = bytes;
+        }
+        Enqueue(tx => Exec(_db, tx, "INSERT OR IGNORE INTO assets(id, mime, bytes, created) VALUES ($id, $m, $b, $c)",
+            ("$id", id), ("$m", mime), ("$b", bytes), ("$c", Now())));
+        return id;
+    }
+
+    /// <summary>A picture's bytes, or null if the notebook has no such picture.</summary>
+    public byte[]? Load(string id)
+    {
+        lock (_assetLock)
+            if (_assetCache.TryGetValue(id, out var cached)) return cached;
+        byte[]? bytes;
+        lock (_dbLock)
+            bytes = Scalar(_db, null, "SELECT bytes FROM assets WHERE id = $id", ("$id", id)) as byte[];
+        if (bytes is not null)
+            lock (_assetLock) _assetCache[id] = bytes;
+        return bytes;
+    }
 
     // ------------------------------------------------------------------ writing
 
