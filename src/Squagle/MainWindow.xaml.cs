@@ -1,0 +1,902 @@
+using System.Numerics;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Squagle.Controls;
+using Squagle.Ink;
+using Squagle.Platform;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
+
+namespace Squagle;
+
+/// <summary>
+/// Main window for the ink prototype: the slim top bar from the design, the writing surface,
+/// the pen tool wheel, and a diagnostics panel for the device test.
+/// </summary>
+public sealed partial class MainWindow : Window
+{
+    // ---------------------------------------------------------------- design tokens
+    private static Color C(uint argb) =>
+        Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+
+    private static readonly Color WindowColor = C(0xFF0B0B0C);
+    private static readonly Color BarColor = C(0xFF151517);
+    private static readonly Color RaisedColor = C(0xFF1E1E21);
+    private static readonly Color LineColor = C(0xFF2C2C30);
+    private static readonly Color TextColor = C(0xFFEDEBE6);
+    private static readonly Color MutedColor = C(0xFF8E8A84);
+    private static readonly Color DisabledColor = C(0xFF55534F);
+    private static readonly Color OrangeColor = C(0xFFFF7A1A);
+    private static readonly Color YellowColor = C(0xFFFFC83D);
+
+    private static SolidColorBrush B(Color c) => new(c);
+
+    // Stroke icons, 20x20, drawn from the approved mockup. A leading '~' means dashed.
+    private static readonly Dictionary<string, string[]> Icons = new()
+    {
+        ["undo"] = ["M8,5 L4,9 L8,13 M4,9 H12.5 A4.5,4.5 0 0 1 12.5,18 H10"],
+        ["redo"] = ["M12,5 L16,9 L12,13 M16,9 H7.5 A4.5,4.5 0 0 0 7.5,18 H10"],
+        ["paper"] = ["M5.5,2.5 H14.5 A1.5,1.5 0 0 1 16,4 V16 A1.5,1.5 0 0 1 14.5,17.5 H5.5 A1.5,1.5 0 0 1 4,16 V4 A1.5,1.5 0 0 1 5.5,2.5 Z M7,7 H13 M7,10 H13 M7,13 H11"],
+        ["grid"] = ["M3,3 H17 V17 H3 Z M3,7.7 H17 M3,12.3 H17 M7.7,3 V17 M12.3,3 V17"],
+        ["snap"] = ["M5,3.5 V10 A5,5 0 0 0 15,10 V3.5 M5,7 H8 M12,7 H15"],
+        ["ruler"] = ["M2.5,13.5 L13.5,2.5 L17.5,6.5 L6.5,17.5 Z M6,10 L7.5,11.5 M8.5,7.5 L10,9 M11,5 L12.5,6.5"],
+        ["image"] = ["M3,4 H17 V16 H3 Z M8.8,8.5 A1.3,1.3 0 1 1 6.2,8.5 A1.3,1.3 0 1 1 8.8,8.5 Z M4,15 L8,11 L11,14 L13,12 L16,15"],
+        ["plot"] = ["M3,3 V17 H17 M5,14 C7.5,7 10.5,6 16,10"],
+        ["calc"] = ["M6.5,2.5 H13.5 A2,2 0 0 1 15.5,4.5 V15.5 A2,2 0 0 1 13.5,17.5 H6.5 A2,2 0 0 1 4.5,15.5 V4.5 A2,2 0 0 1 6.5,2.5 Z M7.5,6 H12.5 M7.5,10 H8.5 M11.5,10 H12.5 M7.5,13.5 H8.5 M11.5,13.5 H12.5"],
+        ["latex"] = ["M15,4 H5.5 L11,10 L5.5,16 H15"],
+        ["text"] = ["M4.5,5 H15.5 M10,5 V16 M8,16 H12"],
+        ["shapes"] = ["M2.5,9 H10.5 V17 H2.5 Z M17.5,7 A4,4 0 1 1 9.5,7 A4,4 0 1 1 17.5,7 Z"],
+        ["lasso"] = ["~M17,8 A7,4.5 0 1 1 3,8 A7,4.5 0 1 1 17,8 Z", "M6.5,12 C5,14 6.5,16.5 9,16"],
+        ["eraser"] = ["M3.5,13 L10.5,5.5 L16.5,11.5 L11.5,17 H7.5 Z M7.5,9.5 L13,15 M10.5,17.5 H16.5"],
+        ["highlighter"] = ["M6,12.5 L13,5 L16,8 L8.5,15 H6 Z M4,18 H13"],
+        ["search"] = ["M14,9 A5,5 0 1 1 4,9 A5,5 0 1 1 14,9 Z M12.8,12.8 L17,17"],
+        ["pulse"] = ["M2,10 H6 L8,5 L12,15 L14,10 H18"],
+        ["fullscreen"] = ["M3,7 V3 H7 M13,3 H17 V7 M17,13 V17 H13 M7,17 H3 V13"],
+        ["close"] = ["M6,6 L14,14 M14,6 L6,14"],
+    };
+
+    private static readonly PenPreset PenBlue = new("Blue 0.3 mm", C(0xFF5FA8F5), 1.6f);
+    private static readonly PenPreset PenOrange = new("Orange 0.5 mm", C(0xFFFF7A1A), 2.4f);
+    private static readonly PenPreset PenWhite = new("White 0.5 mm", C(0xFFEDEBE6), 2.4f);
+
+    /// <summary>One tool in the writing ribbon and tool wheel, in ribbon order from the corner inward.</summary>
+    private sealed record ToolDef(string Key, string Label, string Shortcut, PenPreset? Pen, InkTool? Tool, string? IconKey);
+
+    private static readonly ToolDef[] WritingTools =
+    [
+        new("pen-white", "Pen: white 0.5 mm", "P", PenWhite, InkTool.Pen, null),
+        new("pen-orange", "Pen: orange 0.5 mm", "", PenOrange, InkTool.Pen, null),
+        new("pen-blue", "Pen: blue 0.3 mm", "", PenBlue, InkTool.Pen, null),
+        new("highlighter", "Highlighter", "H", null, InkTool.Highlighter, "highlighter"),
+        new("eraser", "Eraser", "E", null, InkTool.Eraser, "eraser"),
+        new("lasso", "Lasso", "V", null, InkTool.Lasso, "lasso"),
+        new("shapes", "Shapes (later milestone)", "", null, null, "shapes"),
+        new("text", "Text (later milestone)", "", null, null, "text"),
+        new("latex", "LaTeX (later milestone)", "", null, null, "latex"),
+    ];
+
+    private const double WheelSize = 236;
+
+    private readonly InkSurface Surface;
+    private Grid TitleStrip = null!;
+    private Viewbox LogoBox = null!;
+    private Border TopBar = null!;
+    private Grid TopBarGrid = null!;
+    private Grid Stage = null!;
+    private Canvas WheelLayer = null!;
+    private readonly List<(Border Ring, string Key)> _toolRings = new();
+    private readonly List<Border> _sizedRings = new();
+    private readonly List<(Button Button, string Key)> _wheelButtons = new();
+    private string _activeTool = "pen-white";
+    private bool _effectsOn = true;
+    private bool _tablet;
+    private bool _feedbackDisabled;
+
+    private ToggleButton _gridToggle = null!;
+    private Rectangle _gridUnderline = null!;
+    private FrameworkElement _gridIcon = null!;
+    private ToggleButton _diagToggle = null!;
+    private Grid? _wheel;
+    private Ellipse? _wheelDisc;
+    private Border _hud = null!;
+    private TextBlock _hudText = null!;
+    private Button _copyButton = null!;
+    private Border _zoomBadge = null!;
+    private TextBlock _zoomText = null!;
+    private readonly DispatcherTimer _hudTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _postureTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _zoomHideTimer = new() { Interval = TimeSpan.FromMilliseconds(1200) };
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Surface = new InkSurface();
+        BuildLayout();
+
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleStrip);
+        var titleBar = AppWindow.TitleBar;
+        titleBar.ButtonBackgroundColor = C(0x00000000);
+        titleBar.ButtonInactiveBackgroundColor = C(0x00000000);
+        titleBar.ButtonForegroundColor = TextColor;
+        titleBar.ButtonInactiveForegroundColor = MutedColor;
+        titleBar.ButtonHoverBackgroundColor = C(0xFF232326);
+        titleBar.ButtonHoverForegroundColor = TextColor;
+        titleBar.ButtonPressedBackgroundColor = C(0xFF2A2A2E);
+        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+
+        LogoBox.Child = BuildLogo();
+        BuildTopBar();
+        BuildHud();
+        BuildZoomBadge();
+        AddKeyboardShortcuts();
+
+        Surface.Pen = PenWhite;
+        Surface.ToolWheelRequested += OpenWheel;
+        Surface.ToolWheelDismissRequested += CloseWheel;
+        Surface.ViewChanged += ShowZoomBadge;
+
+        _hudTimer.Tick += (_, _) => RefreshHud();
+        _hudTimer.Start();
+        _postureTimer.Tick += (_, _) => CheckPosture();
+        _postureTimer.Start();
+        _zoomHideTimer.Tick += (_, _) => { _zoomHideTimer.Stop(); _zoomBadge.Opacity = 0; };
+
+        Activated += OnActivated;
+
+        _tablet = NativeMethods.IsTabletPosture();
+        ApplyPosture();
+        ApplyEffects(true);
+        UpdateToolVisuals();
+    }
+
+    private void BuildLayout()
+    {
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // Title strip: Windows draws the caption buttons on the right. Shows Mica when UI effects are on.
+        LogoBox = new Viewbox { Width = 16, Height = 16 };
+        var titleContent = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            Spacing = 8,
+        };
+        titleContent.Children.Add(LogoBox);
+        titleContent.Children.Add(new TextBlock { Text = "Squagle", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
+        titleContent.Children.Add(new TextBlock { Text = "ink prototype", FontSize = 12, Foreground = B(MutedColor) });
+        TitleStrip = new Grid { Height = 32, Background = B(C(0x00000000)) };
+        TitleStrip.Children.Add(titleContent);
+        Root.Children.Add(TitleStrip);
+
+        // The one top bar: page ribbon (left, free hand), title and search (centre), writing ribbon (right, pen hand).
+        TopBarGrid = new Grid { Padding = new Thickness(8, 0, 8, 0) };
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TopBar = new Border
+        {
+            Height = 48,
+            Background = B(BarColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(0, 1, 0, 1),
+            Child = TopBarGrid,
+        };
+        Grid.SetRow(TopBar, 1);
+        Root.Children.Add(TopBar);
+
+        // Writing surface, then overlays (test panel and zoom badge are inserted later), tool wheel on top.
+        Stage = new Grid();
+        Grid.SetRow(Stage, 2);
+        Stage.Children.Add(Surface);
+        WheelLayer = new Canvas();
+        Stage.Children.Add(WheelLayer);
+        Root.Children.Add(Stage);
+    }
+
+    private void OnActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (_feedbackDisabled) return;
+        _feedbackDisabled = true;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        NativeMethods.DisablePenFeedback(hwnd);
+        // WinUI creates its input child window lazily; apply once more after it exists.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => NativeMethods.DisablePenFeedback(hwnd));
+    }
+
+    // ---------------------------------------------------------------- icons
+
+    private static Geometry? ParseGeometry(string data)
+    {
+        try { return (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data); }
+        catch { return null; }
+    }
+
+    private static Grid Icon(string key, Color color)
+    {
+        var g = new Grid { Width = 20, Height = 20 };
+        foreach (var d in Icons[key])
+        {
+            bool dashed = d.StartsWith('~');
+            var path = new Path
+            {
+                Data = ParseGeometry(dashed ? d[1..] : d),
+                Stroke = B(color),
+                StrokeThickness = 1.4,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+            };
+            if (dashed) path.StrokeDashArray = new DoubleCollection { 1.8, 1.4 };
+            g.Children.Add(path);
+        }
+        return g;
+    }
+
+    private static void SetIconColor(FrameworkElement icon, Color color)
+    {
+        if (icon is Panel panel)
+            foreach (var child in panel.Children)
+                if (child is Path p) p.Stroke = B(color);
+    }
+
+    private static Grid PenSwatch(Color color, double dot)
+    {
+        var g = new Grid { Width = 20, Height = 20 };
+        g.Children.Add(new Ellipse { Width = 20, Height = 20, Stroke = B(color), StrokeThickness = 1.5 });
+        g.Children.Add(new Ellipse { Width = dot, Height = dot, Fill = B(color), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        return g;
+    }
+
+    private static Canvas BuildLogo()
+    {
+        // Feather pen nib finishing one squiggle, single colour.
+        var canvas = new Canvas { Width = 24, Height = 24 };
+        foreach (var d in new[]
+                 {
+                     "M20,2.5 C14,3.5 10,8 8.5,14.5 L7.5,17",
+                     "M20,2.5 C19.2,8 15.5,12 9.5,13.5",
+                     "M2.5,21 C4.1,18.4 5.7,22.2 7.3,19.5 C8.9,16.8 10.5,20.7 12.1,18 C13.7,15.3 15.3,19.2 16.9,17.2",
+                 })
+        {
+            canvas.Children.Add(new Path
+            {
+                Data = ParseGeometry(d),
+                Stroke = B(OrangeColor),
+                StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+            });
+        }
+        return canvas;
+    }
+
+    // ---------------------------------------------------------------- top bar
+
+    private Border Ring(UIElement child, string label)
+    {
+        var ring = new Border
+        {
+            Child = child,
+            Width = 40,
+            Height = 40,
+            CornerRadius = new CornerRadius(7),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = B(C(0x00000000)),
+            Margin = new Thickness(1, 0, 1, 0),
+        };
+        if (child is FrameworkElement fe)
+        {
+            AutomationProperties.SetName(fe, label);
+            ToolTipService.SetToolTip(fe, label);
+        }
+        _sizedRings.Add(ring);
+        return ring;
+    }
+
+    private static Button ChromeButton(UIElement content, bool enabled = true)
+    {
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsEnabled = enabled,
+        };
+        Neutralize(button);
+        return button;
+    }
+
+    /// <summary>
+    /// Chrome stays neutral graphite: no filled tiles and no system accent colour. Orange is reserved
+    /// for "active or selected" and is applied by the ring around a tool, never by hover.
+    /// (Lightweight styling has to be set on each control; app-level overrides lose to the control library.)
+    /// </summary>
+    private static void Neutralize(Control control)
+    {
+        var clear = B(C(0x00000000));
+        var hover = B(C(0xFF232326));
+        var pressed = B(C(0xFF2A2A2E));
+        var r = control.Resources;
+        foreach (var prefix in new[] { "Button", "ToggleButton" })
+        {
+            r[prefix + "Background"] = clear;
+            r[prefix + "BackgroundPointerOver"] = hover;
+            r[prefix + "BackgroundPressed"] = pressed;
+            r[prefix + "BackgroundDisabled"] = clear;
+            r[prefix + "BorderBrush"] = clear;
+            r[prefix + "BorderBrushPointerOver"] = clear;
+            r[prefix + "BorderBrushPressed"] = clear;
+            r[prefix + "BorderBrushDisabled"] = clear;
+        }
+        r["ToggleButtonBackgroundChecked"] = clear;
+        r["ToggleButtonBackgroundCheckedPointerOver"] = hover;
+        r["ToggleButtonBackgroundCheckedPressed"] = pressed;
+        r["ToggleButtonBorderBrushChecked"] = clear;
+        r["ToggleButtonBorderBrushCheckedPointerOver"] = clear;
+        r["ToggleButtonBorderBrushCheckedPressed"] = clear;
+        r["ToggleButtonForegroundChecked"] = B(TextColor);
+        r["ToggleButtonForegroundCheckedPointerOver"] = B(TextColor);
+        r["ToggleButtonForegroundCheckedPressed"] = B(TextColor);
+        control.Background = clear;
+    }
+
+    private Border ActionButton(string iconKey, string label, Action? onClick)
+    {
+        var button = ChromeButton(Icon(iconKey, onClick is null ? DisabledColor : TextColor), onClick is not null);
+        if (onClick is not null) button.Click += (_, _) => onClick();
+        return Ring(button, onClick is null ? label + " (later milestone)" : label);
+    }
+
+    private static Border Divider() => new()
+    {
+        Width = 1,
+        Height = 24,
+        Background = B(LineColor),
+        Margin = new Thickness(6, 0, 6, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private void BuildTopBar()
+    {
+        // Page ribbon, top left: the free hand's side. Undo sits in the corner.
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(ActionButton("undo", "Undo (Ctrl+Z, or tap with two fingers)", () => Surface.Undo()));
+        left.Children.Add(ActionButton("redo", "Redo (Ctrl+Y, or tap with three fingers)", () => Surface.Redo()));
+        left.Children.Add(Divider());
+        left.Children.Add(ActionButton("paper", "Paper and template", null));
+
+        // Grid works in the prototype: it is the precision aid, so it uses yellow when on.
+        _gridIcon = Icon("grid", YellowColor);
+        _gridUnderline = new Rectangle
+        {
+            Height = 2,
+            RadiusX = 1,
+            RadiusY = 1,
+            Fill = B(YellowColor),
+            Margin = new Thickness(10, 0, 10, 3),
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        var gridContent = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        gridContent.Children.Add(new Grid { Children = { _gridIcon }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        gridContent.Children.Add(_gridUnderline);
+        _gridToggle = new ToggleButton
+        {
+            Content = gridContent,
+            IsChecked = true,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
+        Neutralize(_gridToggle);
+        _gridToggle.Checked += (_, _) => SetGrid(true);
+        _gridToggle.Unchecked += (_, _) => SetGrid(false);
+        left.Children.Add(Ring(_gridToggle, "Grid (G)"));
+
+        left.Children.Add(ActionButton("snap", "Snap", null));
+        left.Children.Add(ActionButton("ruler", "Ruler and protractor", null));
+        left.Children.Add(Divider());
+        left.Children.Add(ActionButton("image", "Insert image or PDF", null));
+        left.Children.Add(ActionButton("plot", "Plot", null));
+        left.Children.Add(ActionButton("calc", "Calculator", null));
+        Grid.SetColumn(left, 0);
+        TopBarGrid.Children.Add(left);
+
+        // Centre: where you are, and search (a placeholder here: no text box exists in this build,
+        // so nothing can ever summon the handwriting or touch keyboard panel).
+        var center = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 12,
+        };
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+        title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Prototype / ", Foreground = B(MutedColor) });
+        title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "Ink test page", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
+        center.Children.Add(title);
+        _centerTitle = title;
+
+        var searchContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        searchContent.Children.Add(new Viewbox { Width = 14, Height = 14, Child = Icon("search", MutedColor) });
+        searchContent.Children.Add(new TextBlock { Text = "Search notes", Foreground = B(MutedColor), FontSize = 12, Width = 118 });
+        searchContent.Children.Add(new TextBlock { Text = "Ctrl K", Foreground = B(MutedColor), FontSize = 12 });
+        var search = new Border
+        {
+            Height = 30,
+            Padding = new Thickness(10, 0, 10, 0),
+            CornerRadius = new CornerRadius(6),
+            Background = B(WindowColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(1),
+            Child = searchContent,
+            Opacity = 0.7,
+        };
+        ToolTipService.SetToolTip(search, "Search arrives in a later milestone");
+        center.Children.Add(search);
+        _searchBox = search;
+        _searchLabel = searchContent;
+
+        _diagToggle = new ToggleButton
+        {
+            Content = Icon("pulse", TextColor),
+            IsChecked = true,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        Neutralize(_diagToggle);
+        _diagToggle.Checked += (_, _) => { if (_hud is not null) _hud.Visibility = Visibility.Visible; };
+        _diagToggle.Unchecked += (_, _) => { if (_hud is not null) _hud.Visibility = Visibility.Collapsed; };
+        var centerButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        centerButtons.Children.Add(Ring(_diagToggle, "Test panel (F12)"));
+        centerButtons.Children.Add(ActionButton("fullscreen", "Full screen (F11)", ToggleFullScreen));
+        center.Children.Add(centerButtons);
+        Grid.SetColumn(center, 1);
+        TopBarGrid.Children.Add(center);
+
+        // Writing ribbon, top right: the pen hand's side. Most-used tools nearest the corner,
+        // so reading left to right we place them in reverse.
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var ordered = Enumerable.Reverse(WritingTools).ToArray();
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var def = ordered[i];
+            if (def.Key == "lasso" || def.Key == "pen-blue") right.Children.Add(Divider());
+            right.Children.Add(ToolButton(def));
+        }
+        Grid.SetColumn(right, 2);
+        TopBarGrid.Children.Add(right);
+        TopBarGrid.SizeChanged += (_, _) => FitCentre();
+    }
+
+    private TextBlock _centerTitle = null!;
+    private Border _searchBox = null!;
+    private StackPanel _searchLabel = null!;
+
+    /// <summary>
+    /// The ribbons always keep every tool visible. When the window is narrow the centre gives way:
+    /// first the page title goes, then search shrinks to its icon.
+    /// </summary>
+    private void FitCentre()
+    {
+        double w = TopBarGrid.ActualWidth;
+        double target = _tablet ? 44 : 40;
+        // 18 ribbon buttons, 4 dividers, bar padding, then the two centre buttons and spacing.
+        double free = w - 18 * (target + 2) - 4 * 13 - 16 - 2 * (target + 2) - 24;
+        _centerTitle.Visibility = free > 400 ? Visibility.Visible : Visibility.Collapsed;
+        bool wideSearch = free > 230;
+        foreach (var child in _searchLabel.Children.Skip(1))
+            child.Visibility = wideSearch ? Visibility.Visible : Visibility.Collapsed;
+        _searchBox.Visibility = free > 40 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private Border ToolButton(ToolDef def)
+    {
+        bool works = def.Tool is not null;
+        UIElement content = def.Pen is { } pen
+            ? PenSwatch(pen.Color, pen.Width < 2 ? 4 : 5)
+            : Icon(def.IconKey!, works ? TextColor : DisabledColor);
+        var button = ChromeButton(content, works);
+        if (works) button.Click += (_, _) => SelectTool(def.Key);
+        string label = def.Shortcut.Length > 0 ? $"{def.Label} ({def.Shortcut})" : def.Label;
+        var ring = Ring(button, label);
+        if (works) _toolRings.Add((ring, def.Key));
+        return ring;
+    }
+
+    private void SelectTool(string key)
+    {
+        var def = WritingTools.First(t => t.Key == key);
+        if (def.Tool is not { } tool) return;
+        _activeTool = key;
+        Surface.Tool = tool;
+        if (def.Pen is { } pen) Surface.Pen = pen;
+        UpdateToolVisuals();
+        CloseWheel();
+    }
+
+    private void UpdateToolVisuals()
+    {
+        // Active = orange ring + raised fill, so state never depends on colour alone.
+        foreach (var (ring, key) in _toolRings)
+        {
+            bool active = key == _activeTool;
+            ring.BorderBrush = B(active ? OrangeColor : C(0x00000000));
+            ring.Background = B(active ? RaisedColor : C(0x00000000));
+        }
+        foreach (var (button, key) in _wheelButtons)
+        {
+            bool active = key == _activeTool;
+            button.BorderBrush = B(active ? OrangeColor : C(0x00000000));
+            button.BorderThickness = new Thickness(active ? 1.5 : 0);
+        }
+    }
+
+    private void SetGrid(bool on)
+    {
+        Surface.ShowGrid = on;
+        SetIconColor(_gridIcon, on ? YellowColor : TextColor);
+        _gridUnderline.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------------------------------------------------------------- tool wheel
+
+    private Grid BuildWheel()
+    {
+        var wheel = new Grid { Width = WheelSize, Height = WheelSize };
+        _wheelDisc = new Ellipse { Stroke = B(LineColor), StrokeThickness = 1 };
+        wheel.Children.Add(_wheelDisc);
+
+        // Same tools, same order as the writing ribbon, clockwise from the top.
+        double radius = 86, c = WheelSize / 2, size = 44;
+        for (int i = 0; i < WritingTools.Length; i++)
+        {
+            var def = WritingTools[i];
+            double angle = -Math.PI / 2 + i * 2 * Math.PI / WritingTools.Length;
+            double x = c + radius * Math.Cos(angle) - size / 2;
+            double y = c + radius * Math.Sin(angle) - size / 2;
+            bool works = def.Tool is not null;
+            UIElement content = def.Pen is { } pen ? PenSwatch(pen.Color, pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works ? TextColor : DisabledColor);
+            var button = ChromeButton(content, works);
+            button.Width = size;
+            button.Height = size;
+            button.CornerRadius = new CornerRadius(size / 2);
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            button.VerticalAlignment = VerticalAlignment.Top;
+            button.Margin = new Thickness(x, y, 0, 0);
+            AutomationProperties.SetName(button, def.Label);
+            ToolTipService.SetToolTip(button, def.Label);
+            if (works)
+            {
+                string key = def.Key;
+                button.Click += (_, _) => SelectTool(key);
+                _wheelButtons.Add((button, key));
+            }
+            wheel.Children.Add(button);
+        }
+
+        var close = ChromeButton(Icon("close", MutedColor));
+        close.Width = 36;
+        close.Height = 36;
+        close.CornerRadius = new CornerRadius(18);
+        close.HorizontalAlignment = HorizontalAlignment.Center;
+        close.VerticalAlignment = VerticalAlignment.Center;
+        close.Click += (_, _) => CloseWheel();
+        AutomationProperties.SetName(close, "Close tool wheel");
+        wheel.Children.Add(close);
+
+        wheel.CenterPoint = new Vector3((float)WheelSize / 2, (float)WheelSize / 2, 0);
+        return wheel;
+    }
+
+    private void OpenWheel(Point at)
+    {
+        if (_wheel is null)
+        {
+            _wheel = BuildWheel();
+            WheelLayer.Children.Add(_wheel);
+            ApplyEffects(_effectsOn);
+        }
+
+        double x = Math.Clamp(at.X - WheelSize / 2, 4, Math.Max(4, Stage.ActualWidth - WheelSize - 4));
+        double y = Math.Clamp(at.Y - WheelSize / 2, 4, Math.Max(4, Stage.ActualHeight - WheelSize - 4));
+        Canvas.SetLeft(_wheel, x);
+        Canvas.SetTop(_wheel, y);
+        UpdateToolVisuals();
+
+        _wheel.Visibility = Visibility.Visible;
+        Surface.IsToolWheelOpen = true;
+        if (_effectsOn)
+        {
+            // Grows from the pen tip: motion shows where it came from.
+            _wheel.Opacity = 0;
+            _wheel.Scale = new Vector3(0.85f, 0.85f, 1);
+            var wheel = _wheel;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                wheel.Opacity = 1;
+                wheel.Scale = Vector3.One;
+            });
+        }
+        else
+        {
+            _wheel.Opacity = 1;
+            _wheel.Scale = Vector3.One;
+        }
+    }
+
+    private void CloseWheel()
+    {
+        if (_wheel is null) return;
+        _wheel.Visibility = Visibility.Collapsed;
+        Surface.IsToolWheelOpen = false;
+    }
+
+    // ---------------------------------------------------------------- test panel
+
+    private CheckBox Option(string label, bool initial, Action<bool> changed)
+    {
+        var box = new CheckBox { Content = label, IsChecked = initial, FontSize = 12, MinHeight = 28, Padding = new Thickness(6, 4, 0, 0) };
+        var orange = B(OrangeColor);
+        foreach (var key in new[] { "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundFillCheckedPointerOver",
+                                    "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeChecked",
+                                    "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed" })
+            box.Resources[key] = orange;
+        foreach (var key in new[] { "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver",
+                                    "CheckBoxCheckGlyphForegroundCheckedPressed" })
+            box.Resources[key] = B(WindowColor);
+        box.Checked += (_, _) => changed(true);
+        box.Unchecked += (_, _) => changed(false);
+        return box;
+    }
+
+    private static Button PanelButton(string label, Action onClick)
+    {
+        var b = new Button
+        {
+            Content = label,
+            FontSize = 12,
+            Padding = new Thickness(10, 5, 10, 6),
+            CornerRadius = new CornerRadius(4),
+            Background = B(C(0xFF2A2A2E)),
+        };
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    private void BuildHud()
+    {
+        _hudText = new TextBlock
+        {
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            Foreground = B(TextColor),
+            TextWrapping = TextWrapping.NoWrap,
+            LineHeight = 17,
+        };
+
+        var options = new StackPanel { Spacing = 0, Margin = new Thickness(0, 8, 0, 0) };
+        options.Children.Add(Option("UI effects: Mica, Acrylic, motion", true, ApplyEffects));
+        options.Children.Add(Option("Prediction (draws ~12 ms ahead)", true, on => Surface.Prediction = on));
+        options.Children.Add(Option("Present on every pen report", true, on => Surface.DirectPresent = on));
+        options.Children.Add(Option("Swap pen buttons", false, on => Surface.SwapPenButtons = on));
+
+        _copyButton = PanelButton("Copy report", CopyReport);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(_copyButton);
+        buttons.Children.Add(PanelButton("Add 2,000 strokes", () => Surface.AddStressStrokes(2000)));
+        buttons.Children.Add(PanelButton("Clear page", () => Surface.Document.Clear()));
+
+        var heading = new TextBlock { Text = "Test panel", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(MutedColor), Margin = new Thickness(0, 0, 0, 6) };
+        var stack = new StackPanel();
+        stack.Children.Add(heading);
+        stack.Children.Add(_hudText);
+        stack.Children.Add(options);
+        stack.Children.Add(buttons);
+
+        _hud = new Border
+        {
+            Child = stack,
+            Background = B(C(0xF21E1E21)),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(16),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        Stage.Children.Insert(1, _hud);
+    }
+
+    private static string OnOff(bool v) => v ? "ON " : "off";
+
+    private void RefreshHud()
+    {
+        if (_hud.Visibility != Visibility.Visible) return;
+        var d = Surface.Diagnostics;
+        d.Tick();
+        string latency = d.ClockMismatch ? "n/a (clock mismatch)"
+            : double.IsNaN(d.LastLatencyMs) ? "write something" : $"{d.LastLatencyMs,5:0.0} ms (Squagle's share of the delay)";
+        var (median, p95, n) = d.Stats(d.CurrentBucket);
+        string bucket = n > 0 ? $"{median:0.0} median, {p95:0.0} p95 ({n})" : "no samples yet";
+        double scale = Root.XamlRoot?.RasterizationScale ?? 1;
+
+        var lines = new List<string>
+        {
+            $"Pen       pressure {d.Pressure:0.00}  tilt {d.TiltX,3:0}° {d.TiltY,3:0}°",
+            $"Signals   contact {OnOff(d.InContact)} range {OnOff(d.InRange)}",
+            $"          barrel {OnOff(d.Barrel)}  eraser {OnOff(d.Eraser)}  inverted {OnOff(d.Inverted)}",
+            $"Doing     {d.Gesture}",
+            $"Draw time {latency}",
+            $"This mode {bucket}",
+            $"Rate      {d.PointsPerSecond} pen points/s, {d.PresentsPerSecond} frames/s",
+            $"Touch     {d.ActiveTouches} active, {d.PalmsRejected} palm contacts ignored",
+            $"Mode      {(_tablet ? "tablet" : "laptop")}, effects {(_effectsOn ? "on" : "off")}, {scale * 100:0}% scale",
+            $"Page      {Surface.Document.Strokes.Count} strokes, zoom {Surface.Zoom * 100:0}%",
+            "Recent",
+        };
+        lines.AddRange(Enumerable.Reverse(d.RecentEvents.ToList()).Select(e => "  " + e));
+        _hudText.Text = string.Join("\n", lines);
+    }
+
+    private void CopyReport()
+    {
+        double scale = Root.XamlRoot?.RasterizationScale ?? 1;
+        string extra =
+            $"Display scale: {scale * 100:0}%, canvas {Stage.ActualWidth:0}x{Stage.ActualHeight:0} DIPs\n" +
+            $"Posture now: {(_tablet ? "tablet" : "laptop")}, UI effects {(_effectsOn ? "on" : "off")}\n" +
+            $"Prediction {(Surface.Prediction ? "on" : "off")}, present on every pen report {(Surface.DirectPresent ? "on" : "off")}, " +
+            $"pen buttons swapped {(Surface.SwapPenButtons ? "yes" : "no")}\n" +
+            $"Strokes on page: {Surface.Document.Strokes.Count}";
+        var package = new DataPackage();
+        package.SetText(Surface.Diagnostics.BuildReport(extra));
+        Clipboard.SetContent(package);
+        _copyButton.Content = "Copied";
+        var reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        reset.Tick += (_, _) => { reset.Stop(); _copyButton.Content = "Copy report"; };
+        reset.Start();
+    }
+
+    // ---------------------------------------------------------------- zoom badge
+
+    private void BuildZoomBadge()
+    {
+        _zoomText = new TextBlock { FontSize = 12, Foreground = B(C(0xFFB8B4AD)) };
+        _zoomBadge = new Border
+        {
+            Child = _zoomText,
+            Padding = new Thickness(10, 4, 10, 5),
+            CornerRadius = new CornerRadius(8),
+            Background = B(RaisedColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(16, 14, 16, 14),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Opacity = 0,
+            IsHitTestVisible = false,
+        };
+        Stage.Children.Insert(1, _zoomBadge);
+    }
+
+    private void ShowZoomBadge()
+    {
+        // Zoom appears only while moving the page, then fades: no permanent status bar.
+        _zoomText.Text = $"{Surface.Zoom * 100:0}%";
+        _zoomBadge.Opacity = 1;
+        _zoomHideTimer.Stop();
+        _zoomHideTimer.Start();
+    }
+
+    // ---------------------------------------------------------------- modes
+
+    private void ApplyEffects(bool on)
+    {
+        _effectsOn = on;
+        SystemBackdrop = on ? new MicaBackdrop() : null;
+        Root.Background = on ? B(C(0x00000000)) : B(WindowColor);
+
+        if (_wheelDisc is not null)
+        {
+            _wheelDisc.Fill = on
+                ? new AcrylicBrush { TintColor = RaisedColor, TintOpacity = 0.55, FallbackColor = RaisedColor }
+                : B(RaisedColor);
+        }
+        if (_wheel is not null)
+        {
+            _wheel.OpacityTransition = on ? new ScalarTransition { Duration = TimeSpan.FromMilliseconds(167) } : null;
+            _wheel.ScaleTransition = on ? new Vector3Transition { Duration = TimeSpan.FromMilliseconds(167) } : null;
+        }
+        _zoomBadge.OpacityTransition = on ? new ScalarTransition { Duration = TimeSpan.FromMilliseconds(250) } : null;
+        UpdateBucket();
+    }
+
+    private void CheckPosture()
+    {
+        bool tablet = NativeMethods.IsTabletPosture();
+        if (tablet == _tablet) return;
+        _tablet = tablet;
+        Surface.Diagnostics.Log($"Switched to {(tablet ? "tablet" : "laptop")} mode");
+        ApplyPosture();
+    }
+
+    private void ApplyPosture()
+    {
+        // Tablet: 52 px bar with 44 px touch targets. Laptop: 48 px bar, 40 px targets.
+        TopBar.Height = _tablet ? 52 : 48;
+        foreach (var ring in _sizedRings)
+        {
+            ring.Width = _tablet ? 44 : 40;
+            ring.Height = _tablet ? 44 : 40;
+        }
+        if (_centerTitle is not null) FitCentre();
+        UpdateBucket();
+    }
+
+    private void UpdateBucket() =>
+        Surface.Diagnostics.CurrentBucket = $"{(_tablet ? "tablet" : "laptop")}, effects {(_effectsOn ? "on" : "off")}";
+
+    private void ToggleFullScreen()
+    {
+        if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
+            AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+        else
+            AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+    }
+
+    // ---------------------------------------------------------------- keyboard
+
+    private void AddKeyboardShortcuts()
+    {
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        Accel(VirtualKey.Z, VirtualKeyModifiers.Control, () => Surface.Undo());
+        Accel(VirtualKey.Y, VirtualKeyModifiers.Control, () => Surface.Redo());
+        Accel(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => Surface.Redo());
+        Accel(VirtualKey.P, VirtualKeyModifiers.None, () => SelectTool("pen-white"));
+        Accel(VirtualKey.H, VirtualKeyModifiers.None, () => SelectTool("highlighter"));
+        Accel(VirtualKey.E, VirtualKeyModifiers.None, () => SelectTool("eraser"));
+        Accel(VirtualKey.V, VirtualKeyModifiers.None, () => SelectTool("lasso"));
+        Accel(VirtualKey.G, VirtualKeyModifiers.None, () => _gridToggle.IsChecked = _gridToggle.IsChecked != true);
+        Accel(VirtualKey.Delete, VirtualKeyModifiers.None, () => Surface.DeleteSelection());
+        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.ClearSelection(); });
+        Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
+        Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
+        Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);
+    }
+
+    private void Accel(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, e) =>
+        {
+            action();
+            e.Handled = true;
+        };
+        Root.KeyboardAccelerators.Add(accelerator);
+    }
+}

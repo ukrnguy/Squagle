@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Squagle.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Squagle">
+    <!-- Layout is built in MainWindow.xaml.cs (BuildLayout) so every part is checked by the compiler. -->
+    <Grid x:Name="Root" />
+</Window>

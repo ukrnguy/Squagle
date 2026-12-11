@@ -1,0 +1,76 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }}
+
+      # The build output is already a complete, self-contained app (the same folder Visual Studio runs
+      # with F5). `dotnet publish` leaves out the app's resources.pri and compiled XAML for unpackaged
+      # WinUI apps, so we ship the build output instead.
+      - name: Collect ready-to-run folder
+        shell: pwsh
+        run: |
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          $out = "src/Squagle/bin/${{ matrix.platform }}/Release/net10.0-windows10.0.22621.0/$rid"
+          New-Item -ItemType Directory -Force publish | Out-Null
+          Copy-Item -Recurse $out publish/Squagle-${{ matrix.platform }}
+          Get-ChildItem publish/Squagle-${{ matrix.platform }} -Filter *.pri | Format-Table Name, Length
+
+      - name: Smoke test (app starts and stays up)
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            Get-ChildItem publish/Squagle-x64 -Filter *.pri | Format-Table Name, Length
+            Get-ChildItem publish/Squagle-x64 -Recurse -Filter *.xbf | Format-Table FullName
+            Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Format-List TimeCreated, Message
+            throw "Squagle exited during startup with code $($p.ExitCode)"
+          }
+          "Squagle is running (window: '$($p.MainWindowTitle)')"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots/startup.png")
+          "SCREENSHOT-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/startup.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "SCREENSHOT-BASE64-END"
+          Stop-Process -Id $p.Id
+
+      - name: Upload screenshot
+        if: matrix.platform == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: screenshots
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Squagle-${{ matrix.platform }}
+          path: publish/Squagle-${{ matrix.platform }}
+          retention-days: 30
