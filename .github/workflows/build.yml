@@ -28,6 +28,19 @@ jobs:
           $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
           dotnet publish src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -r $rid --self-contained -o publish/Squagle-${{ matrix.platform }}
 
+      - name: Smoke test (app starts and stays up)
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) {
+            Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object { $_.ProviderName -match '.NET Runtime|Application Error' } | Format-List TimeCreated, Message
+            throw "Squagle exited during startup with code $($p.ExitCode)"
+          }
+          "Squagle is running (window: '$($p.MainWindowTitle)')"
+          Stop-Process -Id $p.Id
+
       - uses: actions/upload-artifact@v4
         with:
           name: Squagle-${{ matrix.platform }}
