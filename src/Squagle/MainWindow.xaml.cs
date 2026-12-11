@@ -88,6 +88,12 @@ public sealed partial class MainWindow : Window
     private const double WheelSize = 236;
 
     private readonly InkSurface Surface;
+    private Grid TitleStrip = null!;
+    private Viewbox LogoBox = null!;
+    private Border TopBar = null!;
+    private Grid TopBarGrid = null!;
+    private Grid Stage = null!;
+    private Canvas WheelLayer = null!;
     private readonly List<(Border Ring, string Key)> _toolRings = new();
     private readonly List<Border> _sizedRings = new();
     private readonly List<(Button Button, string Key)> _wheelButtons = new();
@@ -115,7 +121,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Surface = new InkSurface();
-        Stage.Children.Insert(0, Surface);
+        BuildLayout();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleStrip);
@@ -152,6 +158,53 @@ public sealed partial class MainWindow : Window
         ApplyPosture();
         ApplyEffects(true);
         UpdateToolVisuals();
+    }
+
+    private void BuildLayout()
+    {
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // Title strip: Windows draws the caption buttons on the right. Shows Mica when UI effects are on.
+        LogoBox = new Viewbox { Width = 16, Height = 16 };
+        var titleContent = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            Spacing = 8,
+        };
+        titleContent.Children.Add(LogoBox);
+        titleContent.Children.Add(new TextBlock { Text = "Squagle", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
+        titleContent.Children.Add(new TextBlock { Text = "ink prototype", FontSize = 12, Foreground = B(MutedColor) });
+        TitleStrip = new Grid { Height = 32, Background = B(C(0x00000000)) };
+        TitleStrip.Children.Add(titleContent);
+        Root.Children.Add(TitleStrip);
+
+        // The one top bar: page ribbon (left, free hand), title and search (centre), writing ribbon (right, pen hand).
+        TopBarGrid = new Grid { Padding = new Thickness(8, 0, 8, 0) };
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TopBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        TopBar = new Border
+        {
+            Height = 48,
+            Background = B(BarColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(0, 1, 0, 1),
+            Child = TopBarGrid,
+        };
+        Grid.SetRow(TopBar, 1);
+        Root.Children.Add(TopBar);
+
+        // Writing surface, then overlays (test panel and zoom badge are inserted later), tool wheel on top.
+        Stage = new Grid();
+        Grid.SetRow(Stage, 2);
+        Stage.Children.Add(Surface);
+        WheelLayer = new Canvas();
+        Stage.Children.Add(WheelLayer);
+        Root.Children.Add(Stage);
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
