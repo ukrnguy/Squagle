@@ -19,6 +19,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Unit tests (ink model, undo history, notebook file)
+        if: matrix.platform == 'x64'
+        run: dotnet test tests/Squagle.Core.Tests/Squagle.Core.Tests.csproj -c Release
+
       - name: Build
         run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }}
 
@@ -60,6 +64,20 @@ jobs:
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p.Id
+
+          # The first run created the notebook; it was just killed, like a force-quit. It must reopen.
+          $nb = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks\My notebook.sqn'
+          if (-not (Test-Path $nb)) { throw "The notebook file was not created at $nb" }
+          "Notebook file: $nb ($((Get-Item $nb).Length) bytes)"
+          $p2 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($p2.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            throw "Squagle did not reopen its notebook after being killed (exit code $($p2.ExitCode))"
+          }
+          "Reopened after a kill: OK"
+          Stop-Process -Id $p2.Id
 
       - name: Upload screenshot
         if: matrix.platform == 'x64'

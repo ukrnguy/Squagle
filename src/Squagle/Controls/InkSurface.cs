@@ -9,6 +9,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Squagle.Ink;
+using Squagle.Pages;
+using Squagle.Rendering;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
@@ -20,22 +22,22 @@ namespace Squagle.Controls;
 /// fingers only ever move the page. There is no ScrollViewer and no text input in here,
 /// so the pen can never pan the page and never summons a handwriting or typing panel.
 ///
-/// Rendering: finished ("dry") strokes are cached as vector command lists and composed into a
-/// screen-sized bitmap; the stroke being written ("wet") is drawn on top and presented on every
-/// pen report, without waiting for the next XAML frame.
+/// Rendering has three layers:
+///  - paper (sheets and grid), drawn fresh for each view;
+///  - finished ink, from a tile cache (see <see cref="TileCache"/>), so panning busy pages stays at 60 fps;
+///  - the stroke being written, drawn on top and presented on every pen report.
+/// Paper and tiles are composed into one screen-sized bitmap that is reused until the view or the ink changes.
 /// </summary>
 public sealed class InkSurface : Grid
 {
-    // Design palette
-    private static readonly Color CanvasColor = Color.FromArgb(255, 0x14, 0x14, 0x16);
-    private static readonly Color GridMinor = Color.FromArgb(255, 0x1F, 0x1F, 0x23);
-    private static readonly Color GridMajor = Color.FromArgb(255, 0x2A, 0x2A, 0x2F);
     private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
     private static readonly Color Muted = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
 
-    private const float GridSpacing = 18.9f; // 5 mm at 96 DIPs per inch
     private const float EraserRadius = 10f;  // screen DIPs
-    private const float MinScale = 0.1f, MaxScale = 8f;
+    private const int MaxTiles = 240;         // about 100 MB at 125% display scale
+    private const double TileBudgetMs = 6;    // per frame, for drawing tiles that are not cached yet
+    private const float RotateThreshold = 10 * MathF.PI / 180; // twist needed before the page starts rotating
+    private const float RotateSnap = 6 * MathF.PI / 180;       // straightens the page when this close
 
     private static readonly CanvasStrokeStyle Dashed = new()
     {
@@ -49,12 +51,17 @@ public sealed class InkSurface : Grid
     private CanvasDevice _device = CanvasDevice.GetSharedDevice();
     private CanvasSwapChain? _swap;
     private CanvasRenderTarget? _dry;
+    private TileCache? _tiles, _previousTiles;
+    private readonly HashSet<(int, int)> _visibleTiles = new();
     private bool _dryDirty = true;
     private bool _frameRequested;
+    private bool _viewMoving;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _settleTimer;
 
-    // View transform: screen = world * _scale + _offset
-    private float _scale = 1f;
-    private Vector2 _offset = new(48, 48);
+    // Where the page is: screen = rotate(world * scale) + offset
+    private ViewState _view = new(48, 48, 1f, 0f);
+    private bool _viewInitialized;
+    private PageSettings _settings = PageSettings.Default;
 
     // Pen gesture state
     private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Ignored }
@@ -62,11 +69,12 @@ public sealed class InkSurface : Grid
     private uint _gesturePointerId;
     private Stroke? _wet;
     private readonly List<Vector2> _lasso = new();
-    private readonly List<(int, Stroke)> _erased = new();
+    private readonly List<Stroke> _erased = new();
     private List<Stroke> _selection = new();
     private HashSet<Stroke> _selectionSet = new();
+    private HashSet<Stroke>? _hidden;
     private Vector2 _moveStart, _moveDelta;
-    private ulong _lastPointTs, _newestTs;
+    private ulong _lastPointTs, _newestTs, _strokeStartTs;
     private InkPoint? _predicted;
     private readonly Queue<(ulong Ts, Vector2 Pos)> _recent = new();
     private Vector2? _hoverScreen;
@@ -81,16 +89,17 @@ public sealed class InkSurface : Grid
 
     // Touch state
     private readonly Dictionary<uint, Vector2> _touches = new();
+    private readonly List<uint> _touchOrder = new();
     private readonly Dictionary<uint, Vector2> _touchStart = new();
     private readonly HashSet<uint> _rejectedTouches = new();
     private Vector2 _pinchCentroid;
-    private float _pinchDistance;
+    private float _pinchDistance, _pinchAngle, _twist;
+    private bool _rotating;
     private long _touchStartAt;
     private int _maxTouches;
     private float _touchTravel;
     private bool _panStarted;
-    private float _scaleAtTouchStart;
-    private Vector2 _offsetAtTouchStart;
+    private ViewState _viewAtTouchStart;
 
     // Mouse
     private bool _mousePanning;
@@ -112,6 +121,11 @@ public sealed class InkSurface : Grid
         _panel.IsHitTestVisible = false;
         Children.Add(_panel);
 
+        _settleTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _settleTimer.Interval = TimeSpan.FromMilliseconds(180);
+        _settleTimer.IsRepeating = false;
+        _settleTimer.Tick += (_, _) => ViewSettled();
+
         Loaded += OnLoaded;
         SizeChanged += (_, _) => EnsureSwapChain();
 
@@ -124,14 +138,14 @@ public sealed class InkSurface : Grid
         PointerExited += OnPointerExited;
         PointerWheelChanged += OnPointerWheelChanged;
 
-        Document.Changed += () => { InvalidateDry(); Render(); };
+        Document.Changed += OnDocumentChanged;
     }
 
     public InkDocument Document { get; } = new();
     public InkDiagnostics Diagnostics { get; } = new();
 
-    public PenPreset Pen { get; set; } = new("White 0.5 mm", Color.FromArgb(255, 0xED, 0xEB, 0xE6), 2.4f);
-    public PenPreset Highlighter { get; set; } = new("Highlighter", Color.FromArgb(255, 0xFF, 0xC8, 0x3D), 16f);
+    public PenPreset Pen { get; set; } = new("White 0.5 mm", 0xFFEDEBE6, 2.4f);
+    public PenPreset Highlighter { get; set; } = new("Highlighter", 0xFFFFC83D, 16f);
 
     public InkTool Tool
     {
@@ -143,11 +157,44 @@ public sealed class InkSurface : Grid
         }
     }
 
+    /// <summary>Shows the paper's grid, lines or dots (G). The sheets stay.</summary>
     public bool ShowGrid
     {
         get => _showGrid;
         set { _showGrid = value; InvalidateDry(); Render(); }
     }
+
+    /// <summary>Page or infinite mode, paper pattern and sheet size.</summary>
+    public PageSettings Settings
+    {
+        get => _settings;
+        set
+        {
+            if (_settings == value) return;
+            bool layoutChanged = _settings.Layout != value.Layout || _settings.Size != value.Size;
+            _settings = value;
+            if (layoutChanged && _viewInitialized) ResetView();
+            InvalidateDry();
+            Render();
+        }
+    }
+
+    public int PageCount => _settings.Layout == PageLayout.Pages ? PageGeometry.PageCount(_settings.Size, Document.ContentBottom) : 1;
+
+    /// <summary>Where the page is. Setting it before the surface has a size restores a saved position.</summary>
+    public ViewState View
+    {
+        get => _view;
+        set
+        {
+            _view = value;
+            _viewInitialized = true;
+            OnViewChanged(settled: true);
+        }
+    }
+
+    /// <summary>Two-finger twist rotates the page.</summary>
+    public bool RotationEnabled { get; set; } = true;
 
     /// <summary>Extend the wet stroke a few milliseconds ahead to hide the remaining latency.</summary>
     public bool Prediction { get; set; } = true;
@@ -162,24 +209,49 @@ public sealed class InkSurface : Grid
     /// <summary>True while the tool wheel overlay is open; the next pen-down outside it only closes it.</summary>
     public bool IsToolWheelOpen { get; set; }
 
-    public float Zoom => _scale;
+    public float Zoom => _view.Scale;
+    public float RotationDegrees => _view.Rotation * 180 / MathF.PI;
     public bool HasSelection => _selection.Count > 0;
+
+    /// <summary>The first frame with every visible tile drawn (for the start-up time in the test panel).</summary>
+    public event Action? FirstCompleteFrame;
+    private bool _firstCompleteRaised;
 
     /// <summary>Upper pen button tapped while hovering. Position is relative to this control.</summary>
     public event Action<Point>? ToolWheelRequested;
     public event Action? ToolWheelDismissRequested;
-    public event Action? ViewChanged;
+
+    /// <summary>The view moved. <c>true</c> once it has come to rest (a good time to save it).</summary>
+    public event Action<bool>? ViewChanged;
 
     // ------------------------------------------------------------------ commands
 
     public void Undo() { ClearSelection(); Document.Undo(); }
     public void Redo() { ClearSelection(); Document.Redo(); }
 
-    public void ResetView()
+    /// <summary>Straightens the page and fits the sheet width, keeping the same place in view (Ctrl+0).</summary>
+    public void ResetView() => ResetView(keepPlace: true);
+
+    private void ResetView(bool keepPlace)
     {
-        _scale = 1f;
-        _offset = new Vector2(48, 48);
-        OnViewChanged();
+        float w = (float)Math.Max(ActualWidth, 1), h = (float)Math.Max(ActualHeight, 1);
+        var centreWorld = _view.ToWorld(new Vector2(w / 2, h / 2));
+        if (_settings.Layout == PageLayout.Pages)
+        {
+            var (pw, _) = PageGeometry.SizeOf(_settings.Size);
+            float scale = Math.Clamp(Math.Min(1f, (w - 64) / pw), ViewState.MinScale, 1f);
+            float x = (w - pw * scale) / 2;
+            float y = keepPlace ? h / 2 - centreWorld.Y * scale : PageGeometry.PageGap;
+            _view = new ViewState(x, y, scale, 0);
+        }
+        else
+        {
+            _view = keepPlace
+                ? new ViewState(w / 2 - centreWorld.X, h / 2 - centreWorld.Y, 1f, 0)
+                : new ViewState(48, 48, 1f, 0);
+        }
+        _viewInitialized = true;
+        OnViewChanged(settled: true);
     }
 
     public void ClearSelection()
@@ -193,31 +265,23 @@ public sealed class InkSurface : Grid
     public void DeleteSelection()
     {
         if (_selection.Count == 0) return;
-        var removed = new List<(int, Stroke)>();
-        for (int i = Document.Strokes.Count - 1; i >= 0; i--)
-        {
-            if (_selectionSet.Contains(Document.Strokes[i]))
-            {
-                removed.Add((i, Document.Strokes[i]));
-                Document.Strokes.RemoveAt(i);
-            }
-        }
+        var removed = _selection.ToList();
         ClearSelection();
+        Document.Remove(removed);
         Document.Commit(new EraseOp(removed));
     }
 
-    /// <summary>Adds many random strokes in view, to check that writing stays smooth on a busy page.</summary>
+    /// <summary>Adds many random strokes in view, to check that writing and panning stay smooth on a busy page.</summary>
     public void AddStressStrokes(int count)
     {
-        var rng = new Random(7);
-        var size = _swap?.Size ?? new Size(1000, 700);
-        var topLeft = ToWorld(new Point(0, 0));
-        float w = (float)size.Width / _scale, h = (float)size.Height / _scale;
-        var added = new List<Stroke>();
+        var rng = new Random(Environment.TickCount);
+        float w = (float)Math.Max(ActualWidth, 400), h = (float)Math.Max(ActualHeight, 400);
+        var added = new List<Stroke>(count);
         for (int n = 0; n < count; n++)
         {
             var s = new Stroke(Pen.Color, Pen.Width, false);
-            float x = topLeft.X + (float)rng.NextDouble() * w, y = topLeft.Y + (float)rng.NextDouble() * h;
+            var start = _view.ToWorld(new Vector2((float)rng.NextDouble() * w, (float)rng.NextDouble() * h));
+            float x = start.X, y = start.Y;
             float angle = (float)(rng.NextDouble() * Math.PI * 2);
             for (int i = 0; i < 40; i++)
             {
@@ -228,8 +292,8 @@ public sealed class InkSurface : Grid
             }
             added.Add(s);
         }
-        Document.Strokes.AddRange(added);
-        Document.Commit(new AddStrokesOp(added));
+        Document.Add(added);
+        Document.Commit(new AddOp(added));
         Diagnostics.Log($"Added {count} test strokes ({Document.Strokes.Count} total)");
     }
 
@@ -241,11 +305,15 @@ public sealed class InkSurface : Grid
         EnsureSwapChain();
     }
 
+    private float Dpi => 96f * (float)(XamlRoot?.RasterizationScale ?? 1.0);
+
     private void EnsureSwapChain()
     {
         if (XamlRoot is null || ActualWidth < 1 || ActualHeight < 1) return;
         float w = (float)ActualWidth, h = (float)ActualHeight;
-        float dpi = 96f * (float)XamlRoot.RasterizationScale;
+        float dpi = Dpi;
+
+        if (!_viewInitialized) ResetView(keepPlace: false);
 
         if (_swap is null)
         {
@@ -263,8 +331,18 @@ public sealed class InkSurface : Grid
             _dry = new CanvasRenderTarget(_device, w, h, dpi);
         }
 
+        if (_tiles is not null && Math.Abs(_tiles.Dpi - dpi) > 0.01f) DropTiles();
+
         _dryDirty = true;
         RenderNow(1);
+    }
+
+    private void DropTiles()
+    {
+        _tiles?.Dispose();
+        _tiles = null;
+        _previousTiles?.Dispose();
+        _previousTiles = null;
     }
 
     private void RecreateDevice()
@@ -276,16 +354,62 @@ public sealed class InkSurface : Grid
         _swap = null;
         _dry?.Dispose();
         _dry = null;
+        DropTiles();
         foreach (var s in Document.Strokes) s.InvalidateCache();
         EnsureSwapChain();
     }
 
+    // ------------------------------------------------------------------ ink changes
+
+    private void OnDocumentChanged(StrokeChange change)
+    {
+        // The previous zoom level's tiles would show stale ink: drop them.
+        _previousTiles?.Dispose();
+        _previousTiles = null;
+
+        if (_tiles is not null)
+        {
+            if (change.Kind == StrokeChangeKind.Added && change.AppendedOnTop && change.Strokes.Count <= 64)
+            {
+                try
+                {
+                    foreach (var s in change.Strokes) _tiles.DrawOnTop(_device, s);
+                }
+                catch (Exception ex) when (_device.IsDeviceLost(ex.HResult))
+                {
+                    RecreateDevice();
+                    return;
+                }
+            }
+            else
+            {
+                _tiles.Invalidate(change.Dirty);
+            }
+        }
+        InvalidateDry();
+        Render();
+    }
+
+    private void HideSelectionForMove()
+    {
+        _hidden = _selectionSet;
+        _tiles?.Invalidate(InkDocument.Union(_selection));
+        _previousTiles?.Dispose();
+        _previousTiles = null;
+        InvalidateDry();
+    }
+
+    private void ShowHidden()
+    {
+        if (_hidden is null) return;
+        _tiles?.Invalidate(InkDocument.Union(_hidden));
+        _hidden = null;
+        InvalidateDry();
+    }
+
     // ------------------------------------------------------------------ rendering
 
-    private Matrix3x2 ViewMatrix => Matrix3x2.CreateScale(_scale) * Matrix3x2.CreateTranslation(_offset);
-
-    private Vector2 ToWorld(Point screen) =>
-        new(((float)screen.X - _offset.X) / _scale, ((float)screen.Y - _offset.Y) / _scale);
+    private Vector2 ToWorld(Point screen) => _view.ToWorld(new Vector2((float)screen.X, (float)screen.Y));
 
     private void InvalidateDry() => _dryDirty = true;
 
@@ -295,11 +419,17 @@ public sealed class InkSurface : Grid
         {
             RenderNow(0);
         }
-        else if (!_frameRequested)
+        else
         {
-            _frameRequested = true;
-            CompositionTarget.Rendering += OnRendering;
+            RequestFrame();
         }
+    }
+
+    private void RequestFrame()
+    {
+        if (_frameRequested) return;
+        _frameRequested = true;
+        CompositionTarget.Rendering += OnRendering;
     }
 
     private void OnRendering(object? sender, object e)
@@ -314,12 +444,14 @@ public sealed class InkSurface : Grid
         if (_swap is null || _dry is null) return;
         try
         {
-            if (_dryDirty) RebuildDry();
+            long start = Stopwatch.GetTimestamp();
+            bool composed = _dryDirty;
+            if (_dryDirty) Compose();
 
-            using (var ds = _swap.CreateDrawingSession(CanvasColor))
+            using (var ds = _swap.CreateDrawingSession(PaperRenderer.Window))
             {
                 ds.DrawImage(_dry);
-                ds.Transform = ViewMatrix;
+                ds.Transform = _view.WorldToScreen;
 
                 if (_gesture == Gesture.MoveSelection)
                     foreach (var s in _selection)
@@ -328,33 +460,34 @@ public sealed class InkSurface : Grid
                 if (_wet is not null)
                 {
                     var predicted = Prediction ? _predicted : null;
+                    var color = _wet.Color.ToColor();
                     if (_wet.IsHighlighter)
                     {
                         using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
-                            InkRenderer.DrawPoints(ds, _wet.Points, _wet.Color, _wet.Width, true, predicted);
+                            InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, true, predicted);
                     }
                     else
                     {
-                        InkRenderer.DrawPoints(ds, _wet.Points, _wet.Color, _wet.Width, false, predicted);
+                        InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, false, predicted);
                     }
                 }
 
-                float px = 1f / _scale; // one screen DIP in world units
+                float px = 1f / _view.Scale; // one screen DIP in world units
                 if (_lasso.Count > 1)
                 {
                     for (int i = 1; i < _lasso.Count; i++)
                         ds.DrawLine(_lasso[i - 1], _lasso[i], Orange, 1.5f * px, Dashed);
                 }
 
-                if (_selection.Count > 0 && InkGeometry.Union(_selection) is { } b)
+                if (_selection.Count > 0 && InkDocument.Union(_selection) is { IsEmpty: false } b)
                 {
-                    float left = (float)b.X + _moveDelta.X - 4 * px, top = (float)b.Y + _moveDelta.Y - 4 * px;
-                    float right = left + (float)b.Width + 8 * px, bottom = top + (float)b.Height + 8 * px;
+                    float left = b.X + _moveDelta.X - 4 * px, top = b.Y + _moveDelta.Y - 4 * px;
+                    float right = left + b.Width + 8 * px, bottom = top + b.Height + 8 * px;
                     ds.DrawRectangle(left, top, right - left, bottom - top, Orange, 1.2f * px, Dashed);
                     float hs = 8 * px;
                     foreach (var c in new[] { new Vector2(left, top), new Vector2(right, top), new Vector2(left, bottom), new Vector2(right, bottom) })
                     {
-                        ds.FillRectangle(c.X - hs / 2, c.Y - hs / 2, hs, hs, CanvasColor);
+                        ds.FillRectangle(c.X - hs / 2, c.Y - hs / 2, hs, hs, PaperRenderer.Paper);
                         ds.DrawRectangle(c.X - hs / 2, c.Y - hs / 2, hs, hs, Orange, px);
                     }
                 }
@@ -370,6 +503,8 @@ public sealed class InkSurface : Grid
 
             _swap.Present(syncInterval);
             Diagnostics.RecordPresent(_newestTs, _gesture == Gesture.Ink);
+            if (composed && _viewMoving)
+                Diagnostics.RecordPanFrame((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
         }
         catch (Exception ex) when (_device.IsDeviceLost(ex.HResult))
         {
@@ -377,28 +512,105 @@ public sealed class InkSurface : Grid
         }
     }
 
-    private void RebuildDry()
+    /// <summary>Paper, then cached ink tiles, into the screen-sized bitmap.</summary>
+    private void Compose()
     {
         if (_dry is null) return;
+        long start = Stopwatch.GetTimestamp();
+        double Elapsed() => (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+
         float w = (float)_dry.Size.Width, h = (float)_dry.Size.Height;
+        var visible = new RectF(0, 0, w, h).Transform(_view.ScreenToWorld);
+        _tiles ??= new TileCache(_view.Scale, _view.Rotation, _dry.Dpi);
+        var tiles = _tiles;
+        bool missing = false;
+        int drawn = 0;
+
         using (var ds = _dry.CreateDrawingSession())
         {
-            ds.Clear(CanvasColor);
-            if (_showGrid) InkRenderer.DrawGrid(ds, _offset, _scale, w, h, GridSpacing, GridMinor, GridMajor);
+            ds.Clear(PaperRenderer.Window);
+            ds.Transform = _view.WorldToScreen;
+            PaperRenderer.Draw(ds, _settings, PageCount, visible, _view.Scale, _showGrid);
 
-            ds.Transform = ViewMatrix;
-            var tl = ToWorld(new Point(0, 0));
-            var br = ToWorld(new Point(w, h));
-            bool skipSelection = _gesture == Gesture.MoveSelection;
-            foreach (var s in Document.Strokes)
+            var toScreen = tiles.ToScreen(_view);
+            bool exact = tiles.Matches(_view);
+            var interpolation = exact ? CanvasImageInterpolation.NearestNeighbor : CanvasImageInterpolation.Linear;
+            var (x0, y0, x1, y1) = tiles.RangeForScreen(_view, w, h);
+            var centre = new Vector2((x0 + x1) / 2f, (y0 + y1) / 2f);
+            var keys = new List<(int X, int Y)>((x1 - x0 + 1) * (y1 - y0 + 1));
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                    keys.Add((x, y));
+            keys.Sort((a, b) => Vector2.DistanceSquared(new(a.X, a.Y), centre).CompareTo(Vector2.DistanceSquared(new(b.X, b.Y), centre)));
+
+            _visibleTiles.Clear();
+            var source = new Rect(0, 0, TileCache.Size, TileCache.Size);
+            foreach (var key in keys)
             {
-                if (skipSelection && _selectionSet.Contains(s)) continue;
-                var b = s.Bounds;
-                if (b.X > br.X || b.Y > br.Y || b.X + b.Width < tl.X || b.Y + b.Height < tl.Y) continue;
-                ds.DrawImage(InkRenderer.GetCache(_device, s));
+                // Rotated views: skip tiles whose square doesn't reach the screen at all.
+                if (!tiles.WorldBounds(key).Intersects(visible)) continue;
+                _visibleTiles.Add(key);
+
+                bool have = tiles.TryGet(key, out var tile);
+                if (!have || tile.Dirty)
+                {
+                    // Edits must show at once; new areas are filled within the frame budget.
+                    if (have || Elapsed() < TileBudgetMs || _previousTiles is null && !_viewMoving)
+                    {
+                        tile = tiles.Paint(_device, key, Document.Strokes, _hidden);
+                    }
+                    else
+                    {
+                        missing = true;
+                        DrawFallback(ds, key, tiles, toScreen);
+                        continue;
+                    }
+                }
+                if (tile.Target is null) continue;
+                ds.Transform = Matrix3x2.CreateTranslation(key.X * TileCache.Size, key.Y * TileCache.Size) * toScreen;
+                ds.DrawImage(tile.Target, Vector2.Zero, source, 1f, interpolation);
+                drawn++;
             }
         }
-        _dryDirty = false;
+
+        tiles.Trim(_visibleTiles, MaxTiles);
+        Diagnostics.TilesDrawn = drawn;
+        Diagnostics.TilesInMemory = tiles.Allocated + (_previousTiles?.Allocated ?? 0);
+
+        if (!missing)
+        {
+            _previousTiles?.Dispose();
+            _previousTiles = null;
+            if (!_firstCompleteRaised)
+            {
+                _firstCompleteRaised = true;
+                FirstCompleteFrame?.Invoke();
+            }
+        }
+        _dryDirty = missing;
+        if (missing) RequestFrame();
+    }
+
+    /// <summary>While a tile isn't drawn yet, show the same area from the previous zoom level's tiles.</summary>
+    private void DrawFallback(CanvasDrawingSession ds, (int X, int Y) key, TileCache tiles, Matrix3x2 toScreen)
+    {
+        if (_previousTiles is not { } prev) return;
+        var (x0, y0, x1, y1) = prev.RangeForWorld(tiles.WorldBounds(key));
+        if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > 64) return;
+        var prevToScreen = prev.ToScreen(_view);
+        ds.Transform = toScreen;
+        using var clip = CanvasGeometry.CreateRectangle(_device, key.X * TileCache.Size, key.Y * TileCache.Size, TileCache.Size, TileCache.Size);
+        using (ds.CreateLayer(1f, clip))
+        {
+            var source = new Rect(0, 0, TileCache.Size, TileCache.Size);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (!prev.TryGet((x, y), out var t) || t.Dirty || t.Target is null) continue;
+                    ds.Transform = Matrix3x2.CreateTranslation(x * TileCache.Size, y * TileCache.Size) * prevToScreen;
+                    ds.DrawImage(t.Target, Vector2.Zero, source, 1f, CanvasImageInterpolation.Linear);
+                }
+        }
     }
 
     private bool ShowsEraserRing() =>
@@ -406,11 +618,50 @@ public sealed class InkSurface : Grid
 
     private InkTool _hoverEffectiveTool = InkTool.Pen;
 
-    private void OnViewChanged()
+    // ------------------------------------------------------------------ view
+
+    /// <summary>Moves the view. Offsets snap to whole device pixels so cached tiles stay sharp.</summary>
+    private void SetView(ViewState v, bool settled = false)
     {
+        float rs = Dpi / 96f;
+        _view = v with { OffsetX = MathF.Round(v.OffsetX * rs) / rs, OffsetY = MathF.Round(v.OffsetY * rs) / rs };
+        OnViewChanged(settled);
+    }
+
+    private void OnViewChanged(bool settled)
+    {
+        if (settled)
+        {
+            _viewMoving = false;
+            _settleTimer.Stop();
+            Rebase();
+        }
+        else
+        {
+            _viewMoving = true;
+            _settleTimer.Stop();
+            _settleTimer.Start();
+            // Far from the tiles' zoom, stretched tiles get blurry or too many: start a new set now.
+            if (_tiles is not null && (_view.Scale / _tiles.Scale is < 0.5f or > 2f)) Rebase();
+        }
         InvalidateDry();
         Render();
-        ViewChanged?.Invoke();
+        ViewChanged?.Invoke(settled);
+    }
+
+    /// <summary>Fingers lifted, or the wheel stopped: snap the rotation straight if close, and re-tile sharp.</summary>
+    private void ViewSettled()
+    {
+        if (_touches.Count > 0) { _settleTimer.Start(); return; }
+        OnViewChanged(settled: true);
+    }
+
+    private void Rebase()
+    {
+        if (_tiles is null || _tiles.Matches(_view) || _dry is null) return;
+        _previousTiles?.Dispose();
+        _previousTiles = _tiles;
+        _tiles = new TileCache(_view.Scale, _view.Rotation, _dry.Dpi);
     }
 
     // ------------------------------------------------------------------ pointer routing
@@ -487,7 +738,7 @@ public sealed class InkSurface : Grid
                 TouchReleased(e.Pointer.PointerId);
                 break;
             default:
-                if (_mousePanning) _mousePanning = false;
+                if (_mousePanning) { _mousePanning = false; SetView(_view, settled: true); }
                 else if (e.Pointer.PointerId == _gesturePointerId) EndPenGesture();
                 break;
         }
@@ -538,23 +789,15 @@ public sealed class InkSurface : Grid
         int delta = pt.Properties.MouseWheelDelta;
         bool ctrl = (e.KeyModifiers & VirtualKeyModifiers.Control) != 0;
         bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0;
+        var o = _view.Offset;
         if (ctrl)
-        {
-            ZoomAround(new Vector2((float)pt.Position.X, (float)pt.Position.Y), MathF.Pow(1.0015f, delta));
-        }
+            SetView(_view.ZoomAround(new Vector2((float)pt.Position.X, (float)pt.Position.Y), MathF.Pow(1.0015f, delta)));
         else if (pt.Properties.IsHorizontalMouseWheel)
-        {
-            _offset.X -= delta;
-        }
+            SetView(_view.WithOffset(o with { X = o.X - delta }));
         else if (shift)
-        {
-            _offset.X += delta;
-        }
+            SetView(_view.WithOffset(o with { X = o.X + delta }));
         else
-        {
-            _offset.Y += delta;
-        }
-        OnViewChanged();
+            SetView(_view.WithOffset(o with { Y = o.Y + delta }));
         e.Handled = true;
     }
 
@@ -649,6 +892,7 @@ public sealed class InkSurface : Grid
         CapturePointer(e.Pointer);
         _gesturePointerId = e.Pointer.PointerId;
         _lastPointTs = pt.Timestamp;
+        _strokeStartTs = pt.Timestamp;
         _newestTs = pt.Timestamp;
         _recent.Clear();
         _predicted = null;
@@ -665,16 +909,16 @@ public sealed class InkSurface : Grid
 
         if (_selection.Count > 0)
         {
-            if (tool != InkTool.Eraser && InkGeometry.Union(_selection) is { } b)
+            if (tool != InkTool.Eraser && InkDocument.Union(_selection) is { IsEmpty: false } b)
             {
-                float pad = 12f / _scale;
+                float pad = 12f / _view.Scale;
                 if (world.X >= b.X - pad && world.X <= b.X + b.Width + pad && world.Y >= b.Y - pad && world.Y <= b.Y + b.Height + pad)
                 {
                     _gesture = Gesture.MoveSelection;
                     _moveStart = world;
                     _moveDelta = Vector2.Zero;
                     Diagnostics.Gesture = "Moving selection";
-                    InvalidateDry();
+                    HideSelectionForMove();
                     Render();
                     return;
                 }
@@ -689,7 +933,7 @@ public sealed class InkSurface : Grid
             {
                 var preset = tool == InkTool.Highlighter ? Highlighter : Pen;
                 _wet = new Stroke(preset.Color, preset.Width, tool == InkTool.Highlighter);
-                _wet.Add(new InkPoint(world.X, world.Y, pt.Properties.Pressure));
+                _wet.Add(Sample(world, pt));
                 _recent.Enqueue((pt.Timestamp, world));
                 _gesture = Gesture.Ink;
                 Diagnostics.Gesture = tool == InkTool.Highlighter ? "Highlighting" : "Inking";
@@ -734,7 +978,7 @@ public sealed class InkSurface : Grid
                 {
                     var last = _wet.Points[^1];
                     if (Math.Abs(last.X - world.X) < 0.01f && Math.Abs(last.Y - world.Y) < 0.01f) continue;
-                    _wet.Add(new InkPoint(world.X, world.Y, p.Properties.Pressure));
+                    _wet.Add(Sample(world, p));
                     _recent.Enqueue((p.Timestamp, world));
                     while (_recent.Count > 4) _recent.Dequeue();
                     break;
@@ -758,6 +1002,14 @@ public sealed class InkSurface : Grid
         Render();
     }
 
+    private InkPoint Sample(Vector2 world, PointerPoint p)
+    {
+        var props = p.Properties;
+        ulong ms = p.Timestamp > _strokeStartTs ? (p.Timestamp - _strokeStartTs) / 1000 : 0;
+        return new InkPoint(world.X, world.Y, props.Pressure,
+            (sbyte)Math.Clamp(props.XTilt, -90f, 90f), (sbyte)Math.Clamp(props.YTilt, -90f, 90f), (ushort)Math.Min(ms, ushort.MaxValue));
+    }
+
     private void UpdatePrediction()
     {
         _predicted = null;
@@ -768,7 +1020,7 @@ public sealed class InkSurface : Grid
         if (dtMs <= 0 || dtMs > 60) return;
         var velocity = (newest.Pos - oldest.Pos) / (float)dtMs; // world units per ms
         var ahead = velocity * PredictionMs;
-        float max = 40f / _scale;
+        float max = 40f / _view.Scale;
         if (ahead.Length() > max) ahead = Vector2.Normalize(ahead) * max;
         var target = newest.Pos + ahead;
         _predicted = new InkPoint(target.X, target.Y, _wet.Points[^1].Pressure);
@@ -776,12 +1028,18 @@ public sealed class InkSurface : Grid
 
     private void EndPenGesture()
     {
-        switch (_gesture)
+        var gesture = _gesture;
+        _gesture = Gesture.None;
+        switch (gesture)
         {
             case Gesture.Ink when _wet is not null:
-                Document.Strokes.Add(_wet);
-                Document.Commit(new AddStrokesOp(new List<Stroke> { _wet }));
+            {
+                var stroke = _wet;
+                _wet = null;
+                Document.Add(stroke);
+                Document.Commit(new AddOp(new[] { stroke }));
                 break;
+            }
             case Gesture.Erase when _erased.Count > 0:
                 Document.Commit(new EraseOp(_erased.ToList()));
                 break;
@@ -790,13 +1048,21 @@ public sealed class InkSurface : Grid
                 _selectionSet = new HashSet<Stroke>(_selection);
                 Diagnostics.Log($"Lasso selected {_selection.Count} stroke(s)");
                 break;
-            case Gesture.MoveSelection when _moveDelta.LengthSquared() > 0.0001f:
-                foreach (var s in _selection) s.Translate(_moveDelta.X, _moveDelta.Y);
-                Document.Commit(new MoveOp(_selection.ToList(), _moveDelta.X, _moveDelta.Y));
+            case Gesture.MoveSelection:
+            {
+                var delta = _moveDelta;
+                _moveDelta = Vector2.Zero;
+                ShowHidden();
+                if (delta.LengthSquared() > 0.0001f)
+                {
+                    var moved = _selection.ToList();
+                    Document.Translate(moved, delta.X, delta.Y);
+                    Document.Commit(new MoveOp(moved, delta.X, delta.Y));
+                }
                 break;
+            }
         }
 
-        _gesture = Gesture.None;
         _wet = null;
         _lasso.Clear();
         _erased.Clear();
@@ -804,23 +1070,21 @@ public sealed class InkSurface : Grid
         _moveDelta = Vector2.Zero;
         _newestTs = 0;
         Diagnostics.Gesture = "-";
-        InvalidateDry();
         Render();
     }
 
     private void EraseAt(Vector2 world)
     {
-        float r = EraserRadius / _scale;
-        bool removed = false;
+        float r = EraserRadius / _view.Scale;
+        List<Stroke>? hits = null;
         for (int i = Document.Strokes.Count - 1; i >= 0; i--)
         {
             var s = Document.Strokes[i];
-            if (!InkGeometry.HitStroke(s, world, r)) continue;
-            Document.Strokes.RemoveAt(i);
-            _erased.Add((i, s));
-            removed = true;
+            if (InkGeometry.HitStroke(s, world, r)) (hits ??= new()).Add(s);
         }
-        if (removed) InvalidateDry();
+        if (hits is null) return;
+        _erased.AddRange(hits);
+        Document.Remove(hits);
     }
 
     // ------------------------------------------------------------------ touch (navigation only)
@@ -848,10 +1112,12 @@ public sealed class InkSurface : Grid
             _maxTouches = 0;
             _touchTravel = 0;
             _panStarted = false;
-            _scaleAtTouchStart = _scale;
-            _offsetAtTouchStart = _offset;
+            _rotating = false;
+            _twist = 0;
+            _viewAtTouchStart = _view;
         }
         _touches[id] = pos;
+        _touchOrder.Add(id);
         _touchStart[id] = pos;
         _maxTouches = Math.Max(_maxTouches, _touches.Count);
         ResetPinchBaseline();
@@ -884,24 +1150,54 @@ public sealed class InkSurface : Grid
             return;
         }
 
-        var (centroid, spread) = CentroidAndSpread();
+        var (centroid, spread, angle) = Pinch();
+        var v = _view;
         if (_touches.Count >= 2 && _pinchDistance > 1 && spread > 1)
-            ZoomAround(_pinchCentroid, spread / _pinchDistance, notify: false);
-        _offset += centroid - _pinchCentroid;
+        {
+            v = v.ZoomAround(_pinchCentroid, spread / _pinchDistance);
+            if (RotationEnabled)
+            {
+                float turn = ViewState.NormalizeAngle(angle - _pinchAngle);
+                _twist += turn;
+                // A small twist while pinching is normal; only a deliberate one rotates the page.
+                if (!_rotating && MathF.Abs(_twist) > RotateThreshold)
+                {
+                    _rotating = true;
+                    Diagnostics.Log("Rotating the page");
+                }
+                if (_rotating) v = v.RotateAround(_pinchCentroid, turn);
+            }
+        }
+        v = v.WithOffset(v.Offset + centroid - _pinchCentroid);
         _pinchCentroid = centroid;
         _pinchDistance = spread;
-        OnViewChanged();
+        _pinchAngle = angle;
+        SetView(v);
     }
 
     private void TouchReleased(uint id)
     {
         if (_rejectedTouches.Remove(id)) return;
         if (!_touches.Remove(id)) return;
+        _touchOrder.Remove(id);
         _touchStart.Remove(id);
         Diagnostics.ActiveTouches = _touches.Count;
         ResetPinchBaseline();
 
         if (_touches.Count > 0) return;
+
+        if (_rotating)
+        {
+            // Close to straight (or a quarter turn): make it exactly straight.
+            float snapped = ViewState.SnapRotation(_view.Rotation, RotateSnap);
+            if (snapped != _view.Rotation)
+            {
+                var c = new Vector2((float)ActualWidth / 2, (float)ActualHeight / 2);
+                _view = _view.RotateAround(c, ViewState.NormalizeAngle(snapped - _view.Rotation)) with { Rotation = snapped };
+            }
+        }
+        if (_panStarted) SetView(_view, settled: true);
+
         bool quickTap = !_panStarted && _touchTravel < 12 && MsSince(_touchStartAt) < 350;
         if (!quickTap) return;
         if (_maxTouches == 2)
@@ -919,46 +1215,35 @@ public sealed class InkSurface : Grid
     /// <summary>A palm that landed just before the pen may have nudged the page: put it back.</summary>
     private void CancelTouchGesture(string why)
     {
-        if (MsSince(_touchStartAt) < 600 && (_scale != _scaleAtTouchStart || _offset != _offsetAtTouchStart))
+        if (MsSince(_touchStartAt) < 600 && _view != _viewAtTouchStart)
         {
-            _scale = _scaleAtTouchStart;
-            _offset = _offsetAtTouchStart;
             Diagnostics.Log("Palm moved the page just before writing: moved it back");
-            OnViewChanged();
+            SetView(_viewAtTouchStart, settled: true);
         }
         foreach (var id in _touches.Keys) Reject(id, why);
         _touches.Clear();
+        _touchOrder.Clear();
         _touchStart.Clear();
         Diagnostics.ActiveTouches = 0;
     }
 
     private void ResetPinchBaseline()
     {
-        (_pinchCentroid, _pinchDistance) = CentroidAndSpread();
+        (_pinchCentroid, _pinchDistance, _pinchAngle) = Pinch();
     }
 
-    private (Vector2 centroid, float spread) CentroidAndSpread()
+    /// <summary>Centre of all fingers, and the distance and angle between the first two.</summary>
+    private (Vector2 Centroid, float Spread, float Angle) Pinch()
     {
-        if (_touches.Count == 0) return (Vector2.Zero, 0);
+        if (_touches.Count == 0) return (Vector2.Zero, 0, 0);
         var sum = Vector2.Zero;
         foreach (var p in _touches.Values) sum += p;
         var centroid = sum / _touches.Count;
-        float spread = 0;
-        if (_touches.Count >= 2)
-        {
-            var two = _touches.Values.Take(2).ToArray();
-            spread = Vector2.Distance(two[0], two[1]);
-        }
-        return (centroid, spread);
-    }
-
-    private void ZoomAround(Vector2 screen, float factor, bool notify = true)
-    {
-        float newScale = Math.Clamp(_scale * factor, MinScale, MaxScale);
-        float f = newScale / _scale;
-        _offset = screen - (screen - _offset) * f;
-        _scale = newScale;
-        if (notify) OnViewChanged();
+        if (_touches.Count < 2 || _touchOrder.Count < 2) return (centroid, 0, 0);
+        var a = _touches[_touchOrder[0]];
+        var b = _touches[_touchOrder[1]];
+        var d = b - a;
+        return (centroid, d.Length(), MathF.Atan2(d.Y, d.X));
     }
 
     // ------------------------------------------------------------------ mouse and touchpad
@@ -985,9 +1270,8 @@ public sealed class InkSurface : Grid
         {
             var pt = e.GetCurrentPoint(this);
             var pos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
-            _offset += pos - _mouseLast;
+            SetView(_view.WithOffset(_view.Offset + pos - _mouseLast));
             _mouseLast = pos;
-            OnViewChanged();
         }
         else if (_gesture != Gesture.None && e.Pointer.PointerId == _gesturePointerId)
         {

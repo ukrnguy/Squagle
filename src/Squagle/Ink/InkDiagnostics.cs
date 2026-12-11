@@ -64,6 +64,26 @@ public sealed class InkDiagnostics
         if (list.Count < MaxSamplesPerBucket) list.Add(ms);
     }
 
+    // Pan, zoom and rotate: how long each frame took to build and present.
+    private readonly List<double> _panFrames = new();
+
+    public void RecordPanFrame(double ms)
+    {
+        if (_panFrames.Count < MaxSamplesPerBucket) _panFrames.Add(ms);
+    }
+
+    public (double median, double p95, int n) PanStats()
+    {
+        if (_panFrames.Count == 0) return (double.NaN, double.NaN, 0);
+        var sorted = _panFrames.OrderBy(x => x).ToArray();
+        return (sorted[sorted.Length / 2], sorted[(int)(sorted.Length * 0.95)], sorted.Length);
+    }
+
+    public void ResetPanStats() => _panFrames.Clear();
+
+    public int TilesDrawn { get; set; }
+    public int TilesInMemory { get; set; }
+
     public void Log(string message)
     {
         _events.Enqueue($"{DateTime.Now:HH:mm:ss}  {message}");
@@ -82,7 +102,7 @@ public sealed class InkDiagnostics
     public string BuildReport(string extra)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Squagle ink prototype report");
+        sb.AppendLine("Squagle test report");
         sb.AppendLine($"Date: {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Windows: {Environment.OSVersion.VersionString}, {RuntimeInformation.ProcessArchitecture}");
         sb.AppendLine(extra);
@@ -94,6 +114,10 @@ public sealed class InkDiagnostics
             var (median, p95, n) = Stats(bucket);
             sb.AppendLine($"  {bucket}: median {median:0.0}, 95th percentile {p95:0.0}, samples {n}");
         }
+        var (pm, pp, pn) = PanStats();
+        sb.AppendLine(pn > 0
+            ? $"Pan and zoom frame time (ms): median {pm:0.0}, 95th percentile {pp:0.0}, frames {pn} (under 16.7 = 60 fps)"
+            : "Pan and zoom frame time: no samples yet");
         sb.AppendLine($"Palm contacts ignored: {PalmsRejected}");
         sb.AppendLine($"Pen report rate seen: {PointsPerSecond} points/s, presents: {PresentsPerSecond}/s");
         sb.AppendLine();
