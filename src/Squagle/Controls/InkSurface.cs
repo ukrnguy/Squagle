@@ -572,14 +572,16 @@ public sealed class InkSurface : Grid
     private bool PenNear => _penInRange || MsSince(_penLastSeen) < 500;
 
     /// <summary>
-    /// The upper side button on MPP pens (like the HP Tilt Pen 2.0) reaches apps as Windows' "eraser"
-    /// signal, and on some pens also as "inverted". The Tilt Pen has no eraser end, so both mean "upper button".
+    /// HP Tilt Pen 2.0 (tested on the device): the lower side button reaches apps as Windows' "eraser"
+    /// signal (sometimes also "inverted"), and the upper side button as the "barrel" button.
+    /// The pen has no eraser end, so the eraser signal always means "lower button".
     /// </summary>
-    private static bool UpperSignal(PointerPointProperties props) => props.IsEraser || props.IsInverted;
+    private static bool LowerSignal(PointerPointProperties props) => props.IsEraser || props.IsInverted;
+    private static bool UpperSignal(PointerPointProperties props) => props.IsBarrelButtonPressed;
 
     private InkTool EffectiveTool(PointerPointProperties props)
     {
-        bool lower = props.IsBarrelButtonPressed;
+        bool lower = LowerSignal(props);
         bool upper = UpperSignal(props);
         if (SwapPenButtons) (lower, upper) = (upper, lower);
         if (lower) return InkTool.Eraser;
@@ -591,7 +593,7 @@ public sealed class InkSurface : Grid
     private void TrackUpperButton(PointerPoint pt)
     {
         var props = pt.Properties;
-        bool upper = SwapPenButtons ? props.IsBarrelButtonPressed : UpperSignal(props);
+        bool upper = SwapPenButtons ? LowerSignal(props) : UpperSignal(props);
 
         if (props.IsBarrelButtonPressed != _lastBarrel)
         {

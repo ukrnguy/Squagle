@@ -37,8 +37,9 @@ mode separately, so one session covers the whole test.
 - [ ] **Upper button, tapped while hovering** (pen just above the screen): the tool wheel should open
       at the pen tip. Pick a tool with the pen. Tap outside the wheel to close it.
 - [ ] **Which button is which:** hover and press each button on its own. The panel's "Signals" line and
-      the "Recent" list show which signal Windows reports ("barrel" or "eraser"). Note it down. If the
-      lower button lassos and the upper erases, tick **Swap pen buttons** and say so in your report.
+      the "Recent" list show which signal Windows reports ("barrel" or "eraser"). On the HP Tilt Pen 2.0
+      the lower button sends "eraser" and the upper sends "barrel". If the buttons feel swapped, tick
+      **Swap pen buttons** and say so in your report.
 - [ ] **Busy page:** click **Add 2,000 strokes**, then write over them. Still smooth?
 - [ ] Untick **Present on every pen report**, write fast circles, and tick it again. Which felt better?
 - [ ] Untick **Prediction**, write fast circles, and tick it again. Did prediction help, or did the line
