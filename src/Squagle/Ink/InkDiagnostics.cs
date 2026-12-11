@@ -87,7 +87,7 @@ public sealed class InkDiagnostics
         sb.AppendLine($"Windows: {Environment.OSVersion.VersionString}, {RuntimeInformation.ProcessArchitecture}");
         sb.AppendLine(extra);
         sb.AppendLine();
-        sb.AppendLine("Input-to-present latency (ms), measured in-app while inking:");
+        sb.AppendLine("Squagle draw time (ms): from Windows handing over a pen point to presenting it, while inking:");
         if (_latency.Count == 0) sb.AppendLine("  no samples yet" + (ClockMismatch ? " (pointer clock mismatch)" : ""));
         foreach (var bucket in _latency.Keys.OrderBy(k => k))
         {
@@ -101,6 +101,9 @@ public sealed class InkDiagnostics
         foreach (var e in _events) sb.AppendLine("  " + e);
         return sb.ToString();
     }
+
+    /// <summary>Called by the panel's timer so the per-second rates drop to 0 when idle.</summary>
+    public void Tick() => Roll();
 
     private void Roll()
     {

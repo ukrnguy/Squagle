@@ -739,8 +739,9 @@ public sealed partial class MainWindow : Window
     {
         if (_hud.Visibility != Visibility.Visible) return;
         var d = Surface.Diagnostics;
+        d.Tick();
         string latency = d.ClockMismatch ? "n/a (clock mismatch)"
-            : double.IsNaN(d.LastLatencyMs) ? "write something" : $"{d.LastLatencyMs,5:0.0} ms input to screen";
+            : double.IsNaN(d.LastLatencyMs) ? "write something" : $"{d.LastLatencyMs,5:0.0} ms (Squagle's share of the delay)";
         var (median, p95, n) = d.Stats(d.CurrentBucket);
         string bucket = n > 0 ? $"{median:0.0} median, {p95:0.0} p95 ({n})" : "no samples yet";
         double scale = Root.XamlRoot?.RasterizationScale ?? 1;
@@ -751,7 +752,7 @@ public sealed partial class MainWindow : Window
             $"Signals   contact {OnOff(d.InContact)} range {OnOff(d.InRange)}",
             $"          barrel {OnOff(d.Barrel)}  eraser {OnOff(d.Eraser)}  inverted {OnOff(d.Inverted)}",
             $"Doing     {d.Gesture}",
-            $"Latency   {latency}",
+            $"Draw time {latency}",
             $"This mode {bucket}",
             $"Rate      {d.PointsPerSecond} pen points/s, {d.PresentsPerSecond} frames/s",
             $"Touch     {d.ActiveTouches} active, {d.PalmsRejected} palm contacts ignored",

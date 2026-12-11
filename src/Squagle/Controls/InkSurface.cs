@@ -77,7 +77,7 @@ public sealed class InkSurface : Grid
     private long _penLastSeen;
     private bool _upperDown, _contactDuringUpper;
     private long _upperDownAt;
-    private bool _lastBarrel, _lastEraser;
+    private bool _lastBarrel, _lastEraser, _lastInverted;
 
     // Touch state
     private readonly Dictionary<uint, Vector2> _touches = new();
@@ -571,11 +571,16 @@ public sealed class InkSurface : Grid
 
     private bool PenNear => _penInRange || MsSince(_penLastSeen) < 500;
 
+    /// <summary>
+    /// The upper side button on MPP pens (like the HP Tilt Pen 2.0) reaches apps as Windows' "eraser"
+    /// signal, and on some pens also as "inverted". The Tilt Pen has no eraser end, so both mean "upper button".
+    /// </summary>
+    private static bool UpperSignal(PointerPointProperties props) => props.IsEraser || props.IsInverted;
+
     private InkTool EffectiveTool(PointerPointProperties props)
     {
-        if (props.IsInverted) return InkTool.Eraser; // pens with an eraser end
         bool lower = props.IsBarrelButtonPressed;
-        bool upper = props.IsEraser;
+        bool upper = UpperSignal(props);
         if (SwapPenButtons) (lower, upper) = (upper, lower);
         if (lower) return InkTool.Eraser;
         if (upper) return InkTool.Lasso;
@@ -586,7 +591,7 @@ public sealed class InkSurface : Grid
     private void TrackUpperButton(PointerPoint pt)
     {
         var props = pt.Properties;
-        bool upper = SwapPenButtons ? props.IsBarrelButtonPressed : props.IsEraser && !props.IsInverted;
+        bool upper = SwapPenButtons ? props.IsBarrelButtonPressed : UpperSignal(props);
 
         if (props.IsBarrelButtonPressed != _lastBarrel)
         {
@@ -597,6 +602,11 @@ public sealed class InkSurface : Grid
         {
             _lastEraser = props.IsEraser;
             Diagnostics.Log($"Eraser signal {(_lastEraser ? "on" : "off")} while {(pt.IsInContact ? "touching" : "hovering")}");
+        }
+        if (props.IsInverted != _lastInverted)
+        {
+            _lastInverted = props.IsInverted;
+            Diagnostics.Log($"Inverted signal {(_lastInverted ? "on" : "off")} while {(pt.IsInContact ? "touching" : "hovering")}");
         }
 
         if (upper && !_upperDown)
