@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Squagle.Controls;
 using Squagle.Ink;
 using Squagle.Platform;
 using Windows.ApplicationModel.DataTransfer;
@@ -86,6 +87,7 @@ public sealed partial class MainWindow : Window
 
     private const double WheelSize = 236;
 
+    private readonly InkSurface Surface;
     private readonly List<(Border Ring, string Key)> _toolRings = new();
     private readonly List<Border> _sizedRings = new();
     private readonly List<(Button Button, string Key)> _wheelButtons = new();
@@ -112,6 +114,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Surface = new InkSurface();
+        Stage.Children.Insert(0, Surface);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleStrip);

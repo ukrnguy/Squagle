@@ -3,7 +3,6 @@
     x:Class="Squagle.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Squagle.Controls"
     Title="Squagle">
 
     <Grid x:Name="Root">
@@ -33,8 +32,8 @@
             </Grid>
         </Border>
 
+        <!-- The writing surface is inserted first, in code. -->
         <Grid x:Name="Stage" Grid.Row="2">
-            <controls:InkSurface x:Name="Surface" />
             <Canvas x:Name="WheelLayer" />
         </Grid>
     </Grid>
