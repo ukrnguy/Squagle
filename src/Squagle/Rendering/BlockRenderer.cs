@@ -1,0 +1,222 @@
+using System.Numerics;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.Text;
+using Squagle.Formulas;
+using Squagle.Ink;
+using Windows.Foundation;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Windows.Storage.Streams;
+using Windows.UI;
+
+namespace Squagle.Rendering;
+
+/// <summary>
+/// Draws text, formula and picture blocks in their own coordinates (the caller's transform plus the
+/// block's frame). Pictures load in the background: until then a placeholder is drawn and
+/// <see cref="PictureLoaded"/> asks the surface to redraw that area.
+/// </summary>
+internal static class BlockRenderer
+{
+    public const string FontFamily = "Segoe UI";
+    private static readonly Color ErrorColor = Color.FromArgb(255, 0xFF, 0x4D, 0x5E);
+    private static readonly Color PlaceholderColor = Color.FromArgb(255, 0x5A, 0x58, 0x54);
+
+    private static readonly Dictionary<string, CanvasBitmap> Bitmaps = new();
+    private static readonly HashSet<string> Loading = new();
+    private static readonly Dictionary<(string, float), MathFigure> Figures = new();
+
+    /// <summary>Where picture bytes come from (the open notebook).</summary>
+    public static IAssetStore? Assets { get; set; }
+
+    /// <summary>A picture finished loading; blocks showing it need redrawing.</summary>
+    public static event Action<string>? PictureLoaded;
+
+    public static CanvasTextFormat TextFormat(float size) => new()
+    {
+        FontFamily = FontFamily,
+        FontSize = size,
+        WordWrapping = CanvasWordWrapping.Wrap,
+    };
+
+    /// <summary>Height of wrapped text at a width, at least one line.</summary>
+    public static float MeasureText(string text, float fontSize, float width)
+    {
+        var device = CanvasDevice.GetSharedDevice();
+        using var format = TextFormat(fontSize);
+        using var layout = new CanvasTextLayout(device, text.Length == 0 ? " " : text, format, width, 100000);
+        using var one = new CanvasTextLayout(device, "Ag", format, width, 100000);
+        float h = (float)layout.LayoutBounds.Height;
+        if (text.EndsWith('\n')) h += (float)one.LayoutBounds.Height; // a trailing empty line still takes space
+        return MathF.Ceiling(MathF.Max(h, (float)one.LayoutBounds.Height));
+    }
+
+    public static MathFigure Figure(string latex, float fontSize)
+    {
+        if (Figures.TryGetValue((latex, fontSize), out var fig)) return fig;
+        if (Figures.Count > 400) Figures.Clear();
+        fig = MathLayout.Layout(latex, fontSize);
+        Figures[(latex, fontSize)] = fig;
+        return fig;
+    }
+
+    /// <summary>Size of a formula block: the laid-out formula, or its source text when it doesn't parse.</summary>
+    public static (float Width, float Height) MathSize(string latex, float fontSize)
+    {
+        var fig = Figure(latex, fontSize);
+        if (fig.Ok) return (fig.Width, fig.Height);
+        float size = fontSize * 0.7f;
+        var device = CanvasDevice.GetSharedDevice();
+        using var format = new CanvasTextFormat { FontFamily = "Consolas", FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap };
+        using var layout = new CanvasTextLayout(device, latex, format, 100000, 1000);
+        return ((float)layout.LayoutBounds.Width + 8, (float)layout.LayoutBounds.Height + 8);
+    }
+
+    public static void Draw(CanvasDrawingSession ds, Stroke s)
+    {
+        if (s.Block is not { } block || s.Points.Count < 3) return;
+        var old = ds.Transform;
+        ds.Transform = s.BlockToWorld * old;
+        try
+        {
+            switch (block)
+            {
+                case TextContent t:
+                    DrawText(ds, t, s.Color.ToColor());
+                    break;
+                case MathContent m:
+                    DrawMath(ds, m, s.Color.ToColor());
+                    break;
+                case ImageContent i:
+                    DrawImage(ds, i);
+                    break;
+            }
+        }
+        finally
+        {
+            ds.Transform = old;
+        }
+    }
+
+    private static void DrawText(CanvasDrawingSession ds, TextContent t, Color color)
+    {
+        if (t.Text.Length == 0) return;
+        using var format = TextFormat(t.FontSize);
+        using var layout = new CanvasTextLayout(ds, t.Text, format, t.Width, MathF.Max(t.Height, 1));
+        ds.DrawTextLayout(layout, 0, 0, color);
+    }
+
+    private static void DrawMath(CanvasDrawingSession ds, MathContent m, Color color)
+    {
+        var fig = Figure(m.Latex, m.FontSize);
+        if (!fig.Ok)
+        {
+            // Never lose what was typed: show the source in red until it is fixed.
+            using var format = new CanvasTextFormat { FontFamily = "Consolas", FontSize = m.FontSize * 0.7f, WordWrapping = CanvasWordWrapping.NoWrap };
+            ds.DrawText(m.Latex, 4, 4, ErrorColor, format);
+            return;
+        }
+        // An edited font size or a resize changes the content size; draw the figure to fill it.
+        var old = ds.Transform;
+        if (fig.Width > 0 && fig.Height > 0)
+            ds.Transform = Matrix3x2.CreateScale(m.Width / fig.Width, m.Height / fig.Height) * old;
+        foreach (var shape in fig.Shapes)
+        {
+            var c = shape.Color is { } argb ? argb.ToColor() : color;
+            if (shape.IsLine)
+            {
+                ds.DrawLine(shape.LineFrom, shape.LineTo, c, shape.LineWidth);
+                continue;
+            }
+            using var geometry = BuildGeometry(ds, shape.Path);
+            ds.FillGeometry(geometry, c);
+        }
+        ds.Transform = old;
+    }
+
+    private static CanvasGeometry BuildGeometry(ICanvasResourceCreator rc, IReadOnlyList<MathSegment> path)
+    {
+        using var b = new CanvasPathBuilder(rc);
+        b.SetFilledRegionDetermination(CanvasFilledRegionDetermination.Winding);
+        bool open = false;
+        foreach (var seg in path)
+        {
+            switch (seg.Kind)
+            {
+                case MathSegmentKind.MoveTo:
+                    if (open) b.EndFigure(CanvasFigureLoop.Closed);
+                    b.BeginFigure(seg.P);
+                    open = true;
+                    break;
+                case MathSegmentKind.LineTo when open:
+                    b.AddLine(seg.P);
+                    break;
+                case MathSegmentKind.QuadTo when open:
+                    b.AddQuadraticBezier(seg.C1, seg.P);
+                    break;
+                case MathSegmentKind.CubicTo when open:
+                    b.AddCubicBezier(seg.C1, seg.C2, seg.P);
+                    break;
+                case MathSegmentKind.Close when open:
+                    b.EndFigure(CanvasFigureLoop.Closed);
+                    open = false;
+                    break;
+            }
+        }
+        if (open) b.EndFigure(CanvasFigureLoop.Closed);
+        return CanvasGeometry.CreatePath(b);
+    }
+
+    private static void DrawImage(CanvasDrawingSession ds, ImageContent i)
+    {
+        var bitmap = GetBitmap(ds.Device, i.AssetId);
+        var dest = new Rect(0, 0, i.Width, i.Height);
+        if (bitmap is null)
+        {
+            ds.DrawRectangle(dest, PlaceholderColor, 1);
+            ds.DrawLine(0, 0, i.Width, i.Height, PlaceholderColor, 1);
+            ds.DrawLine(i.Width, 0, 0, i.Height, PlaceholderColor, 1);
+            return;
+        }
+        ds.DrawImage(bitmap, dest, bitmap.Bounds, 1, CanvasImageInterpolation.HighQualityCubic);
+    }
+
+    /// <summary>A picture that was just inserted: show it at once instead of reloading it.</summary>
+    public static void Prime(string assetId, CanvasBitmap bitmap) => Bitmaps[assetId] = bitmap;
+
+    private static CanvasBitmap? GetBitmap(CanvasDevice device, string id)
+    {
+        if (Bitmaps.TryGetValue(id, out var b) && b.Device == device) return b;
+        if (Loading.Add(id)) _ = LoadAsync(device, id);
+        return null;
+    }
+
+    private static async Task LoadAsync(CanvasDevice device, string id)
+    {
+        try
+        {
+            var bytes = Assets?.Load(id);
+            if (bytes is null) return;
+            using var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(bytes.AsBuffer());
+            stream.Seek(0);
+            Bitmaps[id] = await CanvasBitmap.LoadAsync(device, stream);
+            PictureLoaded?.Invoke(id);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"Picture {id} failed to load: {ex.Message}");
+        }
+        finally
+        {
+            Loading.Remove(id);
+        }
+    }
+
+    /// <summary>The GPU device was lost: every bitmap has to be reloaded.</summary>
+    public static void DeviceLost()
+    {
+        foreach (var b in Bitmaps.Values) b.Dispose();
+        Bitmaps.Clear();
+    }
+}

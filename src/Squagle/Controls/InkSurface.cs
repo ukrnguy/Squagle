@@ -63,7 +63,7 @@ public sealed partial class InkSurface : Grid
     private PageSettings _settings = PageSettings.Default;
 
     // Pen gesture state
-    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Ignored }
+    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Place, Ignored }
     private Gesture _gesture;
     private uint _gesturePointerId;
     private Stroke? _wet;
@@ -138,6 +138,7 @@ public sealed partial class InkSurface : Grid
         PointerWheelChanged += OnPointerWheelChanged;
 
         Document.Changed += OnDocumentChanged;
+        InitBlocks();
     }
 
     public InkDocument Document { get; } = new();
@@ -151,6 +152,7 @@ public sealed partial class InkSurface : Grid
         get => _tool;
         set
         {
+            if (_tool != value) CommitEdit();
             _tool = value;
             if (value == InkTool.Eraser) ClearSelection();
         }
@@ -355,6 +357,7 @@ public sealed partial class InkSurface : Grid
         _dry?.Dispose();
         _dry = null;
         DropTiles();
+        BlockRenderer.DeviceLost();
         foreach (var s in Document.Strokes) s.InvalidateCache();
         EnsureSwapChain();
     }
@@ -480,6 +483,7 @@ public sealed partial class InkSurface : Grid
                 }
 
                 DrawSelection(ds);
+                DrawEditing(ds);
 
                 ds.Transform = Matrix3x2.Identity;
                 _hoverRingShown = false;
@@ -640,6 +644,7 @@ public sealed partial class InkSurface : Grid
         Render();
         ViewChanged?.Invoke(settled);
         if (_selection.Count > 0) SelectionChanged?.Invoke();
+        PositionEditor();
     }
 
     /// <summary>Fingers lifted, or the wheel stopped: snap the rotation straight if close, and re-tile sharp.</summary>
@@ -897,6 +902,9 @@ public sealed partial class InkSurface : Grid
             return;
         }
 
+        // A tap outside an open text or formula box finishes it first.
+        CommitEdit();
+
         var tool = EffectiveTool(pt.Properties);
         var screen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
         var world = _view.ToWorld(screen);
@@ -937,6 +945,10 @@ public sealed partial class InkSurface : Grid
                 _lasso.Clear();
                 _lasso.Add(world);
                 Diagnostics.Gesture = "Lasso";
+                break;
+            case InkTool.Text:
+            case InkTool.Math:
+                BeginPlace(world, tool);
                 break;
         }
         Render();
@@ -983,6 +995,9 @@ public sealed partial class InkSurface : Grid
                     break;
                 case Gesture.MoveSelection:
                     ContinueSelectionGesture(world);
+                    break;
+                case Gesture.Place:
+                    _placeEnd = world;
                     break;
             }
         }
@@ -1051,6 +1066,9 @@ public sealed partial class InkSurface : Grid
                 break;
             case Gesture.MoveSelection:
                 EndSelectionGesture();
+                break;
+            case Gesture.Place:
+                EndPlace();
                 break;
         }
 

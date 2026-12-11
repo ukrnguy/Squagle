@@ -83,8 +83,8 @@ public sealed partial class MainWindow : Window
         new("eraser", "Eraser", "E", null, InkTool.Eraser, "eraser"),
         new("lasso", "Lasso", "V", null, InkTool.Lasso, "lasso"),
         new("shapes", "Shapes (later milestone)", "", null, null, "shapes"),
-        new("text", "Text (later milestone)", "", null, null, "text"),
-        new("latex", "LaTeX (later milestone)", "", null, null, "latex"),
+        new("text", "Text: tap to type, drag to set the width", "T", null, InkTool.Text, "text"),
+        new("latex", "LaTeX formula", "M", null, InkTool.Math, "latex"),
     ];
 
     private const double WheelSize = 236;
@@ -152,6 +152,7 @@ public sealed partial class MainWindow : Window
         Surface.ToolWheelDismissRequested += CloseWheel;
         Surface.ViewChanged += OnViewChanged;
         Surface.SelectionChanged += PlaceSelectionBar;
+        Surface.Notice += ShowNotice;
         Surface.FirstCompleteFrame += () =>
         {
             _startupMs = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
@@ -159,6 +160,9 @@ public sealed partial class MainWindow : Window
         };
         OpenNotebook();
         Closed += (_, _) => CloseNotebook();
+        // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
+        if (Environment.GetCommandLineArgs().Contains("--sample-blocks") && !Surface.Document.Strokes.Any(s => s.IsBlock))
+            Surface.FirstCompleteFrame += () => _ = Surface.AddSampleBlocksAsync();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -430,14 +434,14 @@ public sealed partial class MainWindow : Window
         left.Children.Add(YellowToggle("snap", "Snap shapes to the grid (S)", true, on => Surface.SnapToGrid = on, out _snapToggle));
         left.Children.Add(BuildRulerButton());
         left.Children.Add(Divider());
-        left.Children.Add(ActionButton("image", "Insert image or PDF", null));
+        left.Children.Add(BuildInsertButton());
         left.Children.Add(ActionButton("plot", "Plot", null));
         left.Children.Add(ActionButton("calc", "Calculator", null));
         Grid.SetColumn(left, 0);
         TopBarGrid.Children.Add(left);
 
-        // Centre: where you are, and search (a placeholder here: no text box exists in this build,
-        // so nothing can ever summon the handwriting or touch keyboard panel).
+        // Centre: where you are, and search (a placeholder until M4; it is not a text box, so the pen
+        // can never summon the handwriting or touch keyboard panel from it).
         var center = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -732,6 +736,7 @@ public sealed partial class MainWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(_copyButton);
         buttons.Children.Add(PanelButton("Add 2,000 strokes", () => Surface.AddStressStrokes(2000)));
+        buttons.Children.Add(PanelButton("Add sample blocks", () => _ = Surface.AddSampleBlocksAsync()));
         buttons.Children.Add(PanelButton("Clear page", () => Surface.Document.Clear()));
         buttons.Children.Add(PanelButton("Force quit", ForceQuit));
 
@@ -872,6 +877,7 @@ public sealed partial class MainWindow : Window
                 Surface.Diagnostics.Log("Autosave failed, retrying: " + ex.Message);
                 App.LogCrash("autosave", ex);
             });
+            Rendering.BlockRenderer.Assets = _store;
             _page = _store.OpenLastPage();
             Surface.Settings = _page.Settings;
             _store.Attach(_page.Id, Surface.Document);
@@ -899,6 +905,7 @@ public sealed partial class MainWindow : Window
         if (_store is null) return;
         try
         {
+            Surface.CommitEdit(); // a text box open at close is saved, not lost
             if (_page is not null) _store.SaveView(_page.Id, Surface.View);
             _store.Dispose();
         }
@@ -1055,6 +1062,7 @@ public sealed partial class MainWindow : Window
 
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
+    private Button? _editButton;
 
     private static readonly (string Name, uint Color)[] RecolorChoices =
     [
@@ -1079,6 +1087,7 @@ public sealed partial class MainWindow : Window
             row.Children.Add(b);
             return b;
         }
+        _editButton = TextButton("Edit", "Edit the text or formula", () => Surface.EditSelection());
         TextButton("Copy", "Copy (Ctrl+C)", () => Surface.CopySelection());
         TextButton("Cut", "Cut (Ctrl+X)", () => Surface.CutSelection());
         TextButton("Duplicate", "Duplicate (Ctrl+D)", () => Surface.DuplicateSelection());
@@ -1126,6 +1135,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         _selectionBar.Visibility = Visibility.Visible;
+        if (_editButton is not null)
+            _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
         _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = _selectionBar.DesiredSize;
         double x = r.X + r.Width / 2 - size.Width / 2;
@@ -1193,6 +1204,98 @@ public sealed partial class MainWindow : Window
             AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
     }
 
+    // ---------------------------------------------------------------- insert
+
+    /// <summary>Insert (top left, beside the paper tools): pictures from a file, the camera or the clipboard.</summary>
+    private Border BuildInsertButton()
+    {
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        void Item(string text, Action onClick)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            item.Click += (_, _) => onClick();
+            menu.Items.Add(item);
+        }
+        Item("Picture from a file...", () => _ = InsertPictureFromFileAsync());
+        Item("Take a photo...", () => _ = InsertPhotoAsync());
+        Item("Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new MenuFlyoutItem { Text = "PDF and slides arrive in M4", IsEnabled = false });
+
+        var button = ChromeButton(Icon("image", TextColor));
+        button.Flyout = menu;
+        return Ring(button, "Insert a picture (or drag one onto the page)");
+    }
+
+    private async Task InsertPictureFromFileAsync()
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+                ViewMode = Windows.Storage.Pickers.PickerViewMode.Thumbnail,
+            };
+            foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic" })
+                picker.FileTypeFilter.Add(ext);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            var files = await picker.PickMultipleFilesAsync();
+            foreach (var file in files) await Surface.InsertPictureFileAsync(file);
+        }
+        catch (Exception ex)
+        {
+            Surface.Diagnostics.Log("Picture picker failed: " + ex.Message);
+            ShowNotice("Couldn't open the picture picker.");
+        }
+    }
+
+    private async Task InsertPhotoAsync()
+    {
+        try
+        {
+            var camera = new Microsoft.Windows.Media.Capture.CameraCaptureUI(AppWindow.Id);
+            camera.PhotoSettings.Format = Microsoft.Windows.Media.Capture.CameraCaptureUIPhotoFormat.Jpeg;
+            camera.PhotoSettings.AllowCropping = true;
+            var file = await camera.CaptureFileAsync(Microsoft.Windows.Media.Capture.CameraCaptureUIMode.Photo);
+            if (file is not null) await Surface.InsertPictureFileAsync(file);
+        }
+        catch (Exception ex)
+        {
+            Surface.Diagnostics.Log("Camera failed: " + ex.Message);
+            ShowNotice("The camera isn't available.");
+        }
+    }
+
+    private Border? _notice;
+    private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(3.5) };
+
+    /// <summary>A short message at the bottom of the page that fades on its own.</summary>
+    private void ShowNotice(string message)
+    {
+        if (_notice is null)
+        {
+            _notice = new Border
+            {
+                Background = B(RaisedColor),
+                BorderBrush = B(LineColor),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 8, 14, 9),
+                Child = new TextBlock { FontSize = 13, Foreground = B(TextColor) },
+                IsHitTestVisible = false,
+            };
+            WheelLayer.Children.Add(_notice);
+            _noticeTimer.Tick += (_, _) => { _noticeTimer.Stop(); _notice!.Visibility = Visibility.Collapsed; };
+        }
+        ((TextBlock)_notice.Child).Text = message;
+        _notice.Visibility = Visibility.Visible;
+        _notice.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_notice, Math.Max(8, (Stage.ActualWidth - _notice.DesiredSize.Width) / 2));
+        Canvas.SetTop(_notice, Math.Max(8, Stage.ActualHeight - _notice.DesiredSize.Height - 32));
+        _noticeTimer.Stop();
+        _noticeTimer.Start();
+    }
+
     // ---------------------------------------------------------------- keyboard
 
     private void AddKeyboardShortcuts()
@@ -1205,11 +1308,13 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.H, VirtualKeyModifiers.None, () => SelectTool("highlighter"));
         Accel(VirtualKey.E, VirtualKeyModifiers.None, () => SelectTool("eraser"));
         Accel(VirtualKey.V, VirtualKeyModifiers.None, () => SelectTool("lasso"));
+        Accel(VirtualKey.T, VirtualKeyModifiers.None, () => SelectTool("text"));
+        Accel(VirtualKey.M, VirtualKeyModifiers.None, () => SelectTool("latex"));
         Accel(VirtualKey.G, VirtualKeyModifiers.None, () => _gridToggle.IsChecked = _gridToggle.IsChecked != true);
         Accel(VirtualKey.Delete, VirtualKeyModifiers.None, () => Surface.DeleteSelection());
         Accel(VirtualKey.C, VirtualKeyModifiers.Control, () => Surface.CopySelection());
         Accel(VirtualKey.X, VirtualKeyModifiers.Control, () => Surface.CutSelection());
-        Accel(VirtualKey.V, VirtualKeyModifiers.Control, () => Surface.Paste());
+        Accel(VirtualKey.V, VirtualKeyModifiers.Control, () => _ = Surface.PasteAsync());
         Accel(VirtualKey.D, VirtualKeyModifiers.Control, () => Surface.DuplicateSelection());
         Accel(VirtualKey.A, VirtualKeyModifiers.Control, () => Surface.SelectAll());
         Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
@@ -1225,6 +1330,8 @@ public sealed partial class MainWindow : Window
         var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         accelerator.Invoked += (_, e) =>
         {
+            // While typing, keys belong to the text box (its own copy, paste, undo and letters).
+            if (FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox) return;
             action();
             e.Handled = true;
         };

@@ -17,6 +17,7 @@ public static class InkGeometry
     public static bool HitStroke(Stroke s, Vector2 p, float radius)
     {
         if (!s.Bounds.Inflate(radius).Contains(p)) return false;
+        if (s.IsBlock) return HitBlock(s, p, radius);
 
         var pts = s.Points;
         if (pts.Count == 1)
@@ -30,6 +31,17 @@ public static class InkGeometry
             float r = radius + s.WidthAt(pts[i].Pressure) / 2;
             if (DistanceSquaredToSegment(p, pts[i - 1].Position, pts[i].Position) <= r * r) return true;
         }
+        return false;
+    }
+
+    /// <summary>True if the point is inside the block, or within <paramref name="radius"/> of its edge.</summary>
+    public static bool HitBlock(Stroke s, Vector2 p, float radius)
+    {
+        var c = s.BlockCorners();
+        if (PointInPolygon(c, p)) return true;
+        float r2 = radius * radius;
+        for (int i = 0; i < 4; i++)
+            if (DistanceSquaredToSegment(p, c[i], c[(i + 1) % 4]) <= r2) return true;
         return false;
     }
 
@@ -50,6 +62,13 @@ public static class InkGeometry
     public static bool IsLassoed(Stroke s, IReadOnlyList<Vector2> poly)
     {
         if (poly.Count < 3 || s.Points.Count == 0) return false;
+        if (s.IsBlock)
+        {
+            // A block is lassoed when its centre and most of its corners are inside.
+            var c = s.BlockCorners();
+            var centre = (c[0] + c[2]) / 2;
+            return PointInPolygon(poly, centre) && c.Count(v => PointInPolygon(poly, v)) >= 2;
+        }
         int inside = 0;
         foreach (var pt in s.Points)
             if (PointInPolygon(poly, pt.Position)) inside++;

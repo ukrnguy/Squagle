@@ -150,6 +150,7 @@ public sealed class InkDocument
                 onTop = false;
             }
             ContentBottom = MathF.Max(ContentBottom, s.Bounds.Bottom);
+            if (s.IsBlock) onTop = false; // blocks are drawn under the ink, so the tiles are repainted
         }
         Changed?.Invoke(new StrokeChange(StrokeChangeKind.Added, strokes, Union(strokes), onTop));
     }

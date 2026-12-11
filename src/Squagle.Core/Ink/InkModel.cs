@@ -17,6 +17,8 @@ public enum InkTool
     Highlighter,
     Eraser,
     Lasso,
+    Text,
+    Math,
 }
 
 /// <summary>A favourite pen: colour (0xAARRGGBB) plus nominal width.</summary>
@@ -29,7 +31,7 @@ public sealed class Stroke
     public Stroke(uint color, float width, bool isHighlighter, bool isShape = false)
         : this(Guid.NewGuid(), 0, color, width, isHighlighter, isShape) { }
 
-    public Stroke(Guid id, long seq, uint color, float width, bool isHighlighter, bool isShape = false)
+    public Stroke(Guid id, long seq, uint color, float width, bool isHighlighter, bool isShape = false, BlockContent? block = null)
     {
         Id = id;
         Seq = seq;
@@ -37,14 +39,71 @@ public sealed class Stroke
         Width = width;
         IsHighlighter = isHighlighter;
         IsShape = isShape;
+        Block = block;
+    }
+
+    /// <summary>A new text, formula or picture block with its top-left corner at <paramref name="topLeft"/>.</summary>
+    public static Stroke CreateBlock(BlockContent content, Vector2 topLeft, uint color)
+    {
+        var s = new Stroke(Guid.NewGuid(), 0, color, 1, false, false, content);
+        s.Add(new InkPoint(topLeft.X, topLeft.Y, 0.5f));
+        s.Add(new InkPoint(topLeft.X + content.Width, topLeft.Y, 0.5f));
+        s.Add(new InkPoint(topLeft.X, topLeft.Y + content.Height, 0.5f));
+        return s;
+    }
+
+    /// <summary>
+    /// The same block with new content (an edit). It keeps its place in the stack, its position, scale and
+    /// rotation; a change of size grows it along its own axes. Not yet on any page.
+    /// </summary>
+    public Stroke WithContent(BlockContent content)
+    {
+        var old = Block ?? throw new InvalidOperationException("Not a block.");
+        var (o, x, y) = (Points[0].Position, Points[1].Position, Points[2].Position);
+        float sx = old.Width > 0 ? content.Width / old.Width : 1;
+        float sy = old.Height > 0 ? content.Height / old.Height : 1;
+        var c = new Stroke(Guid.NewGuid(), Seq, Color, Width, false, false, content);
+        c.Add(new InkPoint(o.X, o.Y, 0.5f));
+        var nx = o + (x - o) * sx;
+        var ny = o + (y - o) * sy;
+        c.Add(new InkPoint(nx.X, nx.Y, 0.5f));
+        c.Add(new InkPoint(ny.X, ny.Y, 0.5f));
+        return c;
     }
 
     /// <summary>A copy with a new id, for copy and paste. Not yet on any page.</summary>
     public Stroke Clone()
     {
-        var c = new Stroke(Color, Width, IsHighlighter, IsShape);
+        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block);
         c.AddRange(Points);
         return c;
+    }
+
+    /// <summary>Text, formula or picture; null for ink.</summary>
+    public BlockContent? Block { get; }
+
+    public bool IsBlock => Block is not null;
+
+    /// <summary>Maps the block's own coordinates (0..Width, 0..Height) to the page.</summary>
+    public Matrix3x2 BlockToWorld
+    {
+        get
+        {
+            var b = Block!;
+            var o = Points[0].Position;
+            var ax = (Points[1].Position - o) / MathF.Max(b.Width, 1e-3f);
+            var ay = (Points[2].Position - o) / MathF.Max(b.Height, 1e-3f);
+            return new Matrix3x2(ax.X, ax.Y, ay.X, ay.Y, o.X, o.Y);
+        }
+    }
+
+    /// <summary>The block's four corners on the page, clockwise from its top left.</summary>
+    public Vector2[] BlockCorners()
+    {
+        var o = Points[0].Position;
+        var x = Points[1].Position;
+        var y = Points[2].Position;
+        return [o, x, x + y - o, y];
     }
 
     /// <summary>Random id, so strokes from two PCs never collide.</summary>
@@ -74,6 +133,7 @@ public sealed class Stroke
         get
         {
             if (Points.Count == 0) return RectF.Empty;
+            if (Block is not null && Points.Count >= 3) return RectF.Bounds(BlockCorners()).Inflate(1);
             float pad = MaxWidth / 2 + 1;
             return RectF.FromEdges(_minX - pad, _minY - pad, _maxX + pad, _maxY + pad);
         }
