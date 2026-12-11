@@ -14,7 +14,7 @@ public abstract record BlockContent(float Width, float Height)
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind : byte { Text = 1, Math = 2, Image = 3 }
+public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4 }
 
 public sealed record TextContent(string Text, float FontSize, float Width, float Height) : BlockContent(Width, Height)
 {
@@ -32,6 +32,14 @@ public sealed record MathContent(string Latex, float FontSize, float Width, floa
 public sealed record ImageContent(string AssetId, int PixelWidth, int PixelHeight, float Width, float Height) : BlockContent(Width, Height)
 {
     public override BlockKind Kind => BlockKind.Image;
+}
+
+/// <summary>One page of an imported PDF (or slide deck exported to PDF), drawn from the stored file on demand.</summary>
+/// <param name="AssetId">SHA-256 of the PDF file, stored once in the assets table.</param>
+/// <param name="PageIndex">Zero-based page number in the PDF.</param>
+public sealed record PdfPageContent(string AssetId, int PageIndex, float Width, float Height) : BlockContent(Width, Height)
+{
+    public override BlockKind Kind => BlockKind.PdfPage;
 }
 
 /// <summary>
@@ -55,6 +63,7 @@ public static class BlockCodec
             case TextContent t: w.Write(t.FontSize); WriteString(w, t.Text); break;
             case MathContent m: w.Write(m.FontSize); WriteString(w, m.Latex); break;
             case ImageContent i: w.Write(i.PixelWidth); w.Write(i.PixelHeight); WriteString(w, i.AssetId); break;
+            case PdfPageContent pp: w.Write(pp.PageIndex); WriteString(w, pp.AssetId); break;
         }
         w.Flush();
         return ms.ToArray();
@@ -75,6 +84,7 @@ public static class BlockCodec
                 BlockKind.Text => ReadText(r, width, height),
                 BlockKind.Math => ReadMath(r, width, height),
                 BlockKind.Image => ReadImage(r, width, height),
+                BlockKind.PdfPage => ReadPdfPage(r, width, height),
                 _ => throw new InvalidDataException($"Unknown block kind {(byte)kind}."),
             };
         }
@@ -100,6 +110,12 @@ public static class BlockCodec
     {
         int pw = r.ReadInt32(), ph = r.ReadInt32();
         return new ImageContent(ReadString(r), pw, ph, w, h);
+    }
+
+    private static PdfPageContent ReadPdfPage(BinaryReader r, float w, float h)
+    {
+        int index = r.ReadInt32();
+        return new PdfPageContent(ReadString(r), index, w, h);
     }
 
     private static void WriteString(BinaryWriter w, string s)

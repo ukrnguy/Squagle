@@ -3,13 +3,39 @@ namespace Squagle.Pages;
 /// <summary>Pages stack sheets of paper top to bottom; Infinite is one endless sheet.</summary>
 public enum PageLayout { Pages = 0, Infinite = 1 }
 
-public enum PaperPattern { EngineeringGrid = 0, Lined = 1, Dots = 2, Blank = 3 }
+/// <summary>The paper's background pattern. Values are stored in the notebook file: only ever append.</summary>
+public enum PaperPattern
+{
+    EngineeringGrid = 0,
+    Lined = 1,          // college rule
+    Dots = 2,
+    Blank = 3,
+    LinedWide = 4,      // wide rule
+    Grid5mm = 5,        // plain 5 mm squares
+    GridQuarterInch = 6,
+    Isometric = 7,
+    GraphAxes = 8,      // 5 mm grid with x and y axes through the middle of the sheet
+    SemiLog = 9,        // log x, linear y
+    LogLog = 10,
+    Polar = 11,
+}
+
+/// <summary>A layout printed on each sheet, over the pattern. Stored in the notebook file: only ever append.</summary>
+public enum PageTemplate
+{
+    None = 0,
+    Cornell = 1,
+    ProblemSet = 2,
+    LabReport = 3,
+    LectureNotes = 4,
+    WeeklyPlanner = 5,
+}
 
 public enum PaperSize { Letter = 0, A4 = 1 }
 
 /// <summary>How one page looks. The default is the dark engineering grid on Letter pages.</summary>
 public sealed record PageSettings(PageLayout Layout = PageLayout.Pages, PaperPattern Pattern = PaperPattern.EngineeringGrid,
-    PaperSize Size = PaperSize.Letter)
+    PaperSize Size = PaperSize.Letter, PageTemplate Template = PageTemplate.None)
 {
     public static readonly PageSettings Default = new();
 }
@@ -25,6 +51,8 @@ public static class PageGeometry
 
     /// <summary>Lined paper: college rule (9/32 inch) with a one-inch top margin.</summary>
     public const float LineSpacing = 96f * 9 / 32;
+    public const float WideLineSpacing = 96f * 11 / 32;
+    public const float QuarterInch = 24f;
     public const float LinedTopMargin = 96f;
     public const float LinedLeftMargin = 96f * 1.25f;
 
