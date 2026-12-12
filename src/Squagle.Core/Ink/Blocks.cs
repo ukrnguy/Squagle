@@ -14,7 +14,7 @@ public abstract record BlockContent(float Width, float Height)
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4 }
+public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6 }
 
 public sealed record TextContent(string Text, float FontSize, float Width, float Height) : BlockContent(Width, Height)
 {
@@ -26,6 +26,20 @@ public sealed record MathContent(string Latex, float FontSize, float Width, floa
 {
     public const float DefaultFontSize = 22f;
     public override BlockKind Kind => BlockKind.Math;
+}
+
+/// <summary>A calculation: lines of maths worked out top to bottom, each answer shown at the right.</summary>
+public sealed record CalcContent(string Source, float FontSize, float Width, float Height) : BlockContent(Width, Height)
+{
+    public const float DefaultFontSize = 16f;
+    public override BlockKind Kind => BlockKind.Calc;
+}
+
+/// <summary>A graph of y = f(x) curves, with its ranges and definitions written as text.</summary>
+public sealed record PlotContent(string Source, float Width, float Height) : BlockContent(Width, Height)
+{
+    public const float DefaultWidth = 380f, DefaultHeight = 260f;
+    public override BlockKind Kind => BlockKind.Plot;
 }
 
 /// <param name="AssetId">SHA-256 of the image bytes, stored once per notebook in the assets table.</param>
@@ -64,6 +78,8 @@ public static class BlockCodec
             case MathContent m: w.Write(m.FontSize); WriteString(w, m.Latex); break;
             case ImageContent i: w.Write(i.PixelWidth); w.Write(i.PixelHeight); WriteString(w, i.AssetId); break;
             case PdfPageContent pp: w.Write(pp.PageIndex); WriteString(w, pp.AssetId); break;
+            case CalcContent k: w.Write(k.FontSize); WriteString(w, k.Source); break;
+            case PlotContent pl: WriteString(w, pl.Source); break;
         }
         w.Flush();
         return ms.ToArray();
@@ -85,6 +101,8 @@ public static class BlockCodec
                 BlockKind.Math => ReadMath(r, width, height),
                 BlockKind.Image => ReadImage(r, width, height),
                 BlockKind.PdfPage => ReadPdfPage(r, width, height),
+                BlockKind.Calc => ReadCalc(r, width, height),
+                BlockKind.Plot => new PlotContent(ReadString(r), width, height),
                 _ => throw new InvalidDataException($"Unknown block kind {(byte)kind}."),
             };
         }
@@ -116,6 +134,12 @@ public static class BlockCodec
     {
         int index = r.ReadInt32();
         return new PdfPageContent(ReadString(r), index, w, h);
+    }
+
+    private static CalcContent ReadCalc(BinaryReader r, float w, float h)
+    {
+        float size = r.ReadSingle();
+        return new CalcContent(ReadString(r), size, w, h);
     }
 
     private static void WriteString(BinaryWriter w, string s)

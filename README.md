@@ -24,9 +24,11 @@ Built so far:
 - **Smart shapes** (done): reliable hold-to-snap for lines, arrows, polygons, circles, ellipses and
   arcs; size the shape while the pen is still down; new shapes bind to corners, midpoints, centres, edges,
   tangents and parallel or perpendicular lines; handles and line thickness to edit finished shapes.
-- **Handwriting to text and LaTeX** (this build): lasso handwriting, then Convert. Text uses the Windows
+- **Handwriting to text and LaTeX** (done): lasso handwriting, then Convert. Text uses the Windows
   handwriting recogniser; formulas use the free Pix2Text MFR model on ONNX Runtime, on the device
   (downloaded once, about 118 MB). Ctrl+Z brings the ink back.
+- **Calculations and plots** (this build): Insert > Calculation works lines like `delta = P L^3 / (3 E I)`
+  with names, functions and degrees; Insert > Plot graphs y = f(x) curves with ranges, legend and gaps at poles.
 
 ## What it does
 
