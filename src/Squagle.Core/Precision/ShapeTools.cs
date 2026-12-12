@@ -105,6 +105,15 @@ public static class ShapeTools
                 v[^1] = pen;
                 return Vector2.Distance(v[0], v[^1]) < 1 ? original : original with { Vertices = v };
             }
+            case ShapeKind.Curve:
+            {
+                // The start stays; the curve turns and stretches so its end follows the pen.
+                var v = original.Vertices;
+                var from = v[^1] - v[0]; var to = pen - v[0];
+                if (from.Length() < 1 || to.Length() < 2) return original;
+                var m = Matrix3x2.CreateScale(to.Length() / from.Length(), v[0]) * Matrix3x2.CreateRotation(MathF.Atan2(Cross(from, to), Vector2.Dot(from, to)), v[0]);
+                return original with { Vertices = v.Select(p => Vector2.Transform(p, m)).ToList() };
+            }
             case ShapeKind.Circle:
             {
                 float r = MathF.Max(2, Vector2.Distance(original.Center, pen));
@@ -189,6 +198,9 @@ public static class ShapeTools
                 var outline = f.Outline();
                 return [outline[0], outline[^1], f.Center];
             }
+            case ShapeKind.Curve:
+                // The on-curve points; tangent handles come with curve editing.
+                return f.Vertices.Where((_, i) => i % 3 == 0).ToList();
             default:
                 return f.Vertices.ToList();
         }
@@ -253,6 +265,16 @@ public static class ShapeTools
                 corners[prev] = nextAlongU ? anchor + u * du : anchor + w * dw;
                 return f with { Vertices = corners };
             }
+            case ShapeKind.Curve:
+            {
+                // An on-curve point carries its two tangent handles with it, so the curve stays smooth there.
+                var v = f.Vertices.ToList();
+                int at = index * 3;
+                if (at >= v.Count) return f;
+                var delta = to - v[at];
+                for (int i = Math.Max(0, at - 1); i <= Math.Min(v.Count - 1, at + 1); i++) v[i] += delta;
+                return f with { Vertices = v };
+            }
             default:
             {
                 var v = f.Vertices.ToList();
@@ -278,6 +300,7 @@ public static class ShapeTools
                 float deg = -MathF.Atan2(d.Y, d.X) * 180 / MathF.PI;
                 return $"{L(d.Length())}  ·  {deg:0}°";
             }
+            case ShapeKind.Curve: return $"length {L(ShapeGeometry.Length(f))}";
             case ShapeKind.Circle: return $"r {L(f.RadiusX)}  ·  d {L(2 * f.RadiusX)}";
             case ShapeKind.Ellipse: return $"{L(2 * f.RadiusX)} × {L(2 * f.RadiusY)}";
             case ShapeKind.Arc: return $"r {L(f.RadiusX)}  ·  {MathF.Abs(f.Sweep) * 180 / MathF.PI:0}°";
@@ -501,6 +524,20 @@ public static class ShapeBinder
                 }
                 return (f, hints);
             }
+            case ShapeKind.Curve:
+            {
+                // Curve ends land on corners, ends, midpoints, centres, edges and rims; the curve keeps its form.
+                var f = fit;
+                foreach (var (port, i) in new[] { ("end0", 0), ("end1", 1) })
+                {
+                    if (onlyHandle is { } h && h != (i == 0 ? 0 : ShapeTools.Handles(f).Count - 1)) continue;
+                    var end = i == 0 ? f.Vertices[0] : f.Vertices[^1];
+                    if (SnapPoint(end, points, others, tolerance) is not { } s) continue;
+                    f = Squagle.Objects.SmartPorts.Move(f, port, s.At);
+                    hints.Add(new BindHint(s.Kind, s.At));
+                }
+                return (f, hints);
+            }
             default:
                 return (fit, hints);
         }
@@ -526,6 +563,10 @@ public static class ShapeBinder
                     foreach (var p in new[] { u * o.RadiusX, -u * o.RadiusX, w * o.RadiusY, -w * o.RadiusY }) list.Add(new(BindKind.Vertex, o.Center + p));
                     break;
                 }
+                case ShapeKind.Curve:
+                    list.Add(new(BindKind.Vertex, o.Vertices[0]));
+                    list.Add(new(BindKind.Vertex, o.Vertices[^1]));
+                    break;
                 case ShapeKind.Arc:
                 {
                     list.Add(new(BindKind.Center, o.Center));
@@ -553,7 +594,7 @@ public static class ShapeBinder
     private static IEnumerable<(Vector2 A, Vector2 B)> Edges(ShapeFit o)
     {
         if (o.Kind is ShapeKind.Circle or ShapeKind.Ellipse or ShapeKind.Arc) yield break;
-        var v = o.Vertices;
+        var v = o.Kind == ShapeKind.Curve ? o.Outline() : o.Vertices;
         int n = v.Count;
         int edges = o.IsClosed ? n : n - 1;
         for (int i = 0; i < edges; i++) yield return (v[i], v[(i + 1) % n]);

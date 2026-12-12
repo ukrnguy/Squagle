@@ -4,7 +4,9 @@ using Squagle.Pages;
 
 namespace Squagle.Precision;
 
-public enum ShapeKind { Line, Polyline, Arc, Triangle, Rectangle, Polygon, Circle, Ellipse, Arrow }
+/// <summary>Curve (added in v0.13) is a smooth open path of cubic Bezier pieces; its vertices are the control
+/// points, anchor first: p0, c1, c2, p1, c1, c2, p2... (3n + 1 points for n pieces).</summary>
+public enum ShapeKind { Line, Polyline, Arc, Triangle, Rectangle, Polygon, Circle, Ellipse, Arrow, Curve }
 
 /// <summary>
 /// A clean shape fitted to a rough stroke. Lines, polylines and polygons use <see cref="Vertices"/>
@@ -32,6 +34,8 @@ public sealed record ShapeFit(ShapeKind Kind, IReadOnlyList<Vector2> Vertices, V
                 return Ellipse(0, MathF.Tau, 96);
             case ShapeKind.Arc:
                 return Ellipse(StartAngle, Sweep, Math.Max(12, (int)(MathF.Abs(Sweep) / MathF.Tau * 96)));
+            case ShapeKind.Curve:
+                return ShapeGeometry.FlattenCurve(Vertices);
             case ShapeKind.Arrow:
             {
                 // Shaft, then both sides of the head drawn from the tip: one continuous path.
@@ -140,10 +144,35 @@ public static class ShapeRecognizer
         }
 
         var corners = BestCorners(pts, diag, closed: false, out float error);
-        if (corners is null) return null;
-        if (corners.Count is >= 3 and <= 6 && error < 0.022f * diag && !LooksCurved(pts, corners, diag))
-            return new ShapeFit(ShapeKind.Polyline, corners);
-        return null;
+        var curve = FitCurve(pts, diag);
+        if (corners is not null && corners.Count is >= 3 and <= 6 && error < 0.022f * diag && !LooksCurved(pts, corners, diag))
+        {
+            // A few straight pieces, unless a curve with no corners at all follows the stroke just as well.
+            if (curve is null || corners.Count <= 4 && error < 2 || !SmoothJoins(curve.Vertices) || CurveFitter.Pieces(curve.Vertices) > 3)
+                return new ShapeFit(ShapeKind.Polyline, corners);
+        }
+        return curve;
+    }
+
+    /// <summary>
+    /// Anything else open and smooth (an S, a parabola, a wave) becomes a Bezier curve, not straight pieces.
+    /// A scribble that needs more than <see cref="MaxCurvePieces"/> pieces is left as ink.
+    /// </summary>
+    public const int MaxCurvePieces = 6;
+
+    internal static ShapeFit? FitCurve(List<Vector2> pts, float diag)
+    {
+        if (pts.Count < 4) return null;
+        float tol = MathF.Max(1.5f, 0.025f * diag);
+        var controls = CurveFitter.Fit(pts, tol);
+        int pieces = CurveFitter.Pieces(controls);
+        if (pieces == 0 || pieces > MaxCurvePieces) return null;
+        // Cursive loops and squiggles stay ink: a curve doesn't cross itself or wind round more than 1.25 turns.
+        var smooth = ShapeGeometry.FlattenCurve(controls);
+        if (TotalTurning(smooth) > 2.5f * MathF.PI || SelfIntersects(smooth)) return null;
+        // A curve that is really a straight line or a single corner is handled by the other kinds.
+        if (Vector2.Distance(controls[0], controls[^1]) < 1e-3f) return null;
+        return new ShapeFit(ShapeKind.Curve, controls);
     }
 
     /// <summary>tail, tip, barb, back to tip, barb: one stroke drawn as shaft then both sides of the head.</summary>
@@ -280,6 +309,43 @@ public static class ShapeRecognizer
         var best = polygonError * 0.75f <= ellipseError ? polygon : ellipse;
         float bestError = best == polygon ? polygonError : ellipseError;
         return best is not null && bestError < 0.04f * diag ? best : null;
+    }
+
+    private static bool SmoothJoins(IReadOnlyList<Vector2> v)
+    {
+        for (int i = 3; i + 1 < v.Count; i += 3)
+        {
+            var a = v[i] - v[i - 1]; var b = v[i + 1] - v[i];
+            if (a.LengthSquared() < 1e-6f || b.LengthSquared() < 1e-6f) continue;
+            if (Vector2.Dot(Vector2.Normalize(a), Vector2.Normalize(b)) < 0.98f) return false;
+        }
+        return true;
+    }
+
+    private static float TotalTurning(List<Vector2> p)
+    {
+        float total = 0;
+        for (int i = 2; i < p.Count; i++)
+        {
+            var a = p[i - 1] - p[i - 2]; var b = p[i] - p[i - 1];
+            if (a.LengthSquared() < 1e-6f || b.LengthSquared() < 1e-6f) continue;
+            total += MathF.Abs(MathF.Atan2(Cross(a, b), Vector2.Dot(a, b)));
+        }
+        return total;
+    }
+
+    private static bool SelfIntersects(List<Vector2> p)
+    {
+        for (int i = 1; i < p.Count; i++)
+            for (int j = i + 2; j < p.Count; j++)
+                if (SegmentsCross(p[i - 1], p[i], p[j - 1], p[j])) return true;
+        return false;
+    }
+
+    private static bool SegmentsCross(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+    {
+        float d1 = Cross(b - a, c - a), d2 = Cross(b - a, d - a), d3 = Cross(d - c, a - c), d4 = Cross(d - c, b - c);
+        return d1 * d2 < 0 && d3 * d4 < 0;
     }
 
     // ------------------------------------------------------------------ tidying
