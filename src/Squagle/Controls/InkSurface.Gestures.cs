@@ -228,7 +228,9 @@ public sealed partial class InkSurface
         Document.Remove(gone);
         Document.Commit(new EraseOp(gone));
         Diagnostics.Log($"Scratch-out erased {gone.Count} stroke(s)");
-        ShowChips([new Chip("Undo", null, () => Document.Undo())], stroke.Bounds.Center, ms: 3000);
+        // Undo only that erase: if anything else was done since, the chip does nothing.
+        var erase = Document.LastOp;
+        ShowChips([new Chip("Undo", null, () => { if (Document.LastOp == erase) Document.Undo(); })], stroke.Bounds.Center, ms: 3000);
         return true;
     }
 

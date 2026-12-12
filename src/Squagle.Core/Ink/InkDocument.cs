@@ -121,6 +121,9 @@ public sealed class InkDocument
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
     public int UndoCount => _undo.Count;
+
+    /// <summary>The step that <see cref="Undo"/> would undo next.</summary>
+    public InkOp? LastOp => _undo.Last?.Value;
     public int RedoCount => _redo.Count;
 
     /// <summary>Lowest point of the ink, for growing the page stack. Negative infinity when empty.</summary>

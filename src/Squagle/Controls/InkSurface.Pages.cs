@@ -23,6 +23,10 @@ public sealed partial class InkSurface
         _gesture = Gesture.None;
         _wet = null;
         _snapped = null;
+        _scratch = null;
+        _pendingRing = null;
+        StopHold();
+        HideChips();
         _lasso.Clear();
         _hidden = null;
         _selection = new List<Stroke>();
