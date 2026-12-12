@@ -39,6 +39,7 @@ public sealed partial class MainWindow
         _settings = AppSettings.Load(AppSettings.DefaultPath());
         ApplyEffects(_settings.UiEffects);
         _diagToggle.IsChecked = _settings.ShowTestPanel;
+        ApplyGestureSettings();
         _backupTimer.Tick += (_, _) => _ = RunBackupsAsync(force: false, quiet: true);
         _backupTimer.Start();
         // First backup a little after start, so it never slows opening the last page.
@@ -473,6 +474,18 @@ public sealed partial class MainWindow
         updateButtons.Children.Add(PanelButton("Check now", () => _ = CheckForUpdatesAsync(quiet: false)));
         panel.Children.Add(updateButtons);
 
+        panel.Children.Add(Heading("Pen gestures"));
+        var holdBox = new NumberBox { Header = "Hold time (ms)", Value = s.HoldMs, Minimum = 250, Maximum = 700, SmallChange = 50, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+        var scratchBox = Check("Scribble over ink to erase it", s.ScratchOut);
+        var capBox = new NumberBox { Header = "Ask before erasing more than (strokes)", Value = s.ScratchOutCap, Minimum = 1, Maximum = 1000, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+        var loopBox = Check("Draw a loop around ink to offer selecting it", s.LoopSelect);
+        var ringBox = Check("Offer likely shapes when a hold finds none", s.SuggestionRing);
+        panel.Children.Add(holdBox);
+        panel.Children.Add(scratchBox);
+        panel.Children.Add(capBox);
+        panel.Children.Add(loopBox);
+        panel.Children.Add(ringBox);
+
         panel.Children.Add(Heading("Window"));
         var effectsBox = Check("UI effects: Mica, Acrylic and motion", s.UiEffects);
         var testBox = Check("Show the test panel at start (F12)", s.ShowTestPanel);
@@ -513,10 +526,25 @@ public sealed partial class MainWindow
             UpdateToken = newToken,
             UiEffects = effectsBox.IsChecked == true,
             ShowTestPanel = testBox.IsChecked == true,
+            HoldMs = double.IsNaN(holdBox.Value) ? s.HoldMs : Math.Clamp((int)holdBox.Value, 250, 700),
+            ScratchOut = scratchBox.IsChecked == true,
+            ScratchOutCap = double.IsNaN(capBox.Value) ? s.ScratchOutCap : Math.Max(1, (int)capBox.Value),
+            LoopSelect = loopBox.IsChecked == true,
+            SuggestionRing = ringBox.IsChecked == true,
         };
         SaveSettings(updated);
+        ApplyGestureSettings();
         if (updated.UiEffects != _effectsOn) ApplyEffects(updated.UiEffects);
         ShowNotice("Settings saved");
+    }
+
+    private void ApplyGestureSettings()
+    {
+        Surface.HoldMs = _settings.HoldMs;
+        Surface.ScratchOutEnabled = _settings.ScratchOut;
+        Surface.ScratchOutCap = _settings.ScratchOutCap;
+        Surface.LoopSelectEnabled = _settings.LoopSelect;
+        Surface.SuggestionRing = _settings.SuggestionRing;
     }
 
     // ---------------------------------------------------------------- updates

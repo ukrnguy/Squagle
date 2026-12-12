@@ -28,7 +28,6 @@ public sealed partial class InkSurface
 
     private const float HandleHit = 18;   // screen DIPs
     private const float RotateHandleGap = 28;
-    private const int HoldToSnapMs = 400;
 
     // ------------------------------------------------------------------ selection
 
@@ -380,37 +379,7 @@ public sealed partial class InkSurface
     /// <summary>Snapped shapes put their corners and ends on the grid crossings.</summary>
     public bool SnapToGrid { get; set; } = true;
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _holdTimer;
-    private Vector2 _holdAnchor;
     private ShapeFit? _snapped;
-
-    private void ArmHold(Vector2 screen)
-    {
-        _snapped = null;
-        _holdAnchor = screen;
-        if (!ShapeSnapping) return;
-        if (_holdTimer is null)
-        {
-            _holdTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
-            _holdTimer.Interval = TimeSpan.FromMilliseconds(HoldToSnapMs);
-            _holdTimer.IsRepeating = false;
-            _holdTimer.Tick += (_, _) => OnHold();
-        }
-        _holdTimer.Stop();
-        _holdTimer.Start();
-    }
-
-    /// <summary>The pen moved: restart the hold timer unless it is only trembling.</summary>
-    private void PenMovedWhileInking(Vector2 screen)
-    {
-        if (_snapped is not null || _holdTimer is null) return;
-        if (Vector2.Distance(screen, _holdAnchor) < 4) return;
-        _holdAnchor = screen;
-        _holdTimer.Stop();
-        _holdTimer.Start();
-    }
-
-    private void OnHold() => SnapHeldStroke();
 
     /// <summary>
     /// A shape stroke with exact geometry (a smart object). Replacing an existing shape keeps its object id and

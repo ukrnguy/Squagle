@@ -484,6 +484,7 @@ public sealed partial class InkSurface : Grid
 
                 DrawSelection(ds);
                 DrawEditing(ds);
+                DrawScratchPreview(ds);
 
                 ds.Transform = Matrix3x2.Identity;
                 _hoverRingShown = false;
@@ -493,6 +494,7 @@ public sealed partial class InkSurface : Grid
                     _hoverRingShown = true;
                 }
                 DrawRuler(ds);
+                DrawGestureOverlay(ds);
                 DrawSelectionLabel(ds);
                 DrawConstraintLabel(ds, _lastPenScreen);
             }
@@ -903,6 +905,11 @@ public sealed partial class InkSurface : Grid
             ToolWheelDismissRequested?.Invoke();
             return;
         }
+        if (TryTapChip(new Vector2((float)pt.Position.X, (float)pt.Position.Y)))
+        {
+            _gesture = Gesture.Ignored;
+            return;
+        }
 
         // A tap outside an open text or formula box finishes it first.
         CommitEdit();
@@ -984,6 +991,7 @@ public sealed partial class InkSurface : Grid
                     var last = _wet.Points[^1];
                     if (Math.Abs(last.X - world.X) < 0.01f && Math.Abs(last.Y - world.Y) < 0.01f) continue;
                     _wet.Add(Sample(world, p));
+                    UpdateScratch();
                     _recent.Enqueue((p.Timestamp, world));
                     while (_recent.Count > 4) _recent.Dequeue();
                     break;
@@ -1045,7 +1053,7 @@ public sealed partial class InkSurface : Grid
     {
         var gesture = _gesture;
         _gesture = Gesture.None;
-        _holdTimer?.Stop();
+        StopHold();
         switch (gesture)
         {
             case Gesture.Ink when _wet is not null:
@@ -1057,8 +1065,10 @@ public sealed partial class InkSurface : Grid
                 _hints.Clear();
                 _snapBase = null;
                 if (snapped is not null && TryMergeArrowHead(snapped, stroke)) break;
+                if (snapped is null && TryScratchErase(stroke)) break;
                 Document.Add(stroke);
                 Document.Commit(new AddOp(new[] { stroke }));
+                if (snapped is null) AfterInkCommitted(stroke);
                 if (snapped is not null)
                 {
                     // Two undo steps: the first undo brings back the hand-drawn stroke.
@@ -1068,6 +1078,7 @@ public sealed partial class InkSurface : Grid
                     Document.Remove(stroke);
                     Document.Add(shape);
                     Document.Commit(new ReplaceOp(new[] { stroke }, new[] { shape }));
+                    OfferSecondChance(stroke, shape, snapped.Kind);
                 }
                 break;
             }
@@ -1091,6 +1102,8 @@ public sealed partial class InkSurface : Grid
 
         _wet = null;
         _snapped = null;
+        _scratch = null;
+        _pendingRing = null;
         _constraint = Constraint.None;
         _lasso.Clear();
         _predicted = null;
@@ -1105,6 +1118,7 @@ public sealed partial class InkSurface : Grid
     {
         uint id = e.Pointer.PointerId;
         var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
+        if (_gesture == Gesture.None && !PenNear && TryTapChip(touchPos)) return;
         if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
         if (_gesture != Gesture.None || PenNear)
         {

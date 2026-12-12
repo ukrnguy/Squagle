@@ -85,6 +85,27 @@ public static class PaperRenderer
         }
     }
 
+    private static readonly Color GridFine = Color.FromArgb(255, 0x19, 0x19, 0x1C);
+
+    /// <summary>
+    /// Zoomed in, each grid square splits into 5 (200% to 800%), then 25 (above 800%), drawn very faintly under the
+    /// grid: the same step shapes snap to and measurements count in (<see cref="Precision.Measurement"/>).
+    /// </summary>
+    private static void DrawSubgrid(CanvasDrawingSession ds, RectF area, Vector2 origin, float scale)
+    {
+        int sub = Precision.Measurement.Subdivisions(scale);
+        if (sub == 1) return;
+        float step = PageGeometry.GridSpacing / sub;
+        if (step * scale < 5) return;
+        float px = 1f / scale;
+        long c0 = (long)MathF.Ceiling((area.X - origin.X) / step), c1 = (long)MathF.Floor((area.Right - origin.X) / step);
+        for (long c = c0; c <= c1; c++)
+            if (c % sub != 0) ds.DrawLine(origin.X + c * step, area.Y, origin.X + c * step, area.Bottom, GridFine, px);
+        long r0 = (long)MathF.Ceiling((area.Y - origin.Y) / step), r1 = (long)MathF.Floor((area.Bottom - origin.Y) / step);
+        for (long r = r0; r <= r1; r++)
+            if (r % sub != 0) ds.DrawLine(area.X, origin.Y + r * step, area.Right, origin.Y + r * step, GridFine, px);
+    }
+
     private static void DrawGridRows(CanvasDrawingSession ds, RectF area, float originY, float spacing, float scale, float px)
     {
         if (spacing * scale < 6) spacing *= 5;
@@ -269,6 +290,7 @@ public static class PaperRenderer
                 DrawRules(ds, area, origin, scale, isPage, PageGeometry.WideLineSpacing);
                 break;
             case PaperPattern.Grid5mm:
+                DrawSubgrid(ds, area, origin, scale);
                 DrawGrid(ds, area, origin, scale, PageGeometry.GridSpacing, 0, GridMinor);
                 break;
             case PaperPattern.GridQuarterInch:
@@ -285,6 +307,7 @@ public static class PaperRenderer
             }
             case PaperPattern.GraphAxes:
             {
+                DrawSubgrid(ds, area, origin, scale);
                 DrawGrid(ds, area, origin, scale, PageGeometry.GridSpacing, PageGeometry.GridMajorEvery, GridMinor);
                 // Axes through the middle of the sheet (on a grid line), or through the origin of the canvas.
                 var c = page is { } pr
@@ -329,6 +352,7 @@ public static class PaperRenderer
             }
             case PaperPattern.EngineeringGrid:
             {
+                DrawSubgrid(ds, area, origin, scale);
                 // Thin lines get unreadable when zoomed far out, so step up to the 5x grid.
                 float spacing = PageGeometry.GridSpacing;
                 int every = PageGeometry.GridMajorEvery;

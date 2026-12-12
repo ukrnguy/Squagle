@@ -77,7 +77,7 @@ public sealed partial class InkSurface
         if (_gesture != Gesture.Ink || _wet is null || _snapped is not null || _wet.Points.Count < 2) return;
         var fit = ShapeRecognizer.Recognize(_wet.Points.Select(p => p.Position).ToList());
         if (fit is null) return;
-        fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
+        fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid, GridStep);
         _snapGrab = _wet.Points[^1].Position;
         _snapBase = fit;
         _snapSizing = false;
@@ -106,14 +106,14 @@ public sealed partial class InkSurface
         if (fit.Kind is ShapeKind.Line or ShapeKind.Arrow)
         {
             var a = fit.Vertices[0];
-            var b = SnapToGrid ? Snapping.ToGrid(world, _settings) : Snapping.ToAngle(a, world);
+            var b = SnapToGrid ? Snapping.ToGrid(world, _settings, GridStep) : Snapping.ToAngle(a, world);
             if (!SnapToGrid && Vector2.Distance(b, world) > 0.1f * Vector2.Distance(a, world)) b = world;
             if (Vector2.Distance(a, b) < 1) return;
             fit = fit with { Vertices = [a, b] };
         }
         else if (fit.Kind is ShapeKind.Rectangle or ShapeKind.Circle or ShapeKind.Ellipse)
         {
-            fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
+            fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid, GridStep);
         }
         _snapped = Settle(fit);
     }
@@ -203,9 +203,9 @@ public sealed partial class InkSurface
     private void DrawShapeLabel(CanvasDrawingSession ds)
     {
         var fit = _gesture == Gesture.Ink ? _snapped : _handleFit;
-        if (fit is null) return;
+        if (fit is null || !Measure) return;
         var at = _view.ToScreen(_gesture == Gesture.Ink && _wet is not null && _lastPenScreen != default ? _view.ToWorld(_lastPenScreen) : AreaCentre(fit));
-        DrawPill(ds, at + new Vector2(0, -42), ShapeTools.Measure(fit));
+        DrawPill(ds, at + new Vector2(0, -42), Measurement.Label(fit, _settings.Pattern, _view.Scale));
     }
 
     private static Vector2 AreaCentre(ShapeFit f)
@@ -262,7 +262,7 @@ public sealed partial class InkSurface
     private void ContinueHandle(Vector2 world)
     {
         if (_handleBase is null) return;
-        var to = SnapToGrid ? Snapping.ToGrid(world, _settings) : world;
+        var to = SnapToGrid ? Snapping.ToGrid(world, _settings, GridStep) : world;
         var fit = ShapeTools.MoveHandle(_handleBase, _handleIndex, to);
         int? only = fit.Kind switch
         {

@@ -21,6 +21,16 @@ public sealed record AppSettings
     public bool ExportPrintColours { get; init; } = true;
     public bool ExportPaperPattern { get; init; } = true;
 
+    /// <summary>How long the pen must stay still before a hold acts (250-700 ms).</summary>
+    public int HoldMs { get; init; } = 400;
+    /// <summary>Scribble over ink to erase it; more than <see cref="ScratchOutCap"/> strokes asks first.</summary>
+    public bool ScratchOut { get; init; } = true;
+    public int ScratchOutCap { get; init; } = 25;
+    /// <summary>A closed loop drawn around ink offers to select it.</summary>
+    public bool LoopSelect { get; init; } = true;
+    /// <summary>A hold that finds no clean shape offers likely shapes in a ring.</summary>
+    public bool SuggestionRing { get; init; } = true;
+
     public bool UiEffects { get; init; } = true;
     public bool ShowTestPanel { get; init; } = true;
     public bool CheckForUpdates { get; init; } = true;
@@ -51,6 +61,8 @@ public sealed record AppSettings
             {
                 KeepDailyBackups = Math.Clamp(s.KeepDailyBackups, 1, 365),
                 KeepWeeklyBackups = Math.Clamp(s.KeepWeeklyBackups, 0, 520),
+                HoldMs = Math.Clamp(s.HoldMs, 250, 700),
+                ScratchOutCap = Math.Clamp(s.ScratchOutCap, 1, 1000),
             };
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
