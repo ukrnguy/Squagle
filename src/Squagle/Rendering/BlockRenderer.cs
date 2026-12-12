@@ -4,6 +4,7 @@ using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Squagle.Calc;
 using Squagle.Code;
+using Squagle.Diagrams;
 using Squagle.Formulas;
 using Squagle.Ink;
 using Windows.Foundation;
@@ -104,6 +105,9 @@ internal static class BlockRenderer
                 case CodeContent cd:
                     DrawCode(ds, cd);
                     break;
+                case SymbolContent sy:
+                    DrawSymbol(ds, sy, s.Color.ToColor());
+                    break;
             }
         }
         finally
@@ -165,6 +169,72 @@ internal static class BlockRenderer
                 ds.DrawText(r, k.Width - TextWidth(r, small), y + k.FontSize * 0.15f, ErrorColor, small);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ symbols
+
+    private static void DrawSymbol(CanvasDrawingSession ds, SymbolContent c, Color color)
+    {
+        if (Symbols.Find(c.SymbolId) is not { } sym) return;
+        var old = ds.Transform;
+        float sx = c.Width / sym.Width, sy = c.Height / sym.Height;
+        ds.Transform = Matrix3x2.CreateScale(sx, sy) * old;
+        // Lines keep about the same weight however the symbol is stretched.
+        float w = 1.6f / MathF.Max(0.2f, MathF.Sqrt(sx * sy));
+        using var style = new CanvasStrokeStyle { LineJoin = CanvasLineJoin.Round, StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round };
+        using var label = new CanvasTextFormat
+        {
+            FontFamily = "Cambria Math", FontSize = 14, FontStyle = Windows.UI.Text.FontStyle.Italic,
+            HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
+        };
+        foreach (var p in sym.Prims)
+        {
+            switch (p.Kind)
+            {
+                case PrimKind.Line:
+                    ds.DrawLine(p.Pts[0], p.Pts[1], color, w, style);
+                    break;
+                case PrimKind.Polyline:
+                case PrimKind.Polygon:
+                case PrimKind.FilledPolygon:
+                {
+                    using var geo = CanvasGeometry.CreatePolygon(ds, p.Pts);
+                    if (p.Kind == PrimKind.FilledPolygon) ds.FillGeometry(geo, color);
+                    else if (p.Kind == PrimKind.Polygon) ds.DrawGeometry(geo, color, w, style);
+                    else
+                    {
+                        using var b = new CanvasPathBuilder(ds);
+                        b.BeginFigure(p.Pts[0]);
+                        for (int i = 1; i < p.Pts.Length; i++) b.AddLine(p.Pts[i]);
+                        b.EndFigure(CanvasFigureLoop.Open);
+                        using var path = CanvasGeometry.CreatePath(b);
+                        ds.DrawGeometry(path, color, w, style);
+                    }
+                    break;
+                }
+                case PrimKind.Circle:
+                    ds.DrawCircle(p.Pts[0], p.R, color, w);
+                    break;
+                case PrimKind.FilledCircle:
+                    ds.FillCircle(p.Pts[0], p.R, color);
+                    break;
+                case PrimKind.Arc:
+                {
+                    using var b = new CanvasPathBuilder(ds);
+                    var c0 = p.Pts[0] + p.R * new Vector2(MathF.Cos(p.A0), MathF.Sin(p.A0));
+                    b.BeginFigure(c0);
+                    b.AddArc(p.Pts[0], p.R, p.R, p.A0, p.A1);
+                    b.EndFigure(CanvasFigureLoop.Open);
+                    using var path = CanvasGeometry.CreatePath(b);
+                    ds.DrawGeometry(path, color, w, style);
+                    break;
+                }
+                case PrimKind.Text:
+                    ds.DrawText(p.Text ?? "", p.Pts[0], color, label);
+                    break;
+            }
+        }
+        ds.Transform = old;
     }
 
     // ------------------------------------------------------------------ code

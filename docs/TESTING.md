@@ -1,55 +1,48 @@
-# Code blocks and Python: device test
+# Engineering symbols and sticky connectors: device test
 
-Goal: check that code reads well on the page and that Python code runs right there, with its output and
-plots added under it. About 10 minutes. The feature is done when:
+Goal: draw free-body diagrams and circuits quickly from ready-made symbols, with lines that stay attached
+when you move things. About 10 minutes. The feature is done when:
 
-1. **Code blocks** show Python, MATLAB and C with colours and line numbers.
-2. **Run** works a Python block with the Python on your PC and shows the output under the code.
-3. **matplotlib figures** from a run appear as pictures under the block.
+1. **Symbols** for supports, springs, dampers, masses, pulleys, moments and circuit parts can be added,
+   moved, turned and resized.
+2. **Lines and arrows snap to a symbol's connection points** ("connected" shows when they do).
+3. **Connected lines follow** when you move, turn or resize the symbol, and one Ctrl+Z puts it all back.
 
-Earlier checklists: [calculations and plots](TESTING-calc.md), [handwriting](TESTING-handwriting.md),
-[smart shapes](TESTING-shapes.md), [M5 export](TESTING-M5-export.md), [M4 library](TESTING-M4-library.md),
-[M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md),
-[M0 ink](TESTING-M0-ink.md).
+Earlier checklists: [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
+[handwriting](TESTING-handwriting.md), [smart shapes](TESTING-shapes.md), [M5 export](TESTING-M5-export.md),
+[M4 library](TESTING-M4-library.md), [M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md),
+[M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
 
-## Before you start
+## Get the build
 
-Python needs to be installed for **Run** (code blocks themselves work without it). If `py --version` in a
-terminal says nothing, install Python from python.org and tick **Add python.exe to PATH**. For plots, run
-`py -m pip install numpy matplotlib` once.
+Squagle updates itself from the newest release (restart it once the update is downloaded), or install
+**Squagle-Setup-x64** from the newest green **Build** run.
 
-## 1. Code blocks (finish check 1)
+## 1. Symbols (finish check 1)
 
-**Insert > Code (Python, MATLAB, C)**. Pick the language above the box; **Tab** indents;
-**Ctrl+Enter** places it; **Esc** cancels.
+**Insert > Free-body diagram symbols** or **Insert > Circuit symbols**, then pick one. It appears in the middle
+of the view, selected, in your pen colour.
 
-- [ ] Paste some Python, some MATLAB (`x = linspace(0, 1); y = x.^2;`) and some C. Keywords are orange,
-      strings green, numbers yellow, comments grey, and lines are numbered.
-- [ ] MATLAB's transpose `A'` isn't coloured as a string.
-- [ ] Tap the block with the Text tool (or **Edit**) to change it.
+- [ ] Add a pin support, a roller, a fixed wall, a spring, a damper, a mass, a pulley and a moment.
+- [ ] Add a resistor, capacitor, inductor, battery, voltage source, diode, switch and ground.
+- [ ] Drag to move; use the selection's corner and rotate handles to resize and turn. Lines stay crisp.
+- [ ] Recolour and delete work like any other block.
 
-## 2. Run Python (finish check 2)
+## 2. Connecting (finish check 2)
 
-Lasso a Python block: **Run** appears on the selection bar.
+- [ ] Draw a line from a resistor's end and hold to snap: the end jumps onto the terminal and "connected"
+      shows. Connect a resistor, a capacitor and a battery into a loop.
+- [ ] Draw a beam (a line) and put a pin support under one end and a roller under the other: the beam's ends
+      connect to the supports' pins.
+- [ ] Spring between a wall and a mass: lines from the wall and the mass connect to the spring's ends.
 
-- [ ] `print(2 + 2)` shows 4 under the code.
-- [ ] An error (`print(y)`) shows the Python error in red, pointing at the right line.
-- [ ] `while True: pass` stops after a minute and says so.
-- [ ] Changing the code clears the old output until you run it again.
-- [ ] **Ctrl+Z** takes the output back off.
+## 3. Lines follow (finish check 3)
 
-## 3. Plots from Python (finish check 3)
-
-- [ ] Run:
-      ```python
-      import numpy as np
-      import matplotlib.pyplot as plt
-      x = np.linspace(0, 2 * np.pi, 200)
-      plt.plot(x, np.sin(x))
-      plt.title("sin x")
-      ```
-      The figure is added as a picture under the block, and can be moved and resized like any picture.
+- [ ] Lasso just the mass and drag it: the connected lines stretch to follow it when you let go.
+- [ ] Turn and resize a resistor in a loop: its wires stay on its terminals.
+- [ ] **Ctrl+Z** once: the symbol and its wires go back together.
+- [ ] Moving a line that's selected along with the symbol keeps both moving together as before.
 
 ## Report back
 
-Paste **Copy report** (it shows which Python was used and how long runs took), plus anything that failed.
+Paste **Copy report**, plus any symbol you'd like added (and what it's for).

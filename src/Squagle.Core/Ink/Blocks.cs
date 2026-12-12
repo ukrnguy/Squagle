@@ -14,7 +14,7 @@ public abstract record BlockContent(float Width, float Height)
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6, Code = 7 }
+public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6, Code = 7, Symbol = 8 }
 
 public sealed record TextContent(string Text, float FontSize, float Width, float Height) : BlockContent(Width, Height)
 {
@@ -47,6 +47,12 @@ public sealed record CodeContent(string Language, string Source, string Output, 
 {
     public const float DefaultFontSize = 13f;
     public override BlockKind Kind => BlockKind.Code;
+}
+
+/// <summary>An engineering symbol (support, spring, resistor…) from <see cref="Squagle.Diagrams.Symbols"/>.</summary>
+public sealed record SymbolContent(string SymbolId, float Width, float Height) : BlockContent(Width, Height)
+{
+    public override BlockKind Kind => BlockKind.Symbol;
 }
 
 /// <param name="AssetId">SHA-256 of the image bytes, stored once per notebook in the assets table.</param>
@@ -87,6 +93,7 @@ public static class BlockCodec
             case PdfPageContent pp: w.Write(pp.PageIndex); WriteString(w, pp.AssetId); break;
             case CalcContent k: w.Write(k.FontSize); WriteString(w, k.Source); break;
             case PlotContent pl: WriteString(w, pl.Source); break;
+            case SymbolContent sy: WriteString(w, sy.SymbolId); break;
             case CodeContent cd: w.Write(cd.FontSize); WriteString(w, cd.Language); WriteString(w, cd.Source); WriteString(w, cd.Output); break;
         }
         w.Flush();
@@ -112,6 +119,7 @@ public static class BlockCodec
                 BlockKind.Calc => ReadCalc(r, width, height),
                 BlockKind.Plot => new PlotContent(ReadString(r), width, height),
                 BlockKind.Code => ReadCode(r, width, height),
+                BlockKind.Symbol => new SymbolContent(ReadString(r), width, height),
                 _ => throw new InvalidDataException($"Unknown block kind {(byte)kind}."),
             };
         }

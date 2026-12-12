@@ -1296,10 +1296,23 @@ public sealed partial class MainWindow : Window
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
         Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var category in new[] { Diagrams.Symbols.Mechanics, Diagrams.Symbols.Circuits })
+        {
+            var sub = new MenuFlyoutSubItem { Text = category == Diagrams.Symbols.Mechanics ? "Free-body diagram symbols" : "Circuit symbols" };
+            foreach (var sym in Diagrams.Symbols.All.Where(x => x.Category == category))
+            {
+                var item = new MenuFlyoutItem { Text = sym.Name };
+                string id = sym.Id;
+                item.Click += (_, _) => Surface.InsertSymbol(id);
+                sub.Items.Add(item);
+            }
+            menu.Items.Add(sub);
+        }
 
         var button = ChromeButton(Icon("image", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert a picture, a PDF, a calculation, a plot or code");
+        return Ring(button, "Insert a picture, a PDF, a calculation, a plot, code or an engineering symbol");
     }
 
     private async Task InsertPictureFromFileAsync()

@@ -202,8 +202,22 @@ public sealed partial class InkSurface
         if (!m.IsIdentity)
         {
             var moved = _selection.ToList();
-            Document.Transform(moved, m);
-            Document.Commit(new TransformOp(moved, m));
+            if (FollowConnectors(moved, m) is { } follow)
+            {
+                // Symbols with lines stuck to them: move both in one step, so one undo puts all of it back.
+                var copies = moved.Select(x => x.TransformedCopy(m)).ToList();
+                var old = moved.Concat(follow.Old).ToList();
+                var added = copies.Concat(follow.New).ToList();
+                Document.Remove(old);
+                Document.Add(added);
+                Document.Commit(new ReplaceOp(old, added));
+                Select(copies);
+            }
+            else
+            {
+                Document.Transform(moved, m);
+                Document.Commit(new TransformOp(moved, m));
+            }
         }
         SelectionChanged?.Invoke();
     }

@@ -58,7 +58,8 @@ public sealed partial class InkSurface
     /// <summary>Grid and angle snapping, then binding to nearby shapes, which wins when it applies.</summary>
     private ShapeFit Settle(ShapeFit fit, Stroke? except = null, int? onlyHandle = null)
     {
-        var (bound, hints) = ShapeBinder.Bind(fit, NearbyShapes(AreaOf(fit), except), BindTolerance, onlyHandle);
+        var area = AreaOf(fit);
+        var (bound, hints) = ShapeBinder.Bind(fit, NearbyShapes(area, except), BindTolerance, onlyHandle, NearbyPorts(area));
         _hints = hints;
         return bound;
     }
@@ -151,6 +152,7 @@ public sealed partial class InkSurface
                 case BindKind.Midpoint:
                 case BindKind.Center:
                 case BindKind.Concentric:
+                case BindKind.Port:
                     ds.FillCircle(h.At, 3.5f * px, Orange);
                     ds.DrawCircle(h.At, 7f * px, Orange, 1.2f * px);
                     break;
@@ -167,6 +169,7 @@ public sealed partial class InkSurface
                 BindKind.EqualRadius => "same r",
                 BindKind.Midpoint => "midpoint",
                 BindKind.Center => "centre",
+                BindKind.Port => "connected",
                 _ => null,
             };
             if (label is null) continue;
