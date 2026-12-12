@@ -1100,6 +1100,7 @@ public sealed partial class MainWindow : Window
     private Border? _selectionBar;
     private Button? _editButton;
     private Button? _convertButton;
+    private Button? _runButton;
 
     private static readonly (string Name, uint Color)[] RecolorChoices =
     [
@@ -1124,7 +1125,8 @@ public sealed partial class MainWindow : Window
             row.Children.Add(b);
             return b;
         }
-        _editButton = TextButton("Edit", "Edit the text or formula", () => Surface.EditSelection());
+        _editButton = TextButton("Edit", "Edit the text, formula, calculation, plot or code", () => Surface.EditSelection());
+        _runButton = TextButton("Run", "Run this Python code with the Python on this PC", () => _ = RunSelectedPythonAsync());
         TextButton("Copy", "Copy (Ctrl+C)", () => Surface.CopySelection());
         TextButton("Cut", "Cut (Ctrl+X)", () => Surface.CutSelection());
         TextButton("Duplicate", "Duplicate (Ctrl+D)", () => Surface.DuplicateSelection());
@@ -1201,6 +1203,8 @@ public sealed partial class MainWindow : Window
         _selectionBar.Visibility = Visibility.Visible;
         if (_editButton is not null)
             _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
+        if (_runButton is not null)
+            _runButton.Visibility = Surface.SelectedPythonBlock is not null ? Visibility.Visible : Visibility.Collapsed;
         if (_convertButton is not null)
             _convertButton.Visibility = Surface.SelectedInk.Any(s => !s.IsShape) ? Visibility.Visible : Visibility.Collapsed;
         _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -1291,10 +1295,11 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
         Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
+        Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
 
         var button = ChromeButton(Icon("image", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert a picture, a PDF, a calculation or a plot");
+        return Ring(button, "Insert a picture, a PDF, a calculation, a plot or code");
     }
 
     private async Task InsertPictureFromFileAsync()

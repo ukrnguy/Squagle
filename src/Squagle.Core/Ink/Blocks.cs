@@ -14,7 +14,7 @@ public abstract record BlockContent(float Width, float Height)
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6 }
+public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6, Code = 7 }
 
 public sealed record TextContent(string Text, float FontSize, float Width, float Height) : BlockContent(Width, Height)
 {
@@ -40,6 +40,13 @@ public sealed record PlotContent(string Source, float Width, float Height) : Blo
 {
     public const float DefaultWidth = 380f, DefaultHeight = 260f;
     public override BlockKind Kind => BlockKind.Plot;
+}
+
+/// <summary>Code (Python, MATLAB, C or plain), coloured, with the output of its last run underneath.</summary>
+public sealed record CodeContent(string Language, string Source, string Output, float FontSize, float Width, float Height) : BlockContent(Width, Height)
+{
+    public const float DefaultFontSize = 13f;
+    public override BlockKind Kind => BlockKind.Code;
 }
 
 /// <param name="AssetId">SHA-256 of the image bytes, stored once per notebook in the assets table.</param>
@@ -80,6 +87,7 @@ public static class BlockCodec
             case PdfPageContent pp: w.Write(pp.PageIndex); WriteString(w, pp.AssetId); break;
             case CalcContent k: w.Write(k.FontSize); WriteString(w, k.Source); break;
             case PlotContent pl: WriteString(w, pl.Source); break;
+            case CodeContent cd: w.Write(cd.FontSize); WriteString(w, cd.Language); WriteString(w, cd.Source); WriteString(w, cd.Output); break;
         }
         w.Flush();
         return ms.ToArray();
@@ -103,6 +111,7 @@ public static class BlockCodec
                 BlockKind.PdfPage => ReadPdfPage(r, width, height),
                 BlockKind.Calc => ReadCalc(r, width, height),
                 BlockKind.Plot => new PlotContent(ReadString(r), width, height),
+                BlockKind.Code => ReadCode(r, width, height),
                 _ => throw new InvalidDataException($"Unknown block kind {(byte)kind}."),
             };
         }
@@ -134,6 +143,13 @@ public static class BlockCodec
     {
         int index = r.ReadInt32();
         return new PdfPageContent(ReadString(r), index, w, h);
+    }
+
+    private static CodeContent ReadCode(BinaryReader r, float w, float h)
+    {
+        float size = r.ReadSingle();
+        string lang = ReadString(r), source = ReadString(r), output = ReadString(r);
+        return new CodeContent(lang, source, output, size, w, h);
     }
 
     private static CalcContent ReadCalc(BinaryReader r, float w, float h)
