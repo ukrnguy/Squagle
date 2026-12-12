@@ -88,7 +88,7 @@ public sealed partial class MainWindow : Window
         new("highlighter", "Highlighter", "H", null, InkTool.Highlighter, "highlighter"),
         new("eraser", "Eraser", "E", null, InkTool.Eraser, "eraser"),
         new("lasso", "Lasso", "V", null, InkTool.Lasso, "lasso"),
-        new("shapes", "Shapes (later milestone)", "", null, null, "shapes"),
+        new("shapes", "Shapes and engineering symbols", "", null, null, "shapes"),
         new("text", "Text: tap to type, drag to set the width", "T", null, InkTool.Text, "text"),
         new("latex", "LaTeX formula", "M", null, InkTool.Math, "latex"),
     ];
@@ -464,8 +464,8 @@ public sealed partial class MainWindow : Window
         left.Children.Add(Divider());
         left.Children.Add(BuildInsertButton());
         left.Children.Add(BuildExportButton());
-        left.Children.Add(ActionButton("plot", "Plot", null));
-        left.Children.Add(ActionButton("calc", "Calculator", null));
+        left.Children.Add(ActionButton("plot", "Plot y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot)));
+        left.Children.Add(ActionButton("calc", "Calculation (variables, units of g, degrees)", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc)));
         Grid.SetColumn(left, 0);
         TopBarGrid.Children.Add(left);
 
@@ -501,7 +501,7 @@ public sealed partial class MainWindow : Window
             Child = searchContent,
             Opacity = 0.7,
         };
-        ToolTipService.SetToolTip(search, "Search arrives in a later milestone");
+        ToolTipService.SetToolTip(search, "Search notes (Ctrl+K)");
         center.Children.Add(search);
         _searchBox = search;
         _searchLabel = searchContent;
@@ -568,8 +568,9 @@ public sealed partial class MainWindow : Window
         bool works = def.Tool is not null;
         UIElement content = def.Pen is { } pen
             ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5)
-            : Icon(def.IconKey!, works ? TextColor : DisabledColor);
-        var button = ChromeButton(content, works);
+            : Icon(def.IconKey!, works || def.Key == "shapes" ? TextColor : DisabledColor);
+        var button = ChromeButton(content, works || def.Key == "shapes");
+        if (def.Key == "shapes") button.Flyout = BuildShapesMenu();
         if (works) button.Click += (_, _) =>
         {
             // Tapping the active eraser again opens its options; options never open on their own.
@@ -634,8 +635,10 @@ public sealed partial class MainWindow : Window
             double x = c + radius * Math.Cos(angle) - size / 2;
             double y = c + radius * Math.Sin(angle) - size / 2;
             bool works = def.Tool is not null;
-            UIElement content = def.Pen is { } pen ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works ? TextColor : DisabledColor);
-            var button = ChromeButton(content, works);
+            bool menu = def.Key == "shapes";
+            UIElement content = def.Pen is { } pen ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works || menu ? TextColor : DisabledColor);
+            var button = ChromeButton(content, works || menu);
+            if (menu) button.Flyout = BuildShapesMenu();
             button.Width = size;
             button.Height = size;
             button.CornerRadius = new CornerRadius(size / 2);
@@ -1299,6 +1302,19 @@ public sealed partial class MainWindow : Window
         Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
         menu.Items.Add(new MenuFlyoutSeparator());
+        AddSymbolMenus(menu.Items);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Formula sheet for this notebook", () => { if (_store is { } nb) _ = MakeFormulaSheetAsync(nb); });
+        Item("Study flashcards from this notebook", () => { if (_store is { } nb) _ = StudyAsync(nb); });
+
+        var button = ChromeButton(Icon("image", TextColor));
+        button.Flyout = menu;
+        return Ring(button, "Insert a picture, a PDF, a calculation, a plot, code or an engineering symbol");
+    }
+
+    /// <summary>Free-body diagram and circuit symbol submenus.</summary>
+    private void AddSymbolMenus(IList<MenuFlyoutItemBase> items)
+    {
         foreach (var category in new[] { Diagrams.Symbols.Mechanics, Diagrams.Symbols.Circuits })
         {
             var sub = new MenuFlyoutSubItem { Text = category == Diagrams.Symbols.Mechanics ? "Free-body diagram symbols" : "Circuit symbols" };
@@ -1306,15 +1322,28 @@ public sealed partial class MainWindow : Window
             {
                 var item = new MenuFlyoutItem { Text = sym.Name };
                 string id = sym.Id;
-                item.Click += (_, _) => Surface.InsertSymbol(id);
+                item.Click += (_, _) => { CloseWheel(); Surface.InsertSymbol(id); };
                 sub.Items.Add(item);
             }
-            menu.Items.Add(sub);
+            items.Add(sub);
         }
+    }
 
-        var button = ChromeButton(Icon("image", TextColor));
-        button.Flyout = menu;
-        return Ring(button, "Insert a picture, a PDF, a calculation, a plot, code or an engineering symbol");
+    /// <summary>
+    /// The Shapes tool: shapes are drawn with the pen (hold still at the end to snap), so the button explains that
+    /// and offers the ready-made engineering symbols.
+    /// </summary>
+    private MenuFlyout BuildShapesMenu()
+    {
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
+        menu.Items.Add(new MenuFlyoutItem { Text = "Draw a line, arrow, circle or polygon with the pen,", IsEnabled = false });
+        menu.Items.Add(new MenuFlyoutItem { Text = "then hold the pen still to snap it. Keep holding to resize.", IsEnabled = false });
+        var pen = new MenuFlyoutItem { Text = "Use the pen" };
+        pen.Click += (_, _) => SelectTool("pen-white");
+        menu.Items.Add(pen);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        AddSymbolMenus(menu.Items);
+        return menu;
     }
 
     private async Task InsertPictureFromFileAsync()
