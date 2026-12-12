@@ -194,6 +194,7 @@ public sealed partial class MainWindow : Window
         UpdateToolVisuals();
         InitSettings();
         Platform.StartupTrace.Mark("settings");
+        InitPolish();
     }
 
     private void BuildLayout()
@@ -213,6 +214,7 @@ public sealed partial class MainWindow : Window
         };
         titleContent.Children.Add(LogoBox);
         titleContent.Children.Add(new TextBlock { Text = "Squagle", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
+        titleContent.Children.Add(BuildStreakLabel());
         TitleStrip = new Grid { Height = 32, Background = B(C(0x00000000)) };
         TitleStrip.Children.Add(titleContent);
         Root.Children.Add(TitleStrip);
@@ -1197,10 +1199,10 @@ public sealed partial class MainWindow : Window
         }
         if (Surface.SelectionScreenBounds is not { } r)
         {
-            _selectionBar.Visibility = Visibility.Collapsed;
+            if (_selectionBar.Visibility == Visibility.Visible) AnimateOut(_selectionBar, 6);
             return;
         }
-        _selectionBar.Visibility = Visibility.Visible;
+        if (_selectionBar.Visibility != Visibility.Visible || _selectionBar.Opacity < 1) AnimateIn(_selectionBar, 6);
         if (_editButton is not null)
             _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
         if (_runButton is not null)
@@ -1373,10 +1375,10 @@ public sealed partial class MainWindow : Window
                 IsHitTestVisible = false,
             };
             WheelLayer.Children.Add(_notice);
-            _noticeTimer.Tick += (_, _) => { _noticeTimer.Stop(); _notice!.Visibility = Visibility.Collapsed; };
+            _noticeTimer.Tick += (_, _) => { _noticeTimer.Stop(); AnimateOut(_notice!); };
         }
         ((TextBlock)_notice.Child).Text = message;
-        _notice.Visibility = Visibility.Visible;
+        if (_notice.Visibility != Visibility.Visible || _notice.Opacity < 1) AnimateIn(_notice);
         _notice.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(_notice, Math.Max(8, (Stage.ActualWidth - _notice.DesiredSize.Width) / 2));
         Canvas.SetTop(_notice, Math.Max(8, Stage.ActualHeight - _notice.DesiredSize.Height - 32));

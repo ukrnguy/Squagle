@@ -35,9 +35,11 @@ Built so far:
 - **Engineering symbols** (done): Insert > free-body diagram and circuit symbols (supports, springs,
   dampers, masses, pulleys, moments, resistors, capacitors, sources…). Lines snap to their connection
   points and follow when a symbol is moved, turned or resized.
-- **Formula sheets and flashcards** (this build): from the library's notebook menu, Make a formula sheet
+- **Formula sheets and flashcards** (done): from the library's notebook menu, Make a formula sheet
   gathers every formula onto a printable page, and Study flashcards quizzes formulas and `term :: meaning` or
   `Q:`/`A:` lines with spaced repetition.
+- **Icon, streak and motion** (this build): the feather-and-squiggle app icon, a quiet "Day N" writing
+  streak in the title strip (one rest day a week), and fade-and-lift motion for notices and the selection bar.
 
 ## What it does
 
