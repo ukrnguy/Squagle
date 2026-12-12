@@ -76,4 +76,74 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // ---------------------------------------------------------------- before an update (v0.14 file safety)
+
+    public string UpdatesFolder => Path.Combine(Folder, "Before updates");
+    private string PendingRestoreFile => Path.Combine(Folder, "restore-pending.txt");
+
+    /// <summary>
+    /// Before the first launch of a new version: copies every notebook file (closed, so a plain copy is safe) to
+    /// "Before updates\2026-12-12 before 0.14.97". Keeps the newest 5. Returns the folder, or null when there
+    /// were no notebooks.
+    /// </summary>
+    public string? CopyBeforeUpdate(string libraryFolder, string version, DateTime local)
+    {
+        if (!Directory.Exists(libraryFolder)) return null;
+        var files = Directory.GetFiles(libraryFolder, "*.sqn");
+        if (files.Length == 0) return null;
+        string target = Path.Combine(UpdatesFolder, $"{DayName(local)} before {version}");
+        Directory.CreateDirectory(target);
+        foreach (var f in files)
+        {
+            File.Copy(f, Path.Combine(target, Path.GetFileName(f)), overwrite: true);
+            foreach (var side in new[] { "-wal", "-shm" })
+                if (File.Exists(f + side)) File.Copy(f + side, Path.Combine(target, Path.GetFileName(f) + side), overwrite: true);
+        }
+        Prune(UpdatesFolder, 5);
+        return target;
+    }
+
+    /// <summary>Copies made before updates, newest first.</summary>
+    public List<(string Name, string Path)> UpdateCopies()
+    {
+        if (!Directory.Exists(UpdatesFolder)) return new();
+        return Directory.GetDirectories(UpdatesFolder).Select(d => (System.IO.Path.GetFileName(d), d))
+            .OrderByDescending(x => Directory.GetCreationTimeUtc(x.Item2)).ToList();
+    }
+
+    /// <summary>Restore happens at the next start, before any notebook is open.</summary>
+    public void ScheduleRestore(string backupFolder)
+    {
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(PendingRestoreFile, backupFolder);
+    }
+
+    public string? PendingRestore => File.Exists(PendingRestoreFile) ? File.ReadAllText(PendingRestoreFile).Trim() : null;
+
+    public void CancelRestore()
+    {
+        if (File.Exists(PendingRestoreFile)) File.Delete(PendingRestoreFile);
+    }
+
+    /// <summary>
+    /// Runs a scheduled restore: the current notebooks move to "Replaced\yyyy-MM-dd HHmmss" (nothing is deleted),
+    /// then the backup's notebooks are copied in. Returns how many notebooks were restored (0 when none was pending).
+    /// </summary>
+    public int ApplyPendingRestore(string libraryFolder, DateTime local)
+    {
+        if (PendingRestore is not { } source) return 0;
+        CancelRestore();
+        if (!Directory.Exists(source)) return 0;
+        var backups = Directory.GetFiles(source, "*.sqn");
+        if (backups.Length == 0) return 0;
+        Directory.CreateDirectory(libraryFolder);
+        string replaced = Path.Combine(Folder, "Replaced", local.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(replaced);
+        foreach (var f in Directory.GetFiles(libraryFolder, "*.sqn*"))
+            File.Move(f, Path.Combine(replaced, Path.GetFileName(f)));
+        foreach (var f in Directory.GetFiles(source, "*.sqn*"))
+            File.Copy(f, Path.Combine(libraryFolder, Path.GetFileName(f)), overwrite: true);
+        return backups.Length;
+    }
 }

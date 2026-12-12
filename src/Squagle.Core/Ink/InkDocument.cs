@@ -124,6 +124,12 @@ public sealed class InkDocument
 
     /// <summary>The step that <see cref="Undo"/> would undo next.</summary>
     public InkOp? LastOp => _undo.Last?.Value;
+
+    /// <summary>The undo steps, oldest first, for the History panel.</summary>
+    public IEnumerable<InkOp> UndoSteps => _undo;
+
+    /// <summary>The redo steps, next to redo first.</summary>
+    public IEnumerable<InkOp> RedoSteps => _redo;
     public int RedoCount => _redo.Count;
 
     /// <summary>Lowest point of the ink, for growing the page stack. Negative infinity when empty.</summary>

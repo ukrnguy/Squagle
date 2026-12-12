@@ -186,6 +186,7 @@ public sealed partial class MainWindow : Window
             Surface.Diagnostics.Log($"Start to last page: {_startupMs:0} ms");
         };
         Platform.StartupTrace.Mark("window");
+        FileSafetyAtStart();
         OpenNotebook();
         Platform.StartupTrace.Mark("notebook");
         Closed += (_, _) => CloseNotebook();
@@ -212,6 +213,7 @@ public sealed partial class MainWindow : Window
         InitPolish();
         InitPasteChip();
         MaybeShowTour();
+        if (_startNotice is { } notice) Surface.FirstCompleteFrame += () => ShowNotice(notice);
     }
 
     private void BuildLayout()
@@ -716,6 +718,7 @@ public sealed partial class MainWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(_copyButton);
         buttons.Children.Add(PanelButton("Add 2,000 strokes", () => Surface.AddStressStrokes(2000)));
+        buttons.Children.Add(PanelButton("Heavy test page", () => Surface.AddHeavyPage()));
         buttons.Children.Add(PanelButton("Add sample blocks", () => _ = Surface.AddSampleBlocksAsync()));
         buttons.Children.Add(PanelButton("Clear page", () => Surface.Document.Clear()));
         buttons.Children.Add(PanelButton("Force quit", ForceQuit));
@@ -1370,6 +1373,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
         Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control, ToggleHome);
+        Accel(VirtualKey.H, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => OpenHistory());
         Accel(VirtualKey.P, VirtualKeyModifiers.Control, () => _ = ExportPdfAsync());
         Accel((VirtualKey)188, VirtualKeyModifiers.Control, () => _ = OpenSettingsAsync()); // Ctrl+, (VK_OEM_COMMA)
         Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);

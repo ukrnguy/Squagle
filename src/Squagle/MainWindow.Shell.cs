@@ -139,8 +139,6 @@ public sealed partial class MainWindow
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    private Border BuildUndoButton() => ActionButton("undo", "Undo (Ctrl Z, or tap with two fingers)", () => Surface.Undo());
-
     // ---------------------------------------------------------------- command palette
 
     private sealed record Command(string Name, string Keys, Action Run, string Words = "");
@@ -170,6 +168,7 @@ public sealed partial class MainWindow
         new("Measurements on or off", "D", () => _measureToggle.IsChecked = _measureToggle.IsChecked != true, "dimensions sizes length"),
         new("Undo", "Ctrl Z", () => Surface.Undo()),
         new("Redo", "Ctrl Y", () => Surface.Redo()),
+        new("History: steps and page snapshots", "Ctrl Shift H", () => OpenHistory(), "undo back earlier versions restore"),
         new("Paste", "Ctrl V", () => _ = Surface.PasteAsync(), "picture screenshot clipboard image"),
         new("Insert a picture from a file", "", () => _ = InsertPictureFromFileAsync(), "image photo"),
         new("Snip screen", "Win Shift S", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")), "screenshot capture picture"),
