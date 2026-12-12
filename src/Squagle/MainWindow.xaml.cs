@@ -60,6 +60,7 @@ public sealed partial class MainWindow : Window
         ["text"] = ["M4.5,5 H15.5 M10,5 V16 M8,16 H12"],
         ["library"] = ["M3.5,3.5 H6.5 V16.5 H3.5 Z M8,3.5 H11 V16.5 H8 Z M12.5,4.5 L15.4,3.8 L17.8,15.5 L14.9,16.2 Z"],
         ["plus"] = ["M10,4 V16 M4,10 H16"],
+        ["home"] = ["M3,9.5 L10,3.5 L17,9.5 M5,8 V16.5 H15 V8 M8.5,16.5 V12 H11.5 V16.5"],
         ["export"] = ["M10,3 V12 M6.5,6.5 L10,3 L13.5,6.5", "M4,10.5 V16.5 H16 V10.5"],
         ["collapse"] = ["M12,5 L7,10 L12,15 M16,5 V15"],
         ["expand"] = ["M8,5 L13,10 L8,15 M4,5 V15"],
@@ -163,7 +164,7 @@ public sealed partial class MainWindow : Window
         Surface.Pen = _settings.Pens[0];
         Surface.ToolWheelRequested += OpenWheel;
         Surface.ToolWheelDismissRequested += CloseWheel;
-        Surface.MoreShapesRequested += at => BuildShapesMenu().ShowAt(Surface, new FlyoutShowOptions { Position = new Windows.Foundation.Point(at.X, at.Y) });
+        Surface.MoreShapesRequested += at => OpenShapeMenu(Surface, at);
         Surface.ViewChanged += OnViewChanged;
         Surface.SelectionChanged += PlaceSelectionBar;
         Surface.Notice += ShowNotice;
@@ -1295,7 +1296,7 @@ public sealed partial class MainWindow : Window
         Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
         menu.Items.Add(new MenuFlyoutSeparator());
-        AddSymbolMenus(menu.Items);
+        Item("Shapes and engineering symbols...", () => OpenShapeMenu(Surface, null));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Formula sheet for this notebook", () => { if (_store is { } nb) _ = MakeFormulaSheetAsync(nb); });
         Item("Study flashcards from this notebook", () => { if (_store is { } nb) _ = StudyAsync(nb); });
@@ -1303,40 +1304,6 @@ public sealed partial class MainWindow : Window
         var button = ChromeButton(Icon("image", TextColor));
         button.Flyout = menu;
         return Ring(button, "Insert a picture, a PDF, a calculation, a plot, code or an engineering symbol");
-    }
-
-    /// <summary>Free-body diagram and circuit symbol submenus.</summary>
-    private void AddSymbolMenus(IList<MenuFlyoutItemBase> items)
-    {
-        foreach (var category in new[] { Diagrams.Symbols.Mechanics, Diagrams.Symbols.Circuits })
-        {
-            var sub = new MenuFlyoutSubItem { Text = category == Diagrams.Symbols.Mechanics ? "Free-body diagram symbols" : "Circuit symbols" };
-            foreach (var sym in Diagrams.Symbols.All.Where(x => x.Category == category))
-            {
-                var item = new MenuFlyoutItem { Text = sym.Name };
-                string id = sym.Id;
-                item.Click += (_, _) => { CloseWheel(); Surface.InsertSymbol(id); };
-                sub.Items.Add(item);
-            }
-            items.Add(sub);
-        }
-    }
-
-    /// <summary>
-    /// The Shapes tool: shapes are drawn with the pen (hold still at the end to snap), so the button explains that
-    /// and offers the ready-made engineering symbols.
-    /// </summary>
-    private MenuFlyout BuildShapesMenu()
-    {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
-        menu.Items.Add(new MenuFlyoutItem { Text = "Draw a line, arrow, circle or polygon with the pen,", IsEnabled = false });
-        menu.Items.Add(new MenuFlyoutItem { Text = "then hold the pen still to snap it. Keep holding to resize.", IsEnabled = false });
-        var pen = new MenuFlyoutItem { Text = "Use the pen" };
-        pen.Click += (_, _) => SelectTool("pen-0");
-        menu.Items.Add(pen);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        AddSymbolMenus(menu.Items);
-        return menu;
     }
 
     private async Task InsertPictureFromFileAsync()
@@ -1442,6 +1409,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => _ = CycleTabAsync(1));
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
         Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
+        Accel(VirtualKey.H, VirtualKeyModifiers.Control, ToggleHome);
         Accel(VirtualKey.P, VirtualKeyModifiers.Control, () => _ = ExportPdfAsync());
         Accel((VirtualKey)188, VirtualKeyModifiers.Control, () => _ = OpenSettingsAsync()); // Ctrl+, (VK_OEM_COMMA)
         Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);

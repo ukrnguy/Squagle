@@ -182,4 +182,21 @@ public class PropertiesTests
         Assert.Equal(["shape.line"], f);
         Assert.Empty(ShapeMenu.Toggle(f, "shape.line"));
     }
+
+    [Fact]
+    public void Every_menu_item_has_an_icon_inside_its_box()
+    {
+        foreach (var kind in Registry.All)
+        {
+            var icon = IconPaths.For(kind);
+            Assert.NotEmpty(icon);
+            foreach (var p in icon)
+            {
+                Assert.StartsWith("M", p.Data);
+                var numbers = System.Text.RegularExpressions.Regex.Matches(p.Data, @"-?\d+(\.\d+)?")
+                    .Select(m => float.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture));
+                Assert.All(numbers, n => Assert.InRange(n, -0.5f, 28.5f));
+            }
+        }
+    }
 }
