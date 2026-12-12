@@ -777,6 +777,8 @@ public sealed partial class MainWindow
         var nb = _library.CreateNotebook(title);
         nb.NotebookColor = NotebookColors[_library.NotebookFiles().Count % NotebookColors.Length].Color;
         var page = nb.OpenLastPage();
+        nb.SaveSettings(page.Id, _settings.NewPage);
+        nb.Flush();
         await ShowPageAsync(nb, page.Id, newTab: true);
         RebuildLibrary();
     }
@@ -796,7 +798,7 @@ public sealed partial class MainWindow
         var title = await PromptAsync("New section", "", "For example Lectures, Labs, Assignments");
         if (string.IsNullOrEmpty(title)) return;
         var section = nb.CreateSection(title);
-        var page = nb.CreatePage(section.Id, "Untitled page", PageSettings.Default);
+        var page = nb.CreatePage(section.Id, "Untitled page", _settings.NewPage);
         await ShowPageAsync(nb, page.Id, newTab: true);
         RebuildLibrary();
     }
@@ -811,7 +813,7 @@ public sealed partial class MainWindow
 
     private async Task NewPageInAsync(NotebookStore nb, string sectionId)
     {
-        var settings = _page is not null ? Surface.Settings : PageSettings.Default;
+        var settings = _page is not null ? Surface.Settings : _settings.NewPage;
         var page = nb.CreatePage(sectionId, "Untitled page", settings);
         await ShowPageAsync(nb, page.Id, newTab: true);
         RebuildLibrary();

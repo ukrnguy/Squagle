@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Pushes to main publish the installer as a GitHub release, which installed copies update from.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -19,12 +23,22 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Version = major.minor from the project file + the run number, so every build is newer than the last.
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $base = ([regex]::Match((Get-Content -Raw src/Squagle/Squagle.csproj), '<Version>(\d+)\.(\d+)')).Groups
+          $v = "$($base[1].Value).$($base[2].Value).${{ github.run_number }}"
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "Version $v"
+
       - name: Unit tests (ink model, undo history, notebook file)
         if: matrix.platform == 'x64'
         run: dotnet test tests/Squagle.Core.Tests/Squagle.Core.Tests.csproj -c Release
 
       - name: Build
-        run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }}
+        run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -p:Version=${{ steps.ver.outputs.version }}
 
       # The build output is already a complete, self-contained app (the same folder Visual Studio runs
       # with F5). `dotnet publish` leaves out the app's resources.pri and compiled XAML for unpackaged
@@ -43,7 +57,9 @@ jobs:
         shell: pwsh
         run: |
           # --sample-blocks adds a text block, a formula and a picture once the page has drawn.
-          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--sample-blocks' -PassThru
+          # --export-pdf writes the page as a PDF a few seconds later, to prove export works.
+          $pdf = Join-Path $env:RUNNER_TEMP 'export-test.pdf'
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--sample-blocks', '--export-pdf', "`"$pdf`"" -PassThru
           Start-Sleep -Seconds 20
           if ($p.HasExited) {
             $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
@@ -54,6 +70,14 @@ jobs:
             throw "Squagle exited during startup with code $($p.ExitCode)"
           }
           "Squagle is running (window: '$($p.MainWindowTitle)')"
+          if (-not (Test-Path $pdf)) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            throw "PDF export did not write $pdf"
+          }
+          $head = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($pdf), 0, 8)
+          "PDF export: $((Get-Item $pdf).Length) bytes, starts with $head"
+          if (-not $head.StartsWith('%PDF-')) { throw "The exported file is not a PDF" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -82,6 +106,34 @@ jobs:
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p2.Id
+
+      # The pack id is SquagleApp, not Squagle: the installer owns %LOCALAPPDATA%\<id> and removes it on
+      # uninstall, and %LOCALAPPDATA%\Squagle holds settings (and notebooks when Documents is on OneDrive).
+      - name: Installer (Velopack Setup.exe)
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          vpk pack --packId SquagleApp --packVersion ${{ steps.ver.outputs.version }} --packDir publish/Squagle-${{ matrix.platform }} `
+            --mainExe Squagle.exe --packTitle Squagle --runtime $rid --channel $rid --outputDir releases
+          Get-ChildItem releases | Format-Table Name, Length
+
+      - name: Publish release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} `
+            --publish --merge --releaseName "Squagle ${{ steps.ver.outputs.version }}" --tag v${{ steps.ver.outputs.version }} `
+            --outputDir releases --channel $rid
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Squagle-Setup-${{ matrix.platform }}
+          path: releases/*Setup.exe
+          retention-days: 30
 
       - name: Upload screenshot
         if: matrix.platform == 'x64'

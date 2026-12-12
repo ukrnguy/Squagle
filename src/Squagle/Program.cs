@@ -1,0 +1,39 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Velopack;
+
+namespace Squagle;
+
+/// <summary>
+/// Our own entry point (instead of the one XAML generates) so the installer's hooks run first: Velopack
+/// handles install, update and uninstall events here and exits before any window is made.
+/// </summary>
+public static class Program
+{
+    [DllImport("Microsoft.ui.xaml.dll")]
+    private static extern void XamlCheckProcessRequirements();
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        try
+        {
+            VelopackApp.Build().Run();
+        }
+        catch (Exception ex)
+        {
+            App.LogCrash("installer hooks", ex);
+        }
+
+        XamlCheckProcessRequirements();
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Application.Start(p =>
+        {
+            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+            SynchronizationContext.SetSynchronizationContext(context);
+            _ = new App();
+        });
+        return 0;
+    }
+}
