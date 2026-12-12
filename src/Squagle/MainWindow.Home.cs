@@ -145,7 +145,7 @@ public sealed partial class MainWindow
         var image = new Image { Stretch = Stretch.UniformToFill, Width = w, Height = h };
         var frame = new Border
         {
-            Width = w, Height = h, Background = B(C(0xFF141416)), BorderBrush = B(LineColor), BorderThickness = new Thickness(1),
+            Width = w, Height = h, Background = B(C(0xFF0E0D0C)), BorderBrush = B(LineColor), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6), Child = image,
         };
         var stack = new StackPanel { Spacing = 4, Width = w };

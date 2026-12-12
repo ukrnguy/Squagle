@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private DateOnly _streakShownFor;
     private readonly DispatcherTimer _streakTimer = new() { Interval = TimeSpan.FromMinutes(5) };
 
-    private static readonly TimeSpan ShowDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan ShowDuration = TimeSpan.FromMilliseconds(80);
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 

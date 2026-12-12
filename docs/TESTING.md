@@ -1,79 +1,42 @@
-# Smart shapes core (v0.13 part 1): device test
+# CAD shell (v0.14 part A): device test
 
-Goal: snapped shapes are exact and stay exact. Curves are smooth, shapes size while you keep holding, lines stay
-attached to what they were drawn onto, and old notebooks open unchanged. About 5 minutes. Done when:
+Goal: the new shell looks the same every time, every region has one job, and every new command has a pen
+route. About 5 minutes, at your normal 150% scaling. Done when:
 
-1. **Size while holding**: draw a circle, hold still until it snaps, then keep the pen down and drag 40 px
-   outward. The radius follows the pen. Same for a line, arrow, rectangle, ellipse, arc and curve.
-   If it doesn't, open Settings > Diagnostics and copy the lines that start with "Sizing snapped shape",
-   "Pen contact lost" and "Snapped ... placed after".
-2. **Smooth curves**: draw an S, a parabola and a wave, hold each until it snaps. Each becomes one smooth curve,
-   with no straight pieces at 800% zoom. A zigzag still snaps to sharp straight pieces.
-3. **Smooth circles**: circles, ellipses and arcs look smooth at 800% zoom, and in an exported PDF zoomed in.
-4. **Bound lines follow**: draw a rectangle, then a line from one of its corners (it binds to the corner).
-   Move the rectangle with the lasso: the line's end follows the corner, the far end stays. Undo puts both back
-   in one step. Drag the line's bound end away by more than about 24 px: it lets go. A small slip snaps back.
-5. **Joined lines**: draw two lines end to end. Drag the shared end's handle: both lines move with it.
-6. **Old notebooks**: open a notebook made with v0.12. Every page looks the same; old shapes can still be
-   selected, resized and moved (they become smart shapes when first edited).
-7. **Copy and paste** a bound line: the copy is free (not bound to anything).
+1. **First-run tour**: the first start after the update shows a 3-step card (hold to snap, status bar keys,
+   command palette). Skip ends it; it doesn't come back on the next start. Settings > Help > Show the tour,
+   or "tour" in the command palette, replays it.
+2. **Flat graphite**: no wallpaper tint anywhere (Mica and acrylic are gone). Bars are warm dark grey, the page
+   is one step lighter, dividers are thin 1 px lines that stay crisp.
+3. **Title bar**: logo, then *Notebook / Section / Page* with the page name bright, and a small dot after it
+   that is green when saved and turns yellow for a moment while saving. The streak sits on the right.
+4. **Tool bar**: left: Home, Undo, Redo | Paper, Insert, Export. Centre: "Search or run a command" with a
+   Ctrl K key cap. Right, from the corner inward: Pen 1, 2, 3 | highlighter, eraser, lasso | shapes, graph,
+   text, LaTeX, ruler. The active tool has a 2 px orange bar under it and an orange icon, with no filled box.
+5. **Command palette**: tap the command field with the pen, press Ctrl K, or tap the upper pen button and then
+   the magnifier in the wheel's centre. Type "ortho", "protractor", "plot", "settings" or a page title:
+   commands come first with their shortcut, then pages. Tapping a command runs it; Enter runs the first.
+6. **Status bar** (bottom, 28 px): left "1 sq = 5 mm". Centre: X and Y in mm under the pen tip as you hover;
+   while drawing a shape that snapped, L with the length and angle. Right: GRID SNAP ORTHO MEAS (MATH greyed
+   for now), lit yellow when on; tap each with the pen. G, S, F8 and D toggle them too. ORTHO on: rotating a
+   selection always lands on 15° steps. The zoom % on the right resets the view when tapped.
+7. **Page rail**: sheets numbered 01, 02, 03 in a monospace font with a thin notebook-colour tick; open, each
+   row also has a small thumbnail and the title. Collapsed it is 48 px with just the numbers.
+8. **Selection chip**: lasso some ink: one row of icons (convert, duplicate, colour, thickness, delete, more)
+   floats above and left of the selection, never over the rotate handle. More has Copy, Cut, Select all.
+9. **Inspector**: select a shape: a 264 px panel slides in from the right edge without moving the page. Small
+   caps titles (SIZE, STYLE, CONSTRAINTS), grey labels, values right-aligned in a monospace font. Change a value
+   and press Enter, or use − and +. Start writing: the selection clears and the panel slides away.
+10. **Numbers font**: digits in the status bar, rail and Inspector use JetBrains Mono (a slashed zero, a 1 with
+    a flag). If they look like Consolas instead, copy the test panel report (F12) and send it.
 
-Earlier checklists: [polish](TESTING-polish.md), [flashcards](TESTING-study.md), [symbols](TESTING-symbols.md),
-[code](TESTING-code.md), [calculations and plots](TESTING-calc.md), [handwriting](TESTING-handwriting.md),
-[smart shapes v0.6](TESTING-shapes.md), [M5 export](TESTING-M5-export.md), [M4 library](TESTING-M4-library.md),
-[M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md),
-[M0 ink](TESTING-M0-ink.md).
+Earlier checklists: [v0.13](TESTING-v0.13.md), [polish](TESTING-polish.md), [flashcards](TESTING-study.md),
+[symbols](TESTING-symbols.md), [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
+[handwriting](TESTING-handwriting.md), [smart shapes v0.6](TESTING-shapes.md), [M5 export](TESTING-M5-export.md),
+[M4 library](TESTING-M4-library.md), [M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md),
+[M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
 
 ## Get the build
 
 Squagle updates itself from the newest release (restart it once the update is downloaded), or install
 **Squagle-Setup-x64** from the newest green **Build** run.
-
-# Gestures (v0.13 part 2): device test
-
-Goal: one hold does the right thing everywhere, scribbling erases without surprises, and nothing turns into
-something else unless you tap. About 5 minutes. Done when:
-
-1. **Hold ring**: press and hold the pen. An orange ring fills around the tip after a moment and the hold acts
-   at about 0.4 s (Settings > Pen gestures > Hold time changes it, 250 to 700 ms).
-2. **Hold to select**: hold on a shape: it's selected with its handles. Hold on a handwritten word: the word and
-   the ink right next to it are selected. Hold on a calc or picture block: it's selected.
-3. **Hold to insert**: hold on empty paper: a ring of five shapes and "•••" appears. Tap a shape: it's placed
-   there, selected. "•••" opens the shapes menu. Tap anywhere else and the ring goes away.
-4. **Suggestions**: draw a rough blob that doesn't snap and hold: a ring of likely shapes appears when you lift.
-   Tap one: your stroke becomes that shape (one undo brings the ink back). Ignore it: your ink stays.
-5. **Second chance**: after a shape snaps, a chip shows two other shapes and "Keep ink" for 3 s.
-6. **Scratch-out**: write a word, then scribble quickly back and forth over it. It turns red while you scribble
-   and disappears when you lift; neighbouring words and a line underneath stay. "Undo" brings it back.
-   Shading on empty paper, slow scribbles, m/w/springs and normal writing never erase.
-   Scribbling over more than 25 strokes leaves the scribble and asks "Erase N strokes?".
-7. **Loop select**: draw a closed loop around a few words: a "Select" chip appears. Tap it: the loop disappears
-   and the words are selected. Ignore it: the loop stays as ink.
-8. **Measurements**: press D (or the new left-ribbon button). Drawing and sizing a shape shows "4 sq", "r 2 sq",
-   etc. Zoom past 200%: the paper shows faint 5-way subdivisions, sizes show one decimal and shapes snap to
-   the fine lines. Past 800%: 25-way, two decimals. Press D again: no labels.
-
-# Context over clutter (v0.13 part 3): device test
-
-Goal: pens, exact shape values, the shape menu and Home work by pen without the keyboard popping up. About
-6 minutes. Done when:
-
-1. **Favourite pens**: the ribbon shows 3 pens; the tool wheel (upper pen button) shows all 8 on its outer ring.
-   Right-click or long-press a pen: change its colour (12 quick colours or a hex colour), width and pressure.
-   Save: the ribbon and wheel swatches update and the pen draws with the new settings. Restart: they're kept.
-2. **Gentle pressure**: with the default 15%, pressing hard or soft changes the line width only a little.
-   Set a pen to 100%: it varies as much as before v0.13.
-3. **Properties chip**: select one shape. A chip beside the selection bar shows "r 12.0 mm" or "L 42.0 mm · 30°".
-4. **Properties panel**: tap the chip. Type 12 mm for a circle's radius and press Enter: its printed radius
-   (PDF export) is 12 mm. The − and + buttons step 1 mm or 5°.
-5. **Locks**: lock the radius, drag the circle's handle: it stays 12 mm. Lock a line's length and drag one end:
-   the line swings about the other end at the same length.
-6. **Style**: set a rectangle to dashed, then hatched fill. It shows on the page and in an exported PDF.
-7. **Constraints**: a line drawn from a rectangle's corner lists "Start joined to another shape's corner".
-   Remove it (×): moving the rectangle no longer moves the line.
-8. **Shape menu**: open it from the Shapes button, Insert > Shapes, the wheel, or "•••" on the hold ring.
-   Search "roller" and press Enter: a roller support is placed. Recent lists it next time. Right-click a tile:
-   it's pinned in Favorites. Shift+tap places without closing.
-9. **Home**: Ctrl+H or the house button. Continue shows your six latest pages with thumbnails; covers show every
-   notebook. Open a cover: its pages by section. Tap a page: it opens and Home closes. Right-click a cover:
-   Pin to the top.

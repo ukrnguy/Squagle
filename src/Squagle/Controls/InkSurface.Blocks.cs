@@ -274,12 +274,12 @@ public sealed partial class InkSurface
             _ => @"LaTeX, e.g. \frac{a}{b}",
         };
         box.Text = source;
-        var fg = new SolidColorBrush(Color.FromArgb(255, 0xED, 0xEB, 0xE6));
+        var fg = new SolidColorBrush(Color.FromArgb(255, 0xE8, 0xE6, 0xE1));
         foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
             box.Resources[key] = fg;
         box.Foreground = fg;
-        box.Resources["TextControlPlaceholderForeground"] = new SolidColorBrush(Color.FromArgb(255, 0x8E, 0x8A, 0x84));
-        box.Resources["TextControlPlaceholderForegroundFocused"] = new SolidColorBrush(Color.FromArgb(255, 0x8E, 0x8A, 0x84));
+        box.Resources["TextControlPlaceholderForeground"] = new SolidColorBrush(Color.FromArgb(255, 0x9C, 0x98, 0x90));
+        box.Resources["TextControlPlaceholderForegroundFocused"] = new SolidColorBrush(Color.FromArgb(255, 0x9C, 0x98, 0x90));
         box.KeyDown += OnEditorKeyDown;
         box.LostFocus += OnEditorLostFocus;
         box.TextChanged += (_, _) => UpdateMathPreview();
@@ -287,7 +287,7 @@ public sealed partial class InkSurface
         _mathStatus = new TextBlock
         {
             FontSize = 12,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 0x8E, 0x8A, 0x84)),
+            Foreground = new SolidColorBrush(Color.FromArgb(255, 0x9C, 0x98, 0x90)),
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 360,
         };
@@ -304,8 +304,8 @@ public sealed partial class InkSurface
             Child = stack,
             Padding = new Thickness(10, 8, 10, 8),
             CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.FromArgb(0xF5, 0x1E, 0x1E, 0x21)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x2C, 0x2C, 0x30)),
+            Background = new SolidColorBrush(Color.FromArgb(0xF5, 0x21, 0x1F, 0x1D)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 0x2C, 0x2A, 0x27)),
             BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -461,7 +461,7 @@ public sealed partial class InkSurface
         if (_mathStatus is not null)
         {
             _mathStatus.Text = status;
-            _mathStatus.Foreground = new SolidColorBrush(ok ? Color.FromArgb(255, 0x8E, 0x8A, 0x84) : Color.FromArgb(255, 0xFF, 0x4D, 0x5E));
+            _mathStatus.Foreground = new SolidColorBrush(ok ? Color.FromArgb(255, 0x9C, 0x98, 0x90) : Color.FromArgb(255, 0xFF, 0x4D, 0x5E));
         }
         PositionEditor();
         Render();
@@ -749,8 +749,8 @@ public sealed partial class InkSurface
         using var target = new CanvasRenderTarget(_device, 240, 120, 96);
         using (var ds = target.CreateDrawingSession())
         {
-            ds.Clear(Color.FromArgb(255, 0x23, 0x23, 0x26));
-            ds.FillRectangle(20, 70, 200, 12, Color.FromArgb(255, 0x8E, 0x8A, 0x84));
+            ds.Clear(Color.FromArgb(255, 0x26, 0x24, 0x21));
+            ds.FillRectangle(20, 70, 200, 12, Color.FromArgb(255, 0x9C, 0x98, 0x90));
             ds.FillRectangle(10, 20, 10, 80, Color.FromArgb(255, 0x5A, 0x58, 0x54));
             ds.DrawLine(215, 40, 215, 68, Color.FromArgb(255, 0xFF, 0xC8, 0x3D), 3);
             ds.DrawLine(208, 58, 215, 68, Color.FromArgb(255, 0xFF, 0xC8, 0x3D), 3);

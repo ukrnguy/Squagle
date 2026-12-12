@@ -119,7 +119,7 @@ internal static class BlockRenderer
     // ------------------------------------------------------------------ calculations
 
     private static readonly Color ResultColor = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
-    private static readonly Color NoteColor = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
+    private static readonly Color NoteColor = Color.FromArgb(255, 0x9C, 0x98, 0x90);
 
     private static CanvasTextFormat CalcFormat(float size) => new()
     {
@@ -239,9 +239,9 @@ internal static class BlockRenderer
 
     // ------------------------------------------------------------------ code
 
-    private static readonly Color CodeBack = Color.FromArgb(255, 0x17, 0x17, 0x1A);
-    private static readonly Color CodeLine = Color.FromArgb(255, 0x2C, 0x2C, 0x30);
-    private static readonly Color CodeText = Color.FromArgb(255, 0xED, 0xEB, 0xE6);
+    private static readonly Color CodeBack = Color.FromArgb(255, 0x0E, 0x0D, 0x0C);
+    private static readonly Color CodeLine = Color.FromArgb(255, 0x2C, 0x2A, 0x27);
+    private static readonly Color CodeText = Color.FromArgb(255, 0xE8, 0xE6, 0xE1);
     private const float CodePad = 10, CodeHeader = 18;
 
     private static Color TokenColor(TokenKind k) => k switch
@@ -463,7 +463,7 @@ internal static class BlockRenderer
 
     // ------------------------------------------------------------------ PDF pages
 
-    private static readonly Color PdfPlaceholder = Color.FromArgb(255, 0x2A, 0x2A, 0x2E);
+    private static readonly Color PdfPlaceholder = Color.FromArgb(255, 0x2C, 0x2A, 0x27);
     private static readonly Dictionary<string, Windows.Data.Pdf.PdfDocument> PdfDocs = new();
     private static readonly LinkedList<string> PdfOrder = new();   // most recently drawn last
     private static readonly Queue<(CanvasDevice Device, PdfPageContent Page, string Key)> PdfQueue = new();

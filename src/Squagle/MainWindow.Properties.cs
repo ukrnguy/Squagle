@@ -12,117 +12,107 @@ using Windows.System;
 namespace Squagle;
 
 /// <summary>
-/// Properties of one selected shape (v0.13 part 3): a chip beside the selection bar with the key values, and a
-/// 280 px card on the left of the selection (right-handed) with exact size, angle, style, locks and constraints.
-/// Nothing docks: both appear with a selection and leave with it.
+/// The Inspector (v0.14): docked on the right edge, 264 px, sliding in over the canvas when a shape is selected
+/// and out when the selection ends (inking clears it). It overlays rather than resizes the page, so the drawing
+/// never jumps. Section titles in small caps; labels grey on the left, values right-aligned in monospace.
 /// </summary>
 public sealed partial class MainWindow
 {
-    private Border? _shapeChip;
-    private TextBlock? _shapeChipText;
-    private Border? _propsPanel;
+    private const double InspectorWidth = 264;
+    private Border? _inspector;
     private StackPanel? _propsBody;
-    private bool _propsOpen;
     private object? _propsBuiltFor;
+    private bool _inspectorShown;
 
-    private void PlaceShapeChip(double barX, double barY, double barWidth, double barHeight)
+    private void UpdateInspector()
     {
         var shape = Surface.SelectedShape;
-        if (_shapeChip is null)
+        if (shape is null || Surface.SelectionScreenBounds is null)
         {
-            _shapeChipText = new TextBlock { FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center };
-            var button = new Button
-            {
-                Content = _shapeChipText, Padding = new Thickness(10, 6, 10, 7), CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(0), MinHeight = _tablet ? 40 : 32,
-            };
-            Neutralize(button);
-            ToolTipService.SetToolTip(button, "Exact size, angle, style and locks");
-            button.Click += (_, _) => { _propsOpen = !_propsOpen; UpdatePropertiesPanel(); };
-            _shapeChip = new Border
-            {
-                Child = button, Background = B(RaisedColor), BorderBrush = B(OrangeColor), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Visibility = Visibility.Collapsed,
-            };
-            WheelLayer.Children.Insert(0, _shapeChip);
-        }
-        string text = shape is null ? "" : ShapeProperties.Chip(shape.Geometry);
-        if (shape is null || text.Length == 0)
-        {
-            _shapeChip.Visibility = Visibility.Collapsed;
-            UpdatePropertiesPanel();
+            HideInspector();
             return;
         }
-        _shapeChipText!.Text = text;
-        _shapeChip.Visibility = Visibility.Visible;
-        _shapeChip.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        double x = barX + barWidth + 6;
-        if (x + _shapeChip.DesiredSize.Width > Stage.ActualWidth - 8) x = Math.Max(8, barX - _shapeChip.DesiredSize.Width - 6);
-        Canvas.SetLeft(_shapeChip, x);
-        Canvas.SetTop(_shapeChip, barY + (barHeight - _shapeChip.DesiredSize.Height) / 2);
-        UpdatePropertiesPanel();
-    }
-
-    private void HideShapeChip()
-    {
-        if (_shapeChip is not null) _shapeChip.Visibility = Visibility.Collapsed;
-        if (_propsPanel is not null) _propsPanel.Visibility = Visibility.Collapsed;
-    }
-
-    private void UpdatePropertiesPanel()
-    {
-        var shape = Surface.SelectedShape;
-        if (!_propsOpen || shape is null || Surface.SelectionScreenBounds is not { } r)
+        if (_inspector is null)
         {
-            if (_propsPanel is not null) _propsPanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-        if (_propsPanel is null)
-        {
-            _propsBody = new StackPanel { Spacing = 8 };
-            _propsPanel = new Border
+            _propsBody = new StackPanel { Spacing = 6 };
+            _inspector = new Border
             {
-                Width = 280,
-                Child = new ScrollViewer { Content = _propsBody, MaxHeight = 520, HorizontalScrollMode = ScrollMode.Disabled },
-                Background = B(RaisedColor), BorderBrush = B(LineColor), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(12),
+                Width = InspectorWidth,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Child = new ScrollViewer { Content = _propsBody, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+                Background = B(BarColor), BorderBrush = B(LineColor), BorderThickness = new Thickness(1, 0, 0, 0),
+                Padding = new Thickness(12, 8, 12, 12),
+                Visibility = Visibility.Collapsed,
             };
-            WheelLayer.Children.Insert(0, _propsPanel);
+            // Above the page, below the wheel and chips.
+            Stage.Children.Insert(Stage.Children.IndexOf(WheelLayer), _inspector);
         }
-        // Panning and zooming only move the card; it is rebuilt when the shape itself changes.
-        if (!ReferenceEquals(_propsBuiltFor, Surface.SelectionKey) || _propsPanel.Visibility != Visibility.Visible)
+        // Panning and zooming leave it alone; it is rebuilt only when the shape itself changes.
+        if (!ReferenceEquals(_propsBuiltFor, Surface.SelectionKey) || !_inspectorShown)
         {
             BuildPropertiesBody(shape);
             _propsBuiltFor = Surface.SelectionKey;
         }
-        _propsPanel.Visibility = Visibility.Visible;
-        _propsPanel.Measure(new Windows.Foundation.Size(280, double.PositiveInfinity));
-        double h = Math.Min(_propsPanel.DesiredSize.Height, 560);
-        double x = r.X - 280 - 24;
-        if (x < 8) x = Math.Min(r.X + r.Width + 24, Stage.ActualWidth - 288);
-        Canvas.SetLeft(_propsPanel, Math.Max(8, x));
-        Canvas.SetTop(_propsPanel, Math.Clamp(r.Y, 8, Math.Max(8, Stage.ActualHeight - h - 8)));
+        if (!_inspectorShown) SlideInspector(true);
+    }
+
+    private void HideInspector()
+    {
+        _propsBuiltFor = null;
+        if (_inspector is null || !_inspectorShown) return;
+        SlideInspector(false);
+    }
+
+    /// <summary>Slides in from its own edge over 120 ms, ease-out; instant when motion is off.</summary>
+    private void SlideInspector(bool show)
+    {
+        var panel = _inspector!;
+        _inspectorShown = show;
+        var duration = TimeSpan.FromMilliseconds(120);
+        if (show)
+        {
+            panel.Visibility = Visibility.Visible;
+            if (!_effectsOn) { panel.TranslationTransition = null; panel.Translation = System.Numerics.Vector3.Zero; return; }
+            panel.TranslationTransition = null;
+            panel.Translation = new System.Numerics.Vector3((float)InspectorWidth, 0, 0);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                panel.TranslationTransition = new Microsoft.UI.Xaml.Vector3Transition { Duration = duration };
+                panel.Translation = System.Numerics.Vector3.Zero;
+            });
+        }
+        else
+        {
+            if (!_effectsOn) { panel.Visibility = Visibility.Collapsed; return; }
+            panel.TranslationTransition = new Microsoft.UI.Xaml.Vector3Transition { Duration = duration };
+            panel.Translation = new System.Numerics.Vector3((float)InspectorWidth, 0, 0);
+            var timer = new DispatcherTimer { Interval = duration };
+            timer.Tick += (_, _) => { timer.Stop(); if (!_inspectorShown) panel.Visibility = Visibility.Collapsed; };
+            timer.Start();
+        }
     }
 
     private void BuildPropertiesBody(SmartObject shape)
     {
         var body = _propsBody!;
         body.Children.Clear();
-        TextBlock Heading(string text) => new()
+        FrameworkElement Heading(string text)
         {
-            Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(MutedColor), Margin = new Thickness(0, 6, 0, 0),
-        };
+            var h = SmallCaps(text);
+            h.Margin = new Thickness(0, 10, 0, 2);
+            return new StackPanel { Children = { new Border { Height = 1, Background = B(LineColor), Margin = new Thickness(0, 6, 0, 0) }, h } };
+        }
 
-        var title = new Grid();
+        var title = new Grid { Height = 32 };
         title.Children.Add(new TextBlock
         {
-            Text = Registry.Find(shape.Kind)?.Name ?? "Shape", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor),
+            Text = Registry.Find(shape.Kind)?.Name ?? "Shape", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var close = ChromeButton(new Viewbox { Width = 10, Height = 10, Child = Icon("close", MutedColor) });
         close.Width = 28; close.Height = 28; close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Click += (_, _) => { _propsOpen = false; _propsBuiltFor = null; UpdatePropertiesPanel(); };
-        AutomationProperties.SetName(close, "Close properties");
+        close.Click += (_, _) => Surface.ClearSelection();
+        AutomationProperties.SetName(close, "Close the Inspector and clear the selection");
         title.Children.Add(close);
         body.Children.Add(title);
 
@@ -131,7 +121,7 @@ public sealed partial class MainWindow
         foreach (var p in props) body.Children.Add(ValueRow(p, shape.Locks.Contains(p.Key)));
 
         body.Children.Add(Heading("Style"));
-        body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdatePropertiesPanel(); }, Surface.SelectedShapeColor));
+        body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdateInspector(); }, Surface.SelectedShapeColor));
         body.Children.Add(WidthRow());
         body.Children.Add(Choices("Line", Enum.GetValues<DashStyle>(), shape.Style.Dash, d => d switch
         {
@@ -157,7 +147,7 @@ public sealed partial class MainWindow
                 var row = new Grid { ColumnSpacing = 6 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = B(TextColor), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = B(C(0xFF4DA3FF)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
                 var remove = ChromeButton(new Viewbox { Width = 9, Height = 9, Child = Icon("close", MutedColor) });
                 remove.Width = 28; remove.Height = 28;
                 int index = i;
@@ -170,7 +160,7 @@ public sealed partial class MainWindow
         }
         body.Children.Add(new TextBlock
         {
-            Text = "Type a value with units (12 mm, 1.5 cm, 0.5 in, 3 sq, 30°) and press Enter. A locked value stays fixed when you drag the shape's handles.",
+            Text = "Type a value with units (12 mm, 1.5 cm, 0.5 in, 3 sq, 30°) and press Enter, or use − and +. A locked value stays fixed when you drag the shape's handles.",
             FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
     }
@@ -187,15 +177,15 @@ public sealed partial class MainWindow
     /// <summary>Label, value box (Enter applies), stepper arrows for the pen, and a lock.</summary>
     private Grid ValueRow(ShapeProp p, bool locked)
     {
-        var row = new Grid { ColumnSpacing = 4 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+        var row = new Grid { ColumnSpacing = 2 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(new TextBlock { Text = p.Label, FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = p.Label, FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
 
-        var box = new TextBox { Text = ShapeProperties.Format(p), FontSize = 12, MinWidth = 0 };
+        var box = ValueBox(ShapeProperties.Format(p));
         void Apply()
         {
             if (ShapeProperties.Parse(p, box.Text) is { } v)
@@ -215,7 +205,7 @@ public sealed partial class MainWindow
         Button Step(string glyph, float delta, int column)
         {
             var b = ChromeButton(new TextBlock { Text = glyph, Foreground = B(TextColor), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center });
-            b.Width = 28; b.Height = 32;
+            b.Width = 26; b.Height = 32;
             b.Click += (_, _) =>
             {
                 float v = p.Value + delta;
@@ -232,8 +222,8 @@ public sealed partial class MainWindow
 
         var lockButton = new ToggleButton
         {
-            IsChecked = locked, Width = 32, Height = 32, Padding = new Thickness(0),
-            Content = new TextBlock { Text = locked ? "🔒" : "🔓", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center },
+            IsChecked = locked, Width = 28, Height = 32, Padding = new Thickness(0),
+            Content = new Viewbox { Width = 14, Height = 14, Child = Icon(locked ? "lock" : "unlock", locked ? YellowColor : MutedColor) },
         };
         Neutralize(lockButton);
         ToolTipService.SetToolTip(lockButton, locked ? "Locked: stays fixed when you drag handles" : "Lock this value");
@@ -246,14 +236,11 @@ public sealed partial class MainWindow
     private Grid WidthRow()
     {
         var p = new ShapeProp("width", "Line width", PropUnit.Length, Surface.SelectedShapeWidth);
-        var row = new Grid { ColumnSpacing = 4 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+        var row = new Grid { ColumnSpacing = 2 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new TextBlock { Text = "Line width", FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center });
-        var box = new TextBox
-        {
-            Text = $"{p.Value / PenPreset.DipsPerMm:0.0#} mm", FontSize = 12,
-        };
+        row.Children.Add(new TextBlock { Text = "Width", FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center });
+        var box = ValueBox($"{p.Value / PenPreset.DipsPerMm:0.0#} mm");
         void Apply()
         {
             // Pen widths are nominal millimetres (0.5 mm pen), like the pen presets.
@@ -275,23 +262,44 @@ public sealed partial class MainWindow
 
     private StackPanel Choices<T>(string label, T[] values, T current, Func<T, string> name, Action<T> pick) where T : struct, Enum
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        row.Children.Add(new TextBlock { Text = label, Width = 72, FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center });
+        var outer = new StackPanel { Spacing = 2 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        outer.Children.Add(new TextBlock { Text = label, Width = 64, FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center });
         foreach (var v in values)
         {
             bool on = EqualityComparer<T>.Default.Equals(v, current);
             var b = new Button
             {
-                Content = new TextBlock { Text = name(v), FontSize = 12, Foreground = B(TextColor) },
-                Padding = new Thickness(8, 5, 8, 6), CornerRadius = new CornerRadius(4), MinHeight = 32,
-                BorderThickness = new Thickness(on ? 1.5 : 0), BorderBrush = B(OrangeColor),
+                Content = new TextBlock { Text = name(v), FontSize = 11.5, Foreground = B(on ? YellowColor : TextColor) },
+                Padding = new Thickness(6, 5, 6, 6), CornerRadius = new CornerRadius(4), MinHeight = 32,
+                BorderThickness = new Thickness(on ? 1 : 0), BorderBrush = B(YellowColor),
             };
             Neutralize(b);
-            if (on) b.BorderBrush = B(OrangeColor);
+            if (on) b.BorderBrush = B(YellowColor);
             var value = v;
             b.Click += (_, _) => pick(value);
             row.Children.Add(b);
         }
-        return row;
+        outer.Children.Add(row);
+        return outer;
+    }
+
+    /// <summary>A number field: inset, monospace, right-aligned, as values read in CAD tools.</summary>
+    private static TextBox ValueBox(string text)
+    {
+        var box = new TextBox
+        {
+            Text = text, FontSize = 11.5, FontFamily = MonoFont, MinWidth = 0, MinHeight = 30, TextAlignment = TextAlignment.Right,
+            Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
+        };
+        var inset = B(InsetColor);
+        foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
+            box.Resources[key] = inset;
+        foreach (var key in new[] { "TextControlBorderBrush", "TextControlBorderBrushPointerOver" })
+            box.Resources[key] = B(LineColor);
+        box.Resources["TextControlBorderBrushFocused"] = B(YellowColor);
+        box.Background = inset;
+        box.BorderBrush = B(LineColor);
+        return box;
     }
 }
