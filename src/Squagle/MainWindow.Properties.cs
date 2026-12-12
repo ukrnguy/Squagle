@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private Border? _propsPanel;
     private StackPanel? _propsBody;
     private bool _propsOpen;
+    private object? _propsBuiltFor;
 
     private void PlaceShapeChip(double barX, double barY, double barWidth, double barHeight)
     {
@@ -88,7 +89,12 @@ public sealed partial class MainWindow
             };
             WheelLayer.Children.Insert(0, _propsPanel);
         }
-        BuildPropertiesBody(shape);
+        // Panning and zooming only move the card; it is rebuilt when the shape itself changes.
+        if (!ReferenceEquals(_propsBuiltFor, Surface.SelectionKey) || _propsPanel.Visibility != Visibility.Visible)
+        {
+            BuildPropertiesBody(shape);
+            _propsBuiltFor = Surface.SelectionKey;
+        }
         _propsPanel.Visibility = Visibility.Visible;
         _propsPanel.Measure(new Windows.Foundation.Size(280, double.PositiveInfinity));
         double h = Math.Min(_propsPanel.DesiredSize.Height, 560);
@@ -115,7 +121,7 @@ public sealed partial class MainWindow
         });
         var close = ChromeButton(new Viewbox { Width = 10, Height = 10, Child = Icon("close", MutedColor) });
         close.Width = 28; close.Height = 28; close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Click += (_, _) => { _propsOpen = false; UpdatePropertiesPanel(); };
+        close.Click += (_, _) => { _propsOpen = false; _propsBuiltFor = null; UpdatePropertiesPanel(); };
         AutomationProperties.SetName(close, "Close properties");
         title.Children.Add(close);
         body.Children.Add(title);
@@ -125,7 +131,7 @@ public sealed partial class MainWindow
         foreach (var p in props) body.Children.Add(ValueRow(p, shape.Locks.Contains(p.Key)));
 
         body.Children.Add(Heading("Style"));
-        body.Children.Add(ColourGrid(c => Surface.RecolorSelection(c), Surface.SelectedShapeColor));
+        body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdatePropertiesPanel(); }, Surface.SelectedShapeColor));
         body.Children.Add(WidthRow());
         body.Children.Add(Choices("Line", Enum.GetValues<DashStyle>(), shape.Style.Dash, d => d switch
         {

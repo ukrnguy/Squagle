@@ -14,6 +14,9 @@ public sealed partial class InkSurface
     public SmartObject? SelectedShape =>
         _selection.Count == 1 && ShapeOf(_selection[0]) is { } fit ? _selection[0].Smart ?? SmartObject.For(fit) : null;
 
+    /// <summary>Changes whenever the one selected item is replaced or another is selected (for rebuilding UI only then).</summary>
+    public object? SelectionKey => _selection.Count == 1 ? _selection[0] : null;
+
     public uint SelectedShapeColor => _selection.Count == 1 ? _selection[0].Color : Pen.Color;
     public float SelectedShapeWidth => _selection.Count == 1 ? _selection[0].Width : Pen.Width;
 
