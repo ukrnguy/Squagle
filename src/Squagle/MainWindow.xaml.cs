@@ -57,6 +57,11 @@ public sealed partial class MainWindow : Window
         ["calc"] = ["M6.5,2.5 H13.5 A2,2 0 0 1 15.5,4.5 V15.5 A2,2 0 0 1 13.5,17.5 H6.5 A2,2 0 0 1 4.5,15.5 V4.5 A2,2 0 0 1 6.5,2.5 Z M7.5,6 H12.5 M7.5,10 H8.5 M11.5,10 H12.5 M7.5,13.5 H8.5 M11.5,13.5 H12.5"],
         ["latex"] = ["M15,4 H5.5 L11,10 L5.5,16 H15"],
         ["text"] = ["M4.5,5 H15.5 M10,5 V16 M8,16 H12"],
+        ["library"] = ["M3.5,3.5 H6.5 V16.5 H3.5 Z M8,3.5 H11 V16.5 H8 Z M12.5,4.5 L15.4,3.8 L17.8,15.5 L14.9,16.2 Z"],
+        ["plus"] = ["M10,4 V16 M4,10 H16"],
+        ["collapse"] = ["M12,5 L7,10 L12,15 M16,5 V15"],
+        ["expand"] = ["M8,5 L13,10 L8,15 M4,5 V15"],
+        ["more"] = ["M5,10 H5.2 M10,10 H10.2 M15,10 H15.2"],
         ["shapes"] = ["M2.5,9 H10.5 V17 H2.5 Z M17.5,7 A4,4 0 1 1 9.5,7 A4,4 0 1 1 17.5,7 Z"],
         ["lasso"] = ["~M17,8 A7,4.5 0 1 1 3,8 A7,4.5 0 1 1 17,8 Z", "M6.5,12 C5,14 6.5,16.5 9,16"],
         ["eraser"] = ["M3.5,13 L10.5,5.5 L16.5,11.5 L11.5,17 H7.5 Z M7.5,9.5 L13,15 M10.5,17.5 H16.5"],
@@ -99,6 +104,7 @@ public sealed partial class MainWindow : Window
     private Border TopBar = null!;
     private Grid TopBarGrid = null!;
     private Grid Stage = null!;
+    private Border Rail = null!;
     private Canvas WheelLayer = null!;
     private readonly List<(Border Ring, string Key)> _toolRings = new();
     private readonly List<Border> _sizedRings = new();
@@ -215,13 +221,21 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(TopBar, 1);
         Root.Children.Add(TopBar);
 
-        // Writing surface, then overlays (test panel and zoom badge are inserted later), tool wheel on top.
+        // Tab rail on the left (the free hand switches pages), then the writing surface with its overlays
+        // (test panel and zoom badge are inserted later), library panel, tool wheel on top.
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(body, 2);
+        Rail = new Border();
+        body.Children.Add(Rail);
         Stage = new Grid();
-        Grid.SetRow(Stage, 2);
+        Grid.SetColumn(Stage, 1);
         Stage.Children.Add(Surface);
         WheelLayer = new Canvas();
         Stage.Children.Add(WheelLayer);
-        Root.Children.Add(Stage);
+        body.Children.Add(Stage);
+        Root.Children.Add(body);
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
@@ -870,27 +884,11 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            _store = NotebookStore.Open(NotebookPaths.DefaultNotebook());
-            _store.SaveFailed += ex => DispatcherQueue.TryEnqueue(() =>
-            {
-                _storeStatus = "save failed, retrying: " + ex.Message;
-                Surface.Diagnostics.Log("Autosave failed, retrying: " + ex.Message);
-                App.LogCrash("autosave", ex);
-            });
-            Rendering.BlockRenderer.Assets = _store;
-            _page = _store.OpenLastPage();
-            Surface.Settings = _page.Settings;
-            _store.Attach(_page.Id, Surface.Document);
-            if (_page.View is { } view) Surface.View = view;
-            _notebookRun.Text = System.IO.Path.GetFileNameWithoutExtension(_store.FilePath) + " / ";
-            _pageRun.Text = _page.Title;
-            UpdatePaperChecks();
-            Surface.Diagnostics.Log($"Opened \"{_page.Title}\": {Surface.Document.Strokes.Count} strokes in {_store.LastLoadMs:0} ms");
+            InitLibrary();
         }
         catch (Exception ex)
         {
             App.LogCrash("open notebook", ex);
-            _store?.Dispose();
             _store = null;
             _page = null;
             _storeStatus = "NOT SAVING: " + ex.Message;
@@ -902,12 +900,9 @@ public sealed partial class MainWindow : Window
 
     private void CloseNotebook()
     {
-        if (_store is null) return;
         try
         {
-            Surface.CommitEdit(); // a text box open at close is saved, not lost
-            if (_page is not null) _store.SaveView(_page.Id, Surface.View);
-            _store.Dispose();
+            ShutdownLibrary();
         }
         catch (Exception ex)
         {
@@ -942,14 +937,41 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(item);
             _paperItems.Add((item, isOn));
         }
+        void SubItem(MenuFlyoutSubItem parent, string text, string group, Func<PageSettings, bool> isOn, Func<PageSettings, PageSettings> apply)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = group };
+            item.Click += (_, _) => SetPaper(apply(Surface.Settings));
+            parent.Items.Add(item);
+            _paperItems.Add((item, isOn));
+        }
 
         Item("Pages", "layout", s => s.Layout == PageLayout.Pages, s => s with { Layout = PageLayout.Pages });
         Item("Infinite canvas", "layout", s => s.Layout == PageLayout.Infinite, s => s with { Layout = PageLayout.Infinite });
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Engineering grid, 5 mm", "pattern", s => s.Pattern == PaperPattern.EngineeringGrid, s => s with { Pattern = PaperPattern.EngineeringGrid });
-        Item("Lined, college rule", "pattern", s => s.Pattern == PaperPattern.Lined, s => s with { Pattern = PaperPattern.Lined });
-        Item("Dots, 5 mm", "pattern", s => s.Pattern == PaperPattern.Dots, s => s with { Pattern = PaperPattern.Dots });
-        Item("Blank", "pattern", s => s.Pattern == PaperPattern.Blank, s => s with { Pattern = PaperPattern.Blank });
+        var patterns = new MenuFlyoutSubItem { Text = "Paper pattern" };
+        void Pattern(string text, PaperPattern p) => SubItem(patterns, text, "pattern", s => s.Pattern == p, s => s with { Pattern = p });
+        Pattern("Engineering grid, 5 mm", PaperPattern.EngineeringGrid);
+        Pattern("Square grid, 5 mm", PaperPattern.Grid5mm);
+        Pattern("Square grid, 1/4 inch", PaperPattern.GridQuarterInch);
+        Pattern("Graph paper with axes", PaperPattern.GraphAxes);
+        Pattern("Lined, college rule", PaperPattern.Lined);
+        Pattern("Lined, wide rule", PaperPattern.LinedWide);
+        Pattern("Dots, 5 mm", PaperPattern.Dots);
+        Pattern("Isometric", PaperPattern.Isometric);
+        Pattern("Semi-log", PaperPattern.SemiLog);
+        Pattern("Log-log", PaperPattern.LogLog);
+        Pattern("Polar", PaperPattern.Polar);
+        Pattern("Blank", PaperPattern.Blank);
+        menu.Items.Add(patterns);
+        var layouts = new MenuFlyoutSubItem { Text = "Page layout" };
+        void Layout(string text, PageTemplate t) => SubItem(layouts, text, "template", s => s.Template == t, s => s with { Template = t });
+        Layout("None", PageTemplate.None);
+        Layout("Cornell notes", PageTemplate.Cornell);
+        Layout("Problem set: given, find, solution, answer", PageTemplate.ProblemSet);
+        Layout("Lab report", PageTemplate.LabReport);
+        Layout("Lecture notes: course, date, topic", PageTemplate.LectureNotes);
+        Layout("Weekly planner", PageTemplate.WeeklyPlanner);
+        menu.Items.Add(layouts);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Letter (8.5 x 11 in)", "size", s => s.Size == PaperSize.Letter, s => s with { Size = PaperSize.Letter });
         Item("A4 (210 x 297 mm)", "size", s => s.Size == PaperSize.A4, s => s with { Size = PaperSize.A4 });
@@ -965,7 +987,7 @@ public sealed partial class MainWindow : Window
         Surface.Settings = settings;
         if (_store is not null && _page is not null) _store.SaveSettings(_page.Id, settings);
         UpdatePaperChecks();
-        Surface.Diagnostics.Log($"Paper: {settings.Layout}, {settings.Pattern}, {settings.Size}");
+        Surface.Diagnostics.Log($"Paper: {settings.Layout}, {settings.Pattern}, {settings.Size}, {settings.Template}");
     }
 
     private void UpdatePaperChecks()
@@ -1190,6 +1212,7 @@ public sealed partial class MainWindow : Window
             ring.Height = _tablet ? 44 : 40;
         }
         if (_centerTitle is not null) FitCentre();
+        ApplyRailWidth();
         UpdateBucket();
     }
 
@@ -1220,11 +1243,11 @@ public sealed partial class MainWindow : Window
         Item("Take a photo...", () => _ = InsertPhotoAsync());
         Item("Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(new MenuFlyoutItem { Text = "PDF and slides arrive in M4", IsEnabled = false });
+        Item("PDF or slides (as PDF)...", () => _ = ImportPdfFromPickerAsync());
 
         var button = ChromeButton(Icon("image", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert a picture (or drag one onto the page)");
+        return Ring(button, "Insert a picture or a PDF (or drag one onto the page)");
     }
 
     private async Task InsertPictureFromFileAsync()
@@ -1322,6 +1345,13 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
         Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
+        Accel(VirtualKey.K, VirtualKeyModifiers.Control, OpenSearch);
+        Accel(VirtualKey.F, VirtualKeyModifiers.Control, OpenSearch);
+        Accel(VirtualKey.T, VirtualKeyModifiers.Control, () => _ = NewPageAsync());
+        Accel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (_active is not null) _ = CloseTabAsync(_active); });
+        Accel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => _ = CycleTabAsync(1));
+        Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
+        Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
         Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);
     }
 

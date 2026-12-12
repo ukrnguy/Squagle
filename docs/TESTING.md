@@ -1,70 +1,71 @@
-# M3 text, LaTeX and pictures: device test
+# M4 notebooks, tabs, PDF and search: device test
 
-Goal: check typed text, formulas and pictures on the HP OmniBook. Takes about 20 minutes.
+Goal: check the library, tabs, new paper, PDF import and search on the HP OmniBook. About 25 minutes.
 The milestone is done when:
 
-1. **50 formulas render correctly.** The build checks lay out the same 50 formulas automatically
-   (`BlockTests.Fifty_formulas_lay_out`); here you check that they also *look* right on screen.
-2. **No pen action can create a text box.** Only the Text tool (T) and the LaTeX tool (M) make boxes.
+1. **A 300-page PDF imports in under 10 seconds and scrolls smoothly.**
+2. **Search over 1,000 pages answers in under 200 ms.** The build checks time this on a made-up 1,000-page
+   notebook (`LibraryTests.Search_over_1000_pages_is_fast`, about 5 ms); here you check it on yours.
 
-Earlier checklists: [M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
+Earlier checklists: [M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md),
+[M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
 
 ## Get the build
 
 Download **Squagle-x64** from the newest green **Build** run (README, Option A), unzip it to a new folder,
-run **Squagle.exe**. It opens your existing notebook (it is upgraded to the new format on first open, so
-older builds can't open it afterwards).
+run **Squagle.exe**. Your notebook is upgraded to the new format on first open (older builds can't open
+it afterwards). Your old page shows up as the first tab.
 
-## 1. The pen never makes a text box (finish check 2)
+## 1. Tabs (left rail)
 
-- [ ] With the pen tool, write, tap, double-tap, press and hold, and write fast near the edges of the page
-      for a minute. No text box, keyboard or handwriting panel appears.
-- [ ] Do the same with the highlighter, eraser and lasso.
-- [ ] Do the same on top of an existing text block (make one in step 2 first): you write ink over it,
-      nothing opens.
+- [ ] **Ctrl+T** (or **+** at the top of the rail) makes a new page after this one, in a new tab, with
+      the same paper. Write a little on each of three pages.
+- [ ] Tap tabs to switch. Each page comes back where you left it, with its own undo history.
+- [ ] Tab thumbnails show the page after you leave it (and refresh every few seconds while you write).
+- [ ] While you write, the yellow dot on the active tab blinks on, then goes off once saved.
+- [ ] Hover a tab with the mouse or pen: the close button shows; **Ctrl+W** closes the active tab. The
+      last tab can't be closed. **Ctrl+Tab** / **Ctrl+Shift+Tab** cycle.
+- [ ] The arrow button narrows the rail to thumbnails and back. In tablet mode it stays narrow.
+- [ ] Right-click a tab (or press and hold with a finger): rename, close, close others.
+- [ ] Close Squagle and reopen: the same tabs are open, on the same page.
 
-## 2. Text
+## 2. Library (Ctrl+L, or the books button on the rail)
 
-- [ ] Pick **Text** (top right, or **T**). Tap on the page: a box opens at the pen, the caret blinks, type.
-      Enter makes new lines; lines wrap at the page's right margin.
-- [ ] Drag across the page with the Text tool instead of tapping: the box takes the width you dragged.
-- [ ] Tap elsewhere (or press **Esc**): the box closes and the text stays. **Ctrl+Z** removes it,
-      **Ctrl+Y** brings it back.
-- [ ] Tap the text again with the Text tool: you edit it; the change is one undo step.
-- [ ] Delete all the text in a box and close it: the block goes away.
-- [ ] While a box is open, the single-letter shortcuts (P, E, V...) type letters instead of switching tools.
-- [ ] Tap into the box with the pen to move the caret. Does Windows offer its handwriting panel or the
-      touch keyboard **inside an open box**? Tell me either way (that one is wanted, but I want to know).
-- [ ] Lasso the text: move, resize and rotate it like ink; **Edit** on the selection bar reopens it,
-      **Colour** recolours it.
-- [ ] Pan, zoom and twist the page while a box is open: the box stays on its text.
+- [ ] **New notebook**, name it after a course. It gets a muted colour; its tabs show that colour as a
+      thin line on the left. Change the colour from its **...** menu.
+- [ ] Add a section, add pages, rename them, move them up and down, move a page to another section.
+- [ ] Add tags to a page (**...** > **Tags**), for example `midterm ece240`.
+- [ ] Tap a page to open it in the current tab; Ctrl+tap opens a new tab.
+- [ ] Delete a page and a section (both ask first). Their tabs close.
+- [ ] Tap the page title in the top bar to rename the page.
 
-## 3. LaTeX (finish check 1)
+## 3. Paper and page layouts
 
-- [ ] Pick **LaTeX** (**M**), tap the page. A small panel opens under the spot; type `\frac{a}{b}`. The
-      formula appears on the page **as you type**; a mistake shows a red message in the panel.
-- [ ] **Enter** places it, **Esc** cancels. Tap a formula with the LaTeX or Text tool to edit it.
-- [ ] Type these (copy from `tests/Squagle.Core.Tests/BlockTests.cs` if easier) and check each looks right:
-      quadratic formula, an integral with limits, a sum, a 2x2 `bmatrix`, a `cases` piecewise function,
-      `\vec{F}`, Greek letters, `\sqrt[3]{x}`, `\partial`, `\nabla \times \vec{B}`. Count any that look wrong
-      and send me the LaTeX.
-- [ ] Zoom to 400%: formulas stay sharp (they are drawn as outlines, not pictures).
-- [ ] The formula takes the current pen's colour; **Colour** on the selection bar changes it.
+- [ ] **Paper** button > **Paper pattern**: try each one (engineering, square 5 mm and 1/4 inch, graph with
+      axes, lined college and wide, dots, isometric, semi-log, log-log, polar, blank). They line up with
+      the sheet and stay sharp when zoomed.
+- [ ] **Paper** > **Page layout**: Cornell, problem set, lab report, lecture notes, weekly planner. The
+      layout is drawn on every sheet; **G** hides it with the pattern. Tell me which ones need changes.
 
-## 4. Pictures
+## 4. PDF and slides (finish check 1)
 
-- [ ] **Insert** button (picture icon, top left) > **Picture from a file**: pick one or several. Each
-      lands in the middle of the view, selected, ready to move or resize.
-- [ ] Copy a screenshot (Win+Shift+S) and press **Ctrl+V** in Squagle: it is pasted as a picture.
-- [ ] Copy text in another app and press Ctrl+V: it becomes a text block.
-- [ ] Copy ink in Squagle, then Ctrl+V: you get ink again (whatever was copied last wins).
-- [ ] Drag a picture from File Explorer onto the page: it lands where you drop it.
-- [ ] **Insert > Take a photo**: the camera opens; the photo is added.
-- [ ] Write over a picture: the ink is on top. The eraser doesn't erase pictures, text or formulas
-      (lasso them and press Delete).
-- [ ] Close Squagle, reopen: text, formulas and pictures are all back where they were, and undo still works.
+- [ ] **Insert** > **PDF or slides (as PDF)**, pick a long PDF (a textbook chapter or a 300-page manual if
+      you have one). A new tab opens right away with the pages stacked. The notice says how long it took
+      (finish check: under 10 s for 300 pages).
+- [ ] Scroll the whole PDF with a finger: smooth, pages sharpen as they appear (finish check).
+- [ ] Write and highlight on the PDF pages. Zoom in: the page re-renders sharper as you stop.
+- [ ] Drag a PDF from File Explorer onto a page: same import. Dropping a .pptx explains how to save
+      slides as PDF.
+- [ ] Close and reopen: the PDF and your ink are there.
 
-## 5. Report
+## 5. Search (finish check 2)
 
-Open the test panel (F12), press **Copy report** and paste it to me with your answers. The **Add sample
-blocks** button there adds one of each block if you want a quick look.
+- [ ] **Ctrl+K** (or tap **Search notes**). Type part of a word: page titles, tags, typed text, formulas
+      (for example `frac`) and PDF text all show up, with the match in orange. The time is shown above
+      the results (finish check: under 200 ms).
+- [ ] Tap a result: the page opens and the text, formula or PDF page is selected in the middle of the view.
+- [ ] Search finds words in a PDF a few seconds after importing it.
+
+## 6. Report
+
+Open the test panel (F12), press **Copy report** and paste it to me with your answers.
