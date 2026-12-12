@@ -3,6 +3,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Squagle.Calc;
+using Squagle.Code;
 using Squagle.Formulas;
 using Squagle.Ink;
 using Windows.Foundation;
@@ -100,6 +101,9 @@ internal static class BlockRenderer
                 case PlotContent pl:
                     DrawPlot(ds, pl, s.Color.ToColor());
                     break;
+                case CodeContent cd:
+                    DrawCode(ds, cd);
+                    break;
             }
         }
         finally
@@ -115,7 +119,7 @@ internal static class BlockRenderer
 
     private static CanvasTextFormat CalcFormat(float size) => new()
     {
-        FontFamily = "Cascadia Mono, Consolas", FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
+        FontFamily = "Consolas", FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
     };
 
     private static float TextWidth(string text, CanvasTextFormat format)
@@ -160,6 +164,77 @@ internal static class BlockRenderer
                 string r = "⚠ " + l.Error;
                 ds.DrawText(r, k.Width - TextWidth(r, small), y + k.FontSize * 0.15f, ErrorColor, small);
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ code
+
+    private static readonly Color CodeBack = Color.FromArgb(255, 0x17, 0x17, 0x1A);
+    private static readonly Color CodeLine = Color.FromArgb(255, 0x2C, 0x2C, 0x30);
+    private static readonly Color CodeText = Color.FromArgb(255, 0xED, 0xEB, 0xE6);
+    private const float CodePad = 10, CodeHeader = 18;
+
+    private static Color TokenColor(TokenKind k) => k switch
+    {
+        TokenKind.Keyword => Color.FromArgb(255, 0xFF, 0x7A, 0x1A),
+        TokenKind.Builtin => Color.FromArgb(255, 0x5F, 0xA8, 0xF5),
+        TokenKind.String => Color.FromArgb(255, 0x5F, 0xD3, 0x8D),
+        TokenKind.Number => Color.FromArgb(255, 0xFF, 0xC8, 0x3D),
+        TokenKind.Comment => NoteColor,
+        TokenKind.Function => Color.FromArgb(255, 0xF2, 0xD7, 0xB0),
+        _ => CodeText,
+    };
+
+    private static string[] Lines(string s) => s.Replace("\r\n", "\n").Replace("\t", "    ").Split('\n');
+
+    /// <summary>Size of a code block: the code with line numbers, plus its output when it has some.</summary>
+    public static (float Width, float Height) CodeSize(string source, string output, float fontSize)
+    {
+        using var format = CalcFormat(fontSize);
+        var code = Lines(source);
+        var outLines = output.Length > 0 ? Lines(output) : [];
+        float gutter = TextWidth(new string('9', code.Length.ToString().Length), format) + 12;
+        float widest = code.Concat(outLines.Select(l => l)).Select(l => TextWidth(l, format)).DefaultIfEmpty(0).Max();
+        float lineH = fontSize * 1.45f;
+        float h = CodeHeader + code.Length * lineH + 2 * CodePad;
+        if (outLines.Length > 0) h += CodePad + 6 + outLines.Length * lineH;
+        return (MathF.Max(280, gutter + widest + 2 * CodePad + 4), h);
+    }
+
+    private static void DrawCode(CanvasDrawingSession ds, CodeContent c)
+    {
+        ds.FillRoundedRectangle(0, 0, c.Width, c.Height, 6, 6, CodeBack);
+        ds.DrawRoundedRectangle(0, 0, c.Width, c.Height, 6, 6, CodeLine, 1);
+        using var format = CalcFormat(c.FontSize);
+        using var small = new CanvasTextFormat { FontFamily = FontFamily, FontSize = 10, WordWrapping = CanvasWordWrapping.NoWrap };
+        string label = CodeHighlighter.Label(c.Language);
+        ds.DrawText(label, c.Width - CodePad - TextWidth(label, small), 5, NoteColor, small);
+
+        var code = Lines(c.Source);
+        float lineH = c.FontSize * 1.45f;
+        float gutter = TextWidth(new string('9', code.Length.ToString().Length), format) + 12;
+        float charW = TextWidth("M", format);
+        var tokens = CodeHighlighter.Tokenize(c.Language, string.Join("\n", code));
+        float y = CodePad + CodeHeader - 6;
+        for (int i = 0; i < code.Length; i++, y += lineH)
+        {
+            string n = (i + 1).ToString();
+            ds.DrawText(n, CodePad + gutter - 12 - TextWidth(n, format), y, CodeLine, format);
+            foreach (var t in tokens[i])
+            {
+                // Monospaced: a token's x is its column times the character width.
+                ds.DrawText(code[i].Substring(t.Start, t.Length), CodePad + gutter + t.Start * charW, y, TokenColor(t.Kind), format);
+            }
+        }
+        if (c.Output.Length == 0) return;
+        y += CodePad / 2;
+        ds.DrawLine(CodePad, y, c.Width - CodePad, y, CodeLine, 1);
+        y += 6;
+        foreach (var line in Lines(c.Output))
+        {
+            bool err = line.Contains("Error") || line.StartsWith("Traceback") || line.StartsWith("Stopped after");
+            ds.DrawText(line, CodePad + gutter, y, err ? ErrorColor : NoteColor, format);
+            y += lineH;
         }
     }
 

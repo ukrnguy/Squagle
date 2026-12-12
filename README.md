@@ -27,8 +27,11 @@ Built so far:
 - **Handwriting to text and LaTeX** (done): lasso handwriting, then Convert. Text uses the Windows
   handwriting recogniser; formulas use the free Pix2Text MFR model on ONNX Runtime, on the device
   (downloaded once, about 118 MB). Ctrl+Z brings the ink back.
-- **Calculations and plots** (this build): Insert > Calculation works lines like `delta = P L^3 / (3 E I)`
+- **Calculations and plots** (done): Insert > Calculation works lines like `delta = P L^3 / (3 E I)`
   with names, functions and degrees; Insert > Plot graphs y = f(x) curves with ranges, legend and gaps at poles.
+- **Code blocks and Python** (this build): Insert > Code shows Python, MATLAB and C with colours and line
+  numbers. Run (selection bar) works a Python block with the Python on the PC; output appears under the code
+  and matplotlib figures are added as pictures.
 
 ## What it does
 

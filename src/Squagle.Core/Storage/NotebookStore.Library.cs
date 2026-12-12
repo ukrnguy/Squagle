@@ -272,6 +272,7 @@ public sealed partial class NotebookStore
         MathContent m => m.Latex,
         CalcContent k => k.Source,
         PlotContent pl => pl.Source,
+        CodeContent cd => cd.Source,
         _ => null,
     };
 

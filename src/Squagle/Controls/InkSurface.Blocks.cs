@@ -3,6 +3,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Squagle.Ink;
@@ -103,7 +104,7 @@ public sealed partial class InkSurface
         for (int i = Document.Strokes.Count - 1; i >= 0; i--)
         {
             var s = Document.Strokes[i];
-            if (s.Block is TextContent or MathContent or CalcContent or PlotContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
+            if (s.Block is TextContent or MathContent or CalcContent or PlotContent or CodeContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
             {
                 BeginEdit(s);
                 return;
@@ -160,15 +161,18 @@ public sealed partial class InkSurface
             case PlotContent pl:
                 OpenPanelEditor(block, block.Points[0].Position, BlockKind.Plot, pl.Source);
                 break;
+            case CodeContent cd:
+                OpenPanelEditor(block, block.Points[0].Position, BlockKind.Code, cd.Source);
+                break;
         }
     }
 
-    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent;
+    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent or CodeContent;
 
     /// <summary>Edits the one selected text or formula block (the selection bar's Edit button).</summary>
     public bool EditSelection()
     {
-        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent)) return false;
+        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent or CodeContent)) return false;
         BeginEdit(_selection[0]);
         return true;
     }
@@ -232,6 +236,7 @@ public sealed partial class InkSurface
         ClearSelection();
         var origin = at ?? _view.ToWorld(new Vector2((float)ActualWidth * 0.35f, (float)ActualHeight * 0.3f));
         string starter = kind == BlockKind.Plot ? "y = sin(x)\nx = -2pi .. 2pi" : "";
+        _codeLanguage = "python";
         OpenPanelEditor(null, origin, kind, starter);
     }
 
@@ -245,10 +250,25 @@ public sealed partial class InkSurface
         var box = NewEditorBox(mono: true);
         box.AcceptsReturn = kind != BlockKind.Math;
         box.FontSize = 15;
-        box.Width = 360;
+        box.Width = kind == BlockKind.Code ? 520 : 360;
         if (kind != BlockKind.Math) { box.MinHeight = 66; box.MaxHeight = 320; }
+        if (kind == BlockKind.Code)
+        {
+            box.FontSize = 13;
+            box.MaxHeight = 420;
+            // Tab indents instead of moving focus out of the box.
+            box.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != VirtualKey.Tab) return;
+                int at = box.SelectionStart;
+                box.Text = box.Text.Remove(at, box.SelectionLength).Insert(at, "    ");
+                box.SelectionStart = at + 4;
+                e.Handled = true;
+            };
+        }
         box.PlaceholderText = kind switch
         {
+            BlockKind.Code => "Code: Python, MATLAB or C\nTab indents  ·  Ctrl+Enter places",
             BlockKind.Calc => "One line each, e.g.\nL = 1.5\nF = 2000\nM = F L",
             BlockKind.Plot => "Curves and ranges, e.g.\ny = x^2 / 4\nx = -5 .. 5",
             _ => @"LaTeX, e.g. \frac{a}{b}",
@@ -272,6 +292,11 @@ public sealed partial class InkSurface
             MaxWidth = 360,
         };
         var stack = new StackPanel { Spacing = 6 };
+        if (kind == BlockKind.Code)
+        {
+            _codeLanguage = (existing?.Block as CodeContent)?.Language ?? (source.Length > 0 ? Squagle.Code.CodeHighlighter.Guess(source) : "python");
+            stack.Children.Add(LanguageRow());
+        }
         stack.Children.Add(box);
         stack.Children.Add(_mathStatus);
         _mathPanel = new Border
@@ -289,6 +314,37 @@ public sealed partial class InkSurface
         AttachEditor(box, _mathPanel);
         UpdateMathPreview();
         Diagnostics.Log((existing is null ? "New " : "Editing ") + kind.ToString().ToLowerInvariant());
+    }
+
+    private string _codeLanguage = "python";
+
+    /// <summary>Python / MATLAB / C / Text toggles above the code box.</summary>
+    private StackPanel LanguageRow()
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var buttons = new List<ToggleButton>();
+        foreach (var lang in Squagle.Code.CodeHighlighter.Languages)
+        {
+            var b = new ToggleButton
+            {
+                Content = Squagle.Code.CodeHighlighter.Label(lang),
+                IsChecked = lang == _codeLanguage,
+                FontSize = 12,
+                Padding = new Thickness(10, 3, 10, 4),
+                MinHeight = 0,
+                CornerRadius = new CornerRadius(4),
+            };
+            b.Click += (_, _) =>
+            {
+                _codeLanguage = lang;
+                foreach (var o in buttons) o.IsChecked = ReferenceEquals(o, b);
+                UpdateMathPreview();
+                _editor?.Focus(FocusState.Programmatic);
+            };
+            buttons.Add(b);
+            row.Children.Add(b);
+        }
+        return row;
     }
 
     private void AttachEditor(TextBox box, FrameworkElement? host = null)
@@ -353,6 +409,7 @@ public sealed partial class InkSurface
             {
                 BlockKind.Calc => "Type a calculation  ·  Esc to cancel",
                 BlockKind.Plot => "Type a curve  ·  Esc to cancel",
+                BlockKind.Code => "Type or paste code  ·  Esc to cancel",
                 _ => "Type a formula  ·  Esc to cancel",
             }, true);
         switch (_editKind)
@@ -365,6 +422,16 @@ public sealed partial class InkSurface
                 var errors = Squagle.Calc.Calculator.Run(source).Count(l => l.Error is not null);
                 return (new CalcContent(source, size, w, h),
                     errors == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : $"{errors} line{(errors == 1 ? "" : "s")} can't be worked out yet", errors == 0);
+            }
+            case BlockKind.Code:
+            {
+                var old = _editing?.Block as CodeContent;
+                float size = old?.FontSize ?? CodeContent.DefaultFontSize;
+                // Output belongs to the code that made it: changing the code clears it.
+                string output = old is not null && old.Source == source && old.Language == _codeLanguage ? old.Output : "";
+                var (w, h) = BlockRenderer.CodeSize(source, output, size);
+                string hint = _codeLanguage == "python" ? "Ctrl+Enter to place, then Run on the selection bar  ·  Esc to cancel" : "Ctrl+Enter to place  ·  Esc to cancel";
+                return (new CodeContent(_codeLanguage, source, output, size, w, h), hint, true);
             }
             case BlockKind.Plot:
             {
@@ -408,7 +475,7 @@ public sealed partial class InkSurface
             if (_editKind != BlockKind.Text) CancelEdit(); else CommitEdit();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot &&
+        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot or BlockKind.Code &&
                  Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
         {
             CommitEdit();
@@ -500,6 +567,7 @@ public sealed partial class InkSurface
         (MathContent x, MathContent y) => x.Latex == y.Latex,
         (CalcContent x, CalcContent y) => x.Source == y.Source,
         (PlotContent x, PlotContent y) => x.Source == y.Source,
+        (CodeContent x, CodeContent y) => x.Source == y.Source && x.Language == y.Language,
         _ => false,
     };
 
@@ -663,8 +731,12 @@ public sealed partial class InkSurface
         var calc = Stroke.CreateBlock(new CalcContent(calcSrc, CalcContent.DefaultFontSize, cw, ch), at + new Vector2(width + 60, 0), 0xFFEDEBE6);
         var plot = Stroke.CreateBlock(new PlotContent("y = sin(x)\ny = x^2 / 8 - 1\nx = -2pi .. 2pi", PlotContent.DefaultWidth, PlotContent.DefaultHeight),
             at + new Vector2(width + 60, ch + 30), 0xFFEDEBE6);
-        Document.Add(new[] { heading, formula, calc, plot });
-        Document.Commit(new AddOp(new[] { heading, formula, calc, plot }));
+        string py = "import math\n\n# deflection along the beam\nfor x in (0.5, 1.0, 1.5):\n    print(f\"x = {x} m: {2000 * x**2 / 6:.1f}\")";
+        var (pw, ph) = BlockRenderer.CodeSize(py, "", CodeContent.DefaultFontSize);
+        var code = Stroke.CreateBlock(new CodeContent("python", py, "", CodeContent.DefaultFontSize, pw, ph),
+            at + new Vector2(0, 48 + mh + 200), 0xFFEDEBE6);
+        Document.Add(new[] { heading, formula, calc, plot, code });
+        Document.Commit(new AddOp(new[] { heading, formula, calc, plot, code }));
 
         using var target = new CanvasRenderTarget(_device, 240, 120, 96);
         using (var ds = target.CreateDrawingSession())
