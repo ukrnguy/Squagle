@@ -119,6 +119,24 @@ public sealed partial class NotebookStore
         lock (_dbLock) return LoadPageRecord(id);
     }
 
+    /// <summary>
+    /// Changes the paper of every page in a section (or the whole notebook when null), page by page, so only the
+    /// changed part (pattern, layout, template or size) is applied and each page keeps the rest. Returns the count.
+    /// </summary>
+    public int ApplySettings(string? sectionId, Func<PageSettings, PageSettings> change)
+    {
+        int n = 0;
+        foreach (var info in Pages(sectionId))
+        {
+            if (GetPage(info.Id) is not { } page) continue;
+            var updated = change(page.Settings);
+            if (updated == page.Settings) continue;
+            SaveSettings(info.Id, updated);
+            n++;
+        }
+        return n;
+    }
+
     public PageInfo? GetPageInfo(string id) => Pages(SectionOf(id) ?? "").FirstOrDefault(p => p.Id == id);
 
     public string? SectionOf(string pageId)

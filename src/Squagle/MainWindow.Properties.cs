@@ -197,6 +197,7 @@ public sealed partial class MainWindow
         }
         box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Apply(); } };
         box.LostFocus += (_, _) => Apply();
+        AttachInkEntry(box, ShapeVariables, text => { box.Text = text; Apply(); });
         AutomationProperties.SetName(box, p.Label);
         Grid.SetColumn(box, 1);
         row.Children.Add(box);
@@ -255,6 +256,7 @@ public sealed partial class MainWindow
         }
         box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Apply(); } };
         box.LostFocus += (_, _) => Apply();
+        AttachInkEntry(box, () => new Dictionary<string, double>(), text => { box.Text = text; Apply(); });
         Grid.SetColumn(box, 1);
         row.Children.Add(box);
         return row;
@@ -282,6 +284,23 @@ public sealed partial class MainWindow
         }
         outer.Children.Add(row);
         return outer;
+    }
+
+    /// <summary>
+    /// The selected shape's values by name for written expressions (L/2, 2R): full labels and their first
+    /// letters, in the field's units (mm and degrees).
+    /// </summary>
+    private IReadOnlyDictionary<string, double> ShapeVariables()
+    {
+        var vars = new Dictionary<string, double>();
+        if (Surface.SelectedShape is not { } shape) return vars;
+        foreach (var p in ShapeProperties.Of(shape.Geometry))
+        {
+            double v = p.Unit == PropUnit.Length ? p.Value / PageGeometry.DipsPerMm : p.Value;
+            vars.TryAdd(p.Label.Replace(" ", ""), v);
+            vars.TryAdd(char.ToUpperInvariant(p.Label[0]).ToString(), v);
+        }
+        return vars;
     }
 
     /// <summary>A number field: inset, monospace, right-aligned, as values read in CAD tools.</summary>

@@ -172,6 +172,7 @@ public sealed partial class MainWindow
         new("Redo", "Ctrl Y", () => Surface.Redo()),
         new("Paste", "Ctrl V", () => _ = Surface.PasteAsync(), "picture screenshot clipboard image"),
         new("Insert a picture from a file", "", () => _ = InsertPictureFromFileAsync(), "image photo"),
+        new("Snip screen", "Win Shift S", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")), "screenshot capture picture"),
         new("Insert a PDF or slides", "", () => _ = ImportPdfFromPickerAsync(), "import"),
         new("Export page as PDF", "Ctrl P", () => _ = ExportPdfAsync(), "print save"),
         new("New page", "Ctrl T", () => _ = NewPageAsync(), "add sheet"),

@@ -43,11 +43,11 @@ public static class InkRenderer
         {
             // Draw opaque inside a translucent layer so overlapping segments don't darken.
             using (ds.CreateLayer(HighlighterOpacity))
-                DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, true, null);
+                DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, true, null, smooth: !s.IsShape);
         }
         else
         {
-            DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, s.IsShape, null);
+            DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, s.IsShape, null, smooth: !s.IsShape);
         }
     }
 
@@ -117,9 +117,11 @@ public static class InkRenderer
     /// <paramref name="predicted"/> optionally extends the end with a predicted point (not stored).
     /// </summary>
     public static void DrawPoints(CanvasDrawingSession ds, IReadOnlyList<InkPoint> pts, Color color, float width,
-        bool even, InkPoint? predicted)
+        bool even, InkPoint? predicted, bool smooth = false)
     {
         if (pts.Count == 0) return;
+        // Handwriting and highlighter: fill long segments with a curve so fast strokes stay round when zoomed.
+        if (smooth) pts = InkSmoothing.Densify(pts);
 
         if (pts.Count == 1 && predicted is null)
         {

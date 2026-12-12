@@ -467,11 +467,11 @@ public sealed partial class InkSurface : Grid
                     if (_wet.IsHighlighter)
                     {
                         using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
-                            InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, true, predicted);
+                            InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, true, predicted, smooth: true);
                     }
                     else
                     {
-                        InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, false, predicted);
+                        InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, false, predicted, smooth: true);
                     }
                 }
 
@@ -573,6 +573,8 @@ public sealed partial class InkSurface : Grid
 
         tiles.Trim(_visibleTiles, MaxTiles);
         Diagnostics.TilesDrawn = drawn;
+        Diagnostics.Sharpness = $"tiles {tiles.Scale * 100:0}% at {tiles.Dpi:0} dpi, view {_view.Scale * 100:0}% at {_dry.Dpi:0} dpi, " +
+            $"panel {_panel.CompositionScaleX:0.##}x, {(tiles.Matches(_view) ? "exact" : _viewMoving ? "zooming" : "stretched")}";
         Diagnostics.TilesInMemory = tiles.Allocated + (_previousTiles?.Allocated ?? 0);
 
         if (!missing)
@@ -669,9 +671,22 @@ public sealed partial class InkSurface : Grid
     private static long Now => Stopwatch.GetTimestamp();
     private static double MsSince(long t) => (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency;
 
+    /// <summary>
+    /// Set to place something with the next pen or mouse tap (the Paste picture chip): the tap goes here, with
+    /// its page position, instead of drawing. Touch still pans, so the page can be moved first.
+    /// </summary>
+    public Action<Vector2>? PlaceNextTap { get; set; }
+
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         var pt = e.GetCurrentPoint(this);
+        if (PlaceNextTap is { } place && e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            PlaceNextTap = null;
+            place(_view.ToWorld(new Vector2((float)pt.Position.X, (float)pt.Position.Y)));
+            e.Handled = true;
+            return;
+        }
         switch (e.Pointer.PointerDeviceType)
         {
             case PointerDeviceType.Pen:

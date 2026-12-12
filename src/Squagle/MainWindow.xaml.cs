@@ -80,6 +80,7 @@ public sealed partial class MainWindow : Window
         ["thickness"] = ["M4,5 H16 M4,10 H16 M4,15 H16", "M4,10 H16"],
         ["convert"] = ["M3,15 L6,5 L9,15 M4,12 H8 M12,8 H17 M14.5,8 V15"],
         ["delete"] = ["M4,6 H16 M8,6 V4 H12 V6 M6,6 L7,16 H13 L14,6 M9,9 V13 M11,9 V13"],
+        ["check"] = ["M4,10.5 L8,14.5 L16,6"],
         ["lock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,6.5 V9"],
         ["unlock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,5.5"],
         ["history"] = ["M4,10 A6,6 0 1 0 6,5.5 M4,3 V6 H7 M10,7 V10 L12.5,11.5"],
@@ -209,6 +210,7 @@ public sealed partial class MainWindow : Window
         InitSettings();
         Platform.StartupTrace.Mark("settings");
         InitPolish();
+        InitPasteChip();
         MaybeShowTour();
     }
 
@@ -767,6 +769,7 @@ public sealed partial class MainWindow : Window
             $"Page      {Surface.Document.Strokes.Count} strokes, zoom {Surface.Zoom * 100:0}%, turned {Surface.RotationDegrees:0}°",
             $"Pan/zoom  {PanLine()}",
             $"Tiles     {d.TilesDrawn} on screen, {d.TilesInMemory} in memory",
+            $"Sharp     {d.Sharpness}",
             $"Saving    {SaveLine()}",
             $"Start     {(double.IsNaN(_startupMs) ? "-" : $"{_startupMs:0} ms to the last page")}, file read in {_store?.LastLoadMs ?? 0:0} ms",
             "Recent",
@@ -897,18 +900,30 @@ public sealed partial class MainWindow : Window
         void Item(string text, string group, Func<PageSettings, bool> isOn, Func<PageSettings, PageSettings> apply)
         {
             var item = new RadioMenuFlyoutItem { Text = text, GroupName = group };
-            item.Click += (_, _) => SetPaper(apply(Surface.Settings));
+            item.Click += (_, _) => ApplyPaper(apply);
             menu.Items.Add(item);
             _paperItems.Add((item, isOn));
         }
         void SubItem(MenuFlyoutSubItem parent, string text, string group, Func<PageSettings, bool> isOn, Func<PageSettings, PageSettings> apply)
         {
             var item = new RadioMenuFlyoutItem { Text = text, GroupName = group };
-            item.Click += (_, _) => SetPaper(apply(Surface.Settings));
+            item.Click += (_, _) => ApplyPaper(apply);
             parent.Items.Add(item);
             _paperItems.Add((item, isOn));
         }
 
+        // Where a change goes: the open page (default), its section, or the whole notebook.
+        var scope = new MenuFlyoutSubItem { Text = "Apply changes to" };
+        foreach (var (label, value) in new[] { ("This page", 0), ("This section", 1), ("Whole notebook", 2) })
+        {
+            var item = new RadioMenuFlyoutItem { Text = label, GroupName = "scope", IsChecked = value == 0 };
+            int v = value;
+            item.Click += (_, _) => { _paperScope = v; scope.Text = "Apply changes to: " + label.ToLowerInvariant(); };
+            scope.Items.Add(item);
+        }
+        scope.Text = "Apply changes to: this page";
+        menu.Items.Add(scope);
+        menu.Items.Add(new MenuFlyoutSeparator());
         Item("Pages", "layout", s => s.Layout == PageLayout.Pages, s => s with { Layout = PageLayout.Pages });
         Item("Infinite canvas", "layout", s => s.Layout == PageLayout.Infinite, s => s with { Layout = PageLayout.Infinite });
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -944,6 +959,18 @@ public sealed partial class MainWindow : Window
         var button = ChromeButton(Icon("paper", TextColor));
         button.Flyout = menu;
         return Ring(button, "Paper and template");
+    }
+
+    private int _paperScope;
+
+    /// <summary>Applies one paper change to the open page, and to its section or notebook when chosen.</summary>
+    private void ApplyPaper(Func<PageSettings, PageSettings> change)
+    {
+        SetPaper(change(Surface.Settings));
+        if (_paperScope == 0 || _store is null || _page is null) return;
+        string? section = _paperScope == 1 ? _store.SectionOf(_page.Id) : null;
+        int n = _store.ApplySettings(section, change);
+        ShowNotice(n == 0 ? "All pages already use it" : $"Changed {n} page{(n == 1 ? "" : "s")} in this {(_paperScope == 1 ? "section" : "notebook")}");
     }
 
     private void SetPaper(PageSettings settings)
@@ -1220,6 +1247,7 @@ public sealed partial class MainWindow : Window
         Item("Picture from a file...", () => _ = InsertPictureFromFileAsync());
         Item("Take a photo...", () => _ = InsertPhotoAsync());
         Item("Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
+        Item("Snip screen (Win+Shift+S)", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("PDF or slides (as PDF)...", () => _ = ImportPdfFromPickerAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -1331,7 +1359,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
-        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.ClearSelection(); });
+        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
         Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
         Accel(VirtualKey.K, VirtualKeyModifiers.Control, OpenSearch);

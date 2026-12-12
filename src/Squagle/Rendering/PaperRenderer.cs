@@ -35,6 +35,9 @@ public static class PaperRenderer
         {
             ds.FillRectangle(visible.X, visible.Y, visible.Width, visible.Height, Paper);
             DrawPattern(ds, pattern, visible, Vector2.Zero, scale, null);
+            // Templates used to be skipped on the infinite canvas, so choosing one seemed to do nothing:
+            // it now sits at the origin, the size of one sheet.
+            if (showPattern) DrawTemplate(ds, s.Template, PageGeometry.PageRect(s.Size, 0), 0, 1f / scale);
             return;
         }
 
