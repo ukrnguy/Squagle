@@ -21,9 +21,12 @@ Built so far:
 - **M5, export, backups, settings and installer** (done): PDF export with vector ink and print
   colours, PNG export, .squagle archives, automatic daily and weekly backups, a settings screen, and
   Setup.exe with updates from GitHub releases.
-- **Smart shapes** (this build): reliable hold-to-snap for lines, arrows, polygons, circles, ellipses and
+- **Smart shapes** (done): reliable hold-to-snap for lines, arrows, polygons, circles, ellipses and
   arcs; size the shape while the pen is still down; new shapes bind to corners, midpoints, centres, edges,
   tangents and parallel or perpendicular lines; handles and line thickness to edit finished shapes.
+- **Handwriting to text and LaTeX** (this build): lasso handwriting, then Convert. Text uses the Windows
+  handwriting recogniser; formulas use the free Pix2Text MFR model on ONNX Runtime, on the device
+  (downloaded once, about 118 MB). Ctrl+Z brings the ink back.
 
 ## What it does
 
