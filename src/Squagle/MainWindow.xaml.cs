@@ -74,27 +74,29 @@ public sealed partial class MainWindow : Window
         ["close"] = ["M6,6 L14,14 M14,6 L6,14"],
     };
 
-    private static readonly PenPreset PenBlue = new("Blue 0.3 mm", 0xFF5FA8F5, 1.6f);
-    private static readonly PenPreset PenOrange = new("Orange 0.5 mm", 0xFFFF7A1A, 2.4f);
-    private static readonly PenPreset PenWhite = new("White 0.5 mm", 0xFFEDEBE6, 2.4f);
-
-    /// <summary>One tool in the writing ribbon and tool wheel, in ribbon order from the corner inward.</summary>
-    private sealed record ToolDef(string Key, string Label, string Shortcut, PenPreset? Pen, InkTool? Tool, string? IconKey);
+    /// <summary>
+    /// One tool in the writing ribbon and tool wheel, in ribbon order from the corner inward. Pens point at a
+    /// favourite preset (0 to 2) by <see cref="PenIndex"/>; other tools have -1.
+    /// </summary>
+    private sealed record ToolDef(string Key, string Label, string Shortcut, int PenIndex, InkTool? Tool, string? IconKey)
+    {
+        public bool IsPen => PenIndex >= 0;
+    }
 
     private static readonly ToolDef[] WritingTools =
     [
-        new("pen-white", "Pen: white 0.5 mm", "P", PenWhite, InkTool.Pen, null),
-        new("pen-orange", "Pen: orange 0.5 mm", "", PenOrange, InkTool.Pen, null),
-        new("pen-blue", "Pen: blue 0.3 mm", "", PenBlue, InkTool.Pen, null),
-        new("highlighter", "Highlighter", "H", null, InkTool.Highlighter, "highlighter"),
-        new("eraser", "Eraser", "E", null, InkTool.Eraser, "eraser"),
-        new("lasso", "Lasso", "V", null, InkTool.Lasso, "lasso"),
-        new("shapes", "Shapes and engineering symbols", "", null, null, "shapes"),
-        new("text", "Text: tap to type, drag to set the width", "T", null, InkTool.Text, "text"),
-        new("latex", "LaTeX formula", "M", null, InkTool.Math, "latex"),
+        new("pen-0", "Pen 1", "P", 0, InkTool.Pen, null),
+        new("pen-1", "Pen 2", "", 1, InkTool.Pen, null),
+        new("pen-2", "Pen 3", "", 2, InkTool.Pen, null),
+        new("highlighter", "Highlighter", "H", -1, InkTool.Highlighter, "highlighter"),
+        new("eraser", "Eraser", "E", -1, InkTool.Eraser, "eraser"),
+        new("lasso", "Lasso", "V", -1, InkTool.Lasso, "lasso"),
+        new("shapes", "Shapes and engineering symbols", "", -1, null, "shapes"),
+        new("text", "Text: tap to type, drag to set the width", "T", -1, InkTool.Text, "text"),
+        new("latex", "LaTeX formula", "M", -1, InkTool.Math, "latex"),
     ];
 
-    private const double WheelSize = 236;
+    private const double WheelSize = 316;
 
     private readonly InkSurface Surface;
     private NotebookStore? _store;
@@ -111,7 +113,7 @@ public sealed partial class MainWindow : Window
     private readonly List<(Border Ring, string Key)> _toolRings = new();
     private readonly List<Border> _sizedRings = new();
     private readonly List<(Button Button, string Key)> _wheelButtons = new();
-    private string _activeTool = "pen-white";
+    private string _activeTool = "pen-0";
     private bool _effectsOn = true;
     private bool _tablet;
     private bool _feedbackDisabled;
@@ -158,7 +160,7 @@ public sealed partial class MainWindow : Window
         BuildZoomBadge();
         AddKeyboardShortcuts();
 
-        Surface.Pen = PenWhite;
+        Surface.Pen = _settings.Pens[0];
         Surface.ToolWheelRequested += OpenWheel;
         Surface.ToolWheelDismissRequested += CloseWheel;
         Surface.MoreShapesRequested += at => BuildShapesMenu().ShowAt(Surface, new FlyoutShowOptions { Position = new Windows.Foundation.Point(at.X, at.Y) });
@@ -536,7 +538,7 @@ public sealed partial class MainWindow : Window
         for (int i = 0; i < ordered.Length; i++)
         {
             var def = ordered[i];
-            if (def.Key == "lasso" || def.Key == "pen-blue") right.Children.Add(Divider());
+            if (def.Key == "lasso" || def.Key == "pen-2") right.Children.Add(Divider());
             right.Children.Add(ToolButton(def));
         }
         Grid.SetColumn(right, 2);
@@ -569,18 +571,19 @@ public sealed partial class MainWindow : Window
     private Border ToolButton(ToolDef def)
     {
         bool works = def.Tool is not null;
-        UIElement content = def.Pen is { } pen
-            ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5)
+        UIElement content = def.IsPen
+            ? PenSwatchFor(_settings.Pens[def.PenIndex])
             : Icon(def.IconKey!, works || def.Key == "shapes" ? TextColor : DisabledColor);
         var button = ChromeButton(content, works || def.Key == "shapes");
-        if (def.Key == "shapes") button.Flyout = BuildShapesMenu();
+        if (def.Key == "shapes") button.Click += (_, _) => OpenShapeMenu(button, null);
+        if (def.IsPen) TrackPenButton(button, def.PenIndex);
         if (works) button.Click += (_, _) =>
         {
             // Tapping the active eraser again opens its options; options never open on their own.
             if (def.Key == "eraser" && _activeTool == "eraser") ShowEraserOptions(button);
             else SelectTool(def.Key);
         };
-        string label = def.Shortcut.Length > 0 ? $"{def.Label} ({def.Shortcut})" : def.Label;
+        string label = def.IsPen ? PenLabel(def.PenIndex) : def.Shortcut.Length > 0 ? $"{def.Label} ({def.Shortcut})" : def.Label;
         var ring = Ring(button, label);
         if (works) _toolRings.Add((ring, def.Key));
         return ring;
@@ -592,7 +595,7 @@ public sealed partial class MainWindow : Window
         if (def.Tool is not { } tool) return;
         _activeTool = key;
         Surface.Tool = tool;
-        if (def.Pen is { } pen) Surface.Pen = pen;
+        if (def.IsPen) Surface.Pen = _settings.Pens[def.PenIndex];
         UpdateToolVisuals();
         CloseWheel();
     }
@@ -629,7 +632,7 @@ public sealed partial class MainWindow : Window
         _wheelDisc = new Ellipse { Stroke = B(LineColor), StrokeThickness = 1 };
         wheel.Children.Add(_wheelDisc);
 
-        // Same tools, same order as the writing ribbon, clockwise from the top.
+        // Inner ring: same tools, same order as the writing ribbon, clockwise from the top.
         double radius = 86, c = WheelSize / 2, size = 44;
         for (int i = 0; i < WritingTools.Length; i++)
         {
@@ -639,9 +642,10 @@ public sealed partial class MainWindow : Window
             double y = c + radius * Math.Sin(angle) - size / 2;
             bool works = def.Tool is not null;
             bool menu = def.Key == "shapes";
-            UIElement content = def.Pen is { } pen ? PenSwatch(C(pen.Color), pen.Width < 2 ? 4 : 5) : Icon(def.IconKey!, works || menu ? TextColor : DisabledColor);
+            UIElement content = def.IsPen ? PenSwatchFor(_settings.Pens[def.PenIndex]) : Icon(def.IconKey!, works || menu ? TextColor : DisabledColor);
             var button = ChromeButton(content, works || menu);
-            if (menu) button.Flyout = BuildShapesMenu();
+            if (menu) button.Click += (_, _) => { CloseWheel(); OpenShapeMenu(Surface, null); };
+            if (def.IsPen) TrackPenButton(button, def.PenIndex);
             button.Width = size;
             button.Height = size;
             button.CornerRadius = new CornerRadius(size / 2);
@@ -658,6 +662,8 @@ public sealed partial class MainWindow : Window
             }
             wheel.Children.Add(button);
         }
+
+        AddFavoriteRing(wheel, c);
 
         var close = ChromeButton(Icon("close", MutedColor));
         close.Width = 36;
@@ -1111,12 +1117,6 @@ public sealed partial class MainWindow : Window
     private Button? _convertButton;
     private Button? _runButton;
 
-    private static readonly (string Name, uint Color)[] RecolorChoices =
-    [
-        ("White", 0xFFEDEBE6), ("Orange", 0xFFFF7A1A), ("Blue", 0xFF5FA8F5),
-        ("Yellow", 0xFFFFC83D), ("Green", 0xFF5FD38D), ("Red", 0xFFFF4D5E),
-    ];
-
     private Border BuildSelectionBar()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
@@ -1140,21 +1140,8 @@ public sealed partial class MainWindow : Window
         TextButton("Cut", "Cut (Ctrl+X)", () => Surface.CutSelection());
         TextButton("Duplicate", "Duplicate (Ctrl+D)", () => Surface.DuplicateSelection());
         var colour = TextButton("Colour", "Change colour", () => { });
-        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var flyout = new Flyout { Content = swatches };
-        foreach (var (name, color) in RecolorChoices)
-        {
-            var swatch = new Button
-            {
-                Width = 36, Height = 36, Padding = new Thickness(0), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(0),
-                Content = new Ellipse { Width = 18, Height = 18, Fill = B(C(color)) },
-            };
-            Neutralize(swatch);
-            ToolTipService.SetToolTip(swatch, name);
-            AutomationProperties.SetName(swatch, name);
-            swatch.Click += (_, _) => { Surface.RecolorSelection(color); flyout.Hide(); };
-            swatches.Children.Add(swatch);
-        }
+        var flyout = new Flyout();
+        flyout.Opening += (_, _) => flyout.Content = ColourGrid(c => { Surface.RecolorSelection(c); flyout.Hide(); });
         colour.Flyout = flyout;
         var thickness = TextButton("Thickness", "Line thickness", () => { });
         var widths = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -1207,6 +1194,7 @@ public sealed partial class MainWindow : Window
         if (Surface.SelectionScreenBounds is not { } r)
         {
             if (_selectionBar.Visibility == Visibility.Visible) AnimateOut(_selectionBar, 6);
+            HideShapeChip();
             return;
         }
         if (_selectionBar.Visibility != Visibility.Visible || _selectionBar.Opacity < 1) AnimateIn(_selectionBar, 6);
@@ -1225,6 +1213,7 @@ public sealed partial class MainWindow : Window
         y = Math.Clamp(y, 8, Math.Max(8, Stage.ActualHeight - size.Height - 8));
         Canvas.SetLeft(_selectionBar, x);
         Canvas.SetTop(_selectionBar, y);
+        PlaceShapeChip(x, y, size.Width, size.Height);
     }
 
     // ---------------------------------------------------------------- modes
@@ -1343,7 +1332,7 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(new MenuFlyoutItem { Text = "Draw a line, arrow, circle or polygon with the pen,", IsEnabled = false });
         menu.Items.Add(new MenuFlyoutItem { Text = "then hold the pen still to snap it. Keep holding to resize.", IsEnabled = false });
         var pen = new MenuFlyoutItem { Text = "Use the pen" };
-        pen.Click += (_, _) => SelectTool("pen-white");
+        pen.Click += (_, _) => SelectTool("pen-0");
         menu.Items.Add(pen);
         menu.Items.Add(new MenuFlyoutSeparator());
         AddSymbolMenus(menu.Items);
@@ -1427,7 +1416,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Z, VirtualKeyModifiers.Control, () => Surface.Undo());
         Accel(VirtualKey.Y, VirtualKeyModifiers.Control, () => Surface.Redo());
         Accel(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => Surface.Redo());
-        Accel(VirtualKey.P, VirtualKeyModifiers.None, () => SelectTool("pen-white"));
+        Accel(VirtualKey.P, VirtualKeyModifiers.None, () => SelectTool("pen-0"));
         Accel(VirtualKey.H, VirtualKeyModifiers.None, () => SelectTool("highlighter"));
         Accel(VirtualKey.E, VirtualKeyModifiers.None, () => SelectTool("eraser"));
         Accel(VirtualKey.V, VirtualKeyModifiers.None, () => SelectTool("lasso"));

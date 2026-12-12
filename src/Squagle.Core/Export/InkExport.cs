@@ -28,7 +28,8 @@ public static class InkExport
             var pts = s.Points;
             if (ShapeGeometry.Of(s) is { } shape)
             {
-                page.Path(ShapeGeometry.Figures(shape), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f);
+                uint? fill = s.Smart?.Style.FillColor is uint fc and not 0 ? colour(fc) | 0xFF000000 : null;
+                page.Path(ShapeGeometry.Figures(shape), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f, s.Smart?.Style, fill);
                 continue;
             }
             if (s.IsHighlighter || s.IsShape)

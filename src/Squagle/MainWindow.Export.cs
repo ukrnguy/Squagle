@@ -40,6 +40,7 @@ public sealed partial class MainWindow
         ApplyEffects(_settings.UiEffects);
         _diagToggle.IsChecked = _settings.ShowTestPanel;
         ApplyGestureSettings();
+        RefreshPens();
         _backupTimer.Tick += (_, _) => _ = RunBackupsAsync(force: false, quiet: true);
         _backupTimer.Start();
         // First backup a little after start, so it never slows opening the last page.
@@ -202,9 +203,9 @@ public sealed partial class MainWindow
                     {
                         if (x.IsHighlighter)
                             using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
-                                InkRenderer.DrawShape(ds, shape, colour, x.Width);
+                                InkRenderer.DrawShape(ds, shape, colour, x.Width, x.Smart?.Style);
                         else
-                            InkRenderer.DrawShape(ds, shape, colour, x.Width);
+                            InkRenderer.DrawShape(ds, shape, colour, x.Width, x.Smart?.Style);
                     }
                     else if (x.IsHighlighter)
                         using (ds.CreateLayer(InkRenderer.HighlighterOpacity))

@@ -1029,7 +1029,7 @@ public sealed partial class InkSurface : Grid
     {
         var props = p.Properties;
         ulong ms = p.Timestamp > _strokeStartTs ? (p.Timestamp - _strokeStartTs) / 1000 : 0;
-        return new InkPoint(world.X, world.Y, props.Pressure,
+        return new InkPoint(world.X, world.Y, Pen.MapPressure(props.Pressure),
             (sbyte)Math.Clamp(props.XTilt, -90f, 90f), (sbyte)Math.Clamp(props.YTilt, -90f, 90f), (ushort)Math.Min(ms, ushort.MaxValue));
     }
 

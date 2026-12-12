@@ -239,24 +239,66 @@ public sealed class PdfPage
     /// Exact shape outlines (v0.13): straight pieces as <c>l</c>, curves as cubic Bezier <c>c</c> operators, so circles
     /// and curves stay smooth at any zoom. One path, stroked once.
     /// </summary>
-    public void Path(IReadOnlyList<Squagle.Precision.PathFigure> figures, float width, uint argb, float? alpha = null)
+    public void Path(IReadOnlyList<Squagle.Precision.PathFigure> figures, float width, uint argb, float? alpha = null,
+        Squagle.Objects.SmartStyle? style = null, uint? fillArgb = null)
     {
         if (figures.Count == 0) return;
         WithAlpha(alpha ?? (argb >> 24) / 255f, () =>
         {
+            string PathOps()
+            {
+                var p = new StringBuilder();
+                foreach (var f in figures)
+                {
+                    p.Append($" {F(f.Start.X)} {F(f.Start.Y)} m");
+                    foreach (var g in f.Segments)
+                    {
+                        if (g.IsLine) p.Append($" {F(g.To.X)} {F(g.To.Y)} l");
+                        else p.Append($" {F(g.C1.X)} {F(g.C1.Y)} {F(g.C2.X)} {F(g.C2.Y)} {F(g.To.X)} {F(g.To.Y)} c");
+                    }
+                    if (f.Closed) p.Append(" h");
+                }
+                return p.ToString();
+            }
+
+            bool closed = figures.All(f => f.Closed);
+            if (style is { Fill: not Squagle.Objects.FillStyle.None } st && closed)
+            {
+                uint fill = fillArgb ?? argb;
+                if (st.Fill == Squagle.Objects.FillStyle.Solid)
+                {
+                    WithAlpha(fillArgb is null ? 0.25f : 1f, () =>
+                    {
+                        Colour(fill, false);
+                        Content.Append(PathOps()).Append(" f\n");
+                    });
+                }
+                else
+                {
+                    var all = figures.SelectMany(f => f.Segments.Select(g => g.To).Prepend(f.Start)).ToList();
+                    float x0 = all.Min(p => p.X), y0 = all.Min(p => p.Y), x1 = all.Max(p => p.X), y1 = all.Max(p => p.Y);
+                    float step = MathF.Max(4, width * 3), h = y1 - y0;
+                    Content.Append("q").Append(PathOps()).Append(" W n\n");
+                    Colour(argb, true);
+                    var hatch = Content.Append($"{F(MathF.Max(0.6f, width * 0.4f))} w");
+                    for (float d = 0; d <= (x1 - x0) + h; d += step)
+                        hatch.Append($" {F(x0 + d)} {F(y0)} m {F(x0 + d - h)} {F(y1)} l");
+                    Content.Append(" S Q\n");
+                }
+            }
+
             Colour(argb, true);
             var sb = Content.Append($"{F(width)} w");
-            foreach (var f in figures)
+            string dash = style?.Dash switch
             {
-                sb.Append($" {F(f.Start.X)} {F(f.Start.Y)} m");
-                foreach (var g in f.Segments)
-                {
-                    if (g.IsLine) sb.Append($" {F(g.To.X)} {F(g.To.Y)} l");
-                    else sb.Append($" {F(g.C1.X)} {F(g.C1.Y)} {F(g.C2.X)} {F(g.C2.Y)} {F(g.To.X)} {F(g.To.Y)} c");
-                }
-                if (f.Closed) sb.Append(" h");
-            }
-            sb.Append(" S\n");
+                Squagle.Objects.DashStyle.Dashed => $"[{F(width * 3)} {F(width * 2.5f)}] 0 d",
+                Squagle.Objects.DashStyle.Dotted => $"[0 {F(width * 2.2f)}] 0 d",
+                Squagle.Objects.DashStyle.CentreLine => $"[{F(width * 8)} {F(width * 2)} {F(width * 1.5f)} {F(width * 2)}] 0 d",
+                _ => "",
+            };
+            if (dash.Length > 0) sb.Append(" q ").Append(dash);
+            sb.Append(PathOps());
+            sb.Append(dash.Length > 0 ? " S Q\n" : " S\n");
         });
     }
 
