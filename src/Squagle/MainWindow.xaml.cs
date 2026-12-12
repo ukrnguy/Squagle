@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
         ["paper"] = ["M5.5,2.5 H14.5 A1.5,1.5 0 0 1 16,4 V16 A1.5,1.5 0 0 1 14.5,17.5 H5.5 A1.5,1.5 0 0 1 4,16 V4 A1.5,1.5 0 0 1 5.5,2.5 Z M7,7 H13 M7,10 H13 M7,13 H11"],
         ["grid"] = ["M3,3 H17 V17 H3 Z M3,7.7 H17 M3,12.3 H17 M7.7,3 V17 M12.3,3 V17"],
         ["snap"] = ["M5,3.5 V10 A5,5 0 0 0 15,10 V3.5 M5,7 H8 M12,7 H15"],
+        ["measure"] = ["M3,7 V13 M17,7 V13 M3,10 H17 M3,10 L6,8 M3,10 L6,12 M17,10 L14,8 M17,10 L14,12"],
         ["ruler"] = ["M2.5,13.5 L13.5,2.5 L17.5,6.5 L6.5,17.5 Z M6,10 L7.5,11.5 M8.5,7.5 L10,9 M11,5 L12.5,6.5"],
         ["image"] = ["M3,4 H17 V16 H3 Z M8.8,8.5 A1.3,1.3 0 1 1 6.2,8.5 A1.3,1.3 0 1 1 8.8,8.5 Z M4,15 L8,11 L11,14 L13,12 L16,15"],
         ["plot"] = ["M3,3 V17 H17 M5,14 C7.5,7 10.5,6 16,10"],
@@ -160,6 +161,7 @@ public sealed partial class MainWindow : Window
         Surface.Pen = PenWhite;
         Surface.ToolWheelRequested += OpenWheel;
         Surface.ToolWheelDismissRequested += CloseWheel;
+        Surface.MoreShapesRequested += at => BuildShapesMenu().ShowAt(Surface, new FlyoutShowOptions { Position = new Windows.Foundation.Point(at.X, at.Y) });
         Surface.ViewChanged += OnViewChanged;
         Surface.SelectionChanged += PlaceSelectionBar;
         Surface.Notice += ShowNotice;
@@ -460,6 +462,7 @@ public sealed partial class MainWindow : Window
         left.Children.Add(Ring(_gridToggle, "Grid (G)"));
 
         left.Children.Add(YellowToggle("snap", "Snap shapes to the grid (S)", true, on => Surface.SnapToGrid = on, out _snapToggle));
+        left.Children.Add(YellowToggle("measure", "Show sizes in grid squares while drawing shapes (D)", false, on => Surface.Measure = on, out _measureToggle));
         left.Children.Add(BuildRulerButton());
         left.Children.Add(Divider());
         left.Children.Add(BuildInsertButton());
@@ -1017,6 +1020,7 @@ public sealed partial class MainWindow : Window
     // ---------------------------------------------------------------- editing (M2)
 
     private ToggleButton _snapToggle = null!;
+    private ToggleButton _measureToggle = null!;
 
     /// <summary>A precision toggle: yellow icon and underline when on, like the grid.</summary>
     private Border YellowToggle(string iconKey, string label, bool initial, Action<bool> changed, out ToggleButton toggle)
@@ -1437,6 +1441,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.D, VirtualKeyModifiers.Control, () => Surface.DuplicateSelection());
         Accel(VirtualKey.A, VirtualKeyModifiers.Control, () => Surface.SelectAll());
         Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
+        Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());

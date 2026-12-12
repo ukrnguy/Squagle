@@ -17,6 +17,8 @@ public readonly record struct RectF(float X, float Y, float Width, float Height)
     public bool Intersects(RectF o) =>
         !IsEmpty && !o.IsEmpty && X <= o.Right && o.X <= Right && Y <= o.Bottom && o.Y <= Bottom;
 
+    public Vector2 Center => new(X + Width / 2, Y + Height / 2);
+
     public bool Contains(Vector2 p) => !IsEmpty && p.X >= X && p.X <= Right && p.Y >= Y && p.Y <= Bottom;
 
     public RectF Union(RectF o)

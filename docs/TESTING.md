@@ -28,3 +28,27 @@ Earlier checklists: [polish](TESTING-polish.md), [flashcards](TESTING-study.md),
 
 Squagle updates itself from the newest release (restart it once the update is downloaded), or install
 **Squagle-Setup-x64** from the newest green **Build** run.
+
+# Gestures (v0.13 part 2): device test
+
+Goal: one hold does the right thing everywhere, scribbling erases without surprises, and nothing turns into
+something else unless you tap. About 5 minutes. Done when:
+
+1. **Hold ring**: press and hold the pen. An orange ring fills around the tip after a moment and the hold acts
+   at about 0.4 s (Settings > Pen gestures > Hold time changes it, 250 to 700 ms).
+2. **Hold to select**: hold on a shape: it's selected with its handles. Hold on a handwritten word: the word and
+   the ink right next to it are selected. Hold on a calc or picture block: it's selected.
+3. **Hold to insert**: hold on empty paper: a ring of five shapes and "•••" appears. Tap a shape: it's placed
+   there, selected. "•••" opens the shapes menu. Tap anywhere else and the ring goes away.
+4. **Suggestions**: draw a rough blob that doesn't snap and hold: a ring of likely shapes appears when you lift.
+   Tap one: your stroke becomes that shape (one undo brings the ink back). Ignore it: your ink stays.
+5. **Second chance**: after a shape snaps, a chip shows two other shapes and "Keep ink" for 3 s.
+6. **Scratch-out**: write a word, then scribble quickly back and forth over it. It turns red while you scribble
+   and disappears when you lift; neighbouring words and a line underneath stay. "Undo" brings it back.
+   Shading on empty paper, slow scribbles, m/w/springs and normal writing never erase.
+   Scribbling over more than 25 strokes leaves the scribble and asks "Erase N strokes?".
+7. **Loop select**: draw a closed loop around a few words: a "Select" chip appears. Tap it: the loop disappears
+   and the words are selected. Ignore it: the loop stays as ink.
+8. **Measurements**: press D (or the new left-ribbon button). Drawing and sizing a shape shows "4 sq", "r 2 sq",
+   etc. Zoom past 200%: the paper shows faint 5-way subdivisions, sizes show one decimal and shapes snap to
+   the fine lines. Past 800%: 25-way, two decimals. Press D again: no labels.
