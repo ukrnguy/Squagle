@@ -11,7 +11,8 @@ public static class Snapping
     /// The nearest grid crossing. In page mode the grid starts at each sheet's corner, so the point snaps
     /// to the grid of the sheet it is on (or the nearest sheet).
     /// </summary>
-    public static Vector2 ToGrid(Vector2 p, PageSettings settings)
+    /// <param name="step">The snapping step (a grid square, or a fifth or twenty-fifth of one when zoomed in).</param>
+    public static Vector2 ToGrid(Vector2 p, PageSettings settings, float step = PageGeometry.GridSpacing)
     {
         var origin = Vector2.Zero;
         if (settings.Layout == PageLayout.Pages)
@@ -21,7 +22,7 @@ public static class Snapping
             var page = PageGeometry.PageRect(settings.Size, index);
             origin = new Vector2(page.X, page.Y);
         }
-        float g = PageGeometry.GridSpacing;
+        float g = step;
         var local = p - origin;
         return origin + new Vector2(MathF.Round(local.X / g) * g, MathF.Round(local.Y / g) * g);
     }

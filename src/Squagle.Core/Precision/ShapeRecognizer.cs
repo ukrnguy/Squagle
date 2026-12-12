@@ -477,7 +477,7 @@ public static class ShapeRecognizer
     /// Makes a fitted shape exact: corners and ends on the grid crossings (when grid snap is on),
     /// lines at 15 degree steps when close (when it is off), near-straight rectangles and ellipses straight.
     /// </summary>
-    public static ShapeFit Snap(ShapeFit fit, PageSettings paper, bool grid)
+    public static ShapeFit Snap(ShapeFit fit, PageSettings paper, bool grid, float step = PageGeometry.GridSpacing)
     {
         const float straighten = 8 * MathF.PI / 180;
         switch (fit.Kind)
@@ -486,7 +486,7 @@ public static class ShapeRecognizer
             {
                 var a = fit.Vertices[0];
                 var b = fit.Vertices[1];
-                if (grid) return fit with { Vertices = [Snapping.ToGrid(a, paper), Snapping.ToGrid(b, paper)] };
+                if (grid) return fit with { Vertices = [Snapping.ToGrid(a, paper, step), Snapping.ToGrid(b, paper, step)] };
                 var snapped = Snapping.ToAngle(a, b);
                 return Vector2.Distance(snapped, b) < 0.1f * Vector2.Distance(a, b) ? fit with { Vertices = [a, snapped] } : fit;
             }
@@ -499,17 +499,17 @@ public static class ShapeRecognizer
                     var b = RectF.Bounds(fit.Vertices.ToArray());
                     var tl = new Vector2(b.X, b.Y);
                     var br = new Vector2(b.Right, b.Bottom);
-                    if (grid) { tl = Snapping.ToGrid(tl, paper); br = Snapping.ToGrid(br, paper); }
+                    if (grid) { tl = Snapping.ToGrid(tl, paper, step); br = Snapping.ToGrid(br, paper, step); }
                     if (br.X - tl.X < 1 || br.Y - tl.Y < 1) return fit;
                     return fit with { Vertices = [tl, new(br.X, tl.Y), br, new(tl.X, br.Y)] };
                 }
-                return grid ? fit with { Vertices = fit.Vertices.Select(v => Snapping.ToGrid(v, paper)).ToList() } : fit;
+                return grid ? fit with { Vertices = fit.Vertices.Select(v => Snapping.ToGrid(v, paper, step)).ToList() } : fit;
             }
             case ShapeKind.Arrow:
             {
                 var a = fit.Vertices[0];
                 var b = fit.Vertices[1];
-                if (grid) return fit with { Vertices = [Snapping.ToGrid(a, paper), Snapping.ToGrid(b, paper)] };
+                if (grid) return fit with { Vertices = [Snapping.ToGrid(a, paper, step), Snapping.ToGrid(b, paper, step)] };
                 var snapped = Snapping.ToAngle(a, b);
                 return Vector2.Distance(snapped, b) < 0.1f * Vector2.Distance(a, b) ? fit with { Vertices = [a, snapped] } : fit;
             }
@@ -517,16 +517,16 @@ public static class ShapeRecognizer
             case ShapeKind.Polygon:
             case ShapeKind.Polyline:
                 if (!grid) return fit;
-                var snappedVertices = fit.Vertices.Select(v => Snapping.ToGrid(v, paper)).ToList();
+                var snappedVertices = fit.Vertices.Select(v => Snapping.ToGrid(v, paper, step)).ToList();
                 // Two corners on the same crossing would collapse an edge: keep the shape as drawn.
                 return snappedVertices.Distinct().Count() == snappedVertices.Count ? fit with { Vertices = snappedVertices } : fit;
             case ShapeKind.Circle:
-                return grid ? fit with { Center = Snapping.ToGrid(fit.Center, paper) } : fit;
+                return grid ? fit with { Center = Snapping.ToGrid(fit.Center, paper, step) } : fit;
             case ShapeKind.Ellipse:
             {
                 float nearest = MathF.Round(fit.Rotation / (MathF.PI / 2)) * (MathF.PI / 2);
                 var f = MathF.Abs(fit.Rotation - nearest) < straighten ? fit with { Rotation = nearest } : fit;
-                return grid ? f with { Center = Snapping.ToGrid(f.Center, paper) } : f;
+                return grid ? f with { Center = Snapping.ToGrid(f.Center, paper, step) } : f;
             }
             default:
                 return fit;
