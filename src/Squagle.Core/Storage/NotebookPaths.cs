@@ -19,5 +19,9 @@ public static class NotebookPaths
         return Path.Combine(root, "Notebooks");
     }
 
+    /// <summary>%LOCALAPPDATA%\Squagle\session.json: the open tabs.</summary>
+    public static string SessionFile() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Squagle", "session.json");
+
     public static string DefaultNotebook() => Path.Combine(DefaultFolder(), DefaultNotebookName + Extension);
 }

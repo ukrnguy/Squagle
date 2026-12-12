@@ -221,7 +221,12 @@ public sealed class BlockTests : IDisposable
         {
             db.Open();
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "DROP TABLE assets; ALTER TABLE elements DROP COLUMN content; PRAGMA user_version = 1;";
+            cmd.CommandText = """
+                DROP TABLE assets; ALTER TABLE elements DROP COLUMN content;
+                DROP TABLE search; ALTER TABLE pages DROP COLUMN template; ALTER TABLE pages DROP COLUMN tags;
+                ALTER TABLE pages DROP COLUMN thumb; ALTER TABLE notebooks DROP COLUMN color;
+                PRAGMA user_version = 1;
+                """;
             cmd.ExecuteNonQuery();
         }
         using (var store = NotebookStore.Open(File))

@@ -16,9 +16,9 @@ public sealed record PageRecord(string Id, string Title, PageSettings Settings, 
 /// mode. A crash or force-quit therefore loses at most the last fraction of a second, and the undo history
 /// (the operation log) is saved with the ink so undo works after a restart.
 /// </summary>
-public sealed class NotebookStore : IDisposable, IAssetStore
+public sealed partial class NotebookStore : IDisposable, IAssetStore
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
     public const int BatchDelayMs = 250;
 
     private const int ElementStroke = 1;
@@ -121,6 +121,17 @@ public sealed class NotebookStore : IDisposable, IAssetStore
                 CREATE TABLE assets(id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes BLOB NOT NULL, created TEXT NOT NULL);
                 """);
         }
+        if (version < 3)
+        {
+            // M4: page templates, tags and tab thumbnails, notebook colours, and the full-text search index.
+            Exec(db, tx, """
+                ALTER TABLE pages ADD COLUMN template INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE pages ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+                ALTER TABLE pages ADD COLUMN thumb BLOB;
+                ALTER TABLE notebooks ADD COLUMN color INTEGER NOT NULL DEFAULT 0;
+                """);
+            CreateSearchIndex(db, tx);
+        }
         Exec(db, tx, $"PRAGMA user_version = {SchemaVersion}");
         tx.Commit();
     }
@@ -157,6 +168,7 @@ public sealed class NotebookStore : IDisposable, IAssetStore
             VALUES ($id, $s, 'Untitled page', 1, $c, $c, $l, $p, $z)
             """, ("$id", page), ("$s", section), ("$c", now), ("$l", (int)s.Layout), ("$p", (int)s.Pattern), ("$z", (int)s.Size));
         Exec(_db, tx, "INSERT OR REPLACE INTO meta(key, value) VALUES ('last_page', $id)", ("$id", page));
+        IndexPageTitle(tx, page, "Untitled page", "");
         tx.Commit();
         return new PageRecord(page, "Untitled page", s, null);
     }
@@ -164,13 +176,14 @@ public sealed class NotebookStore : IDisposable, IAssetStore
     private PageRecord? LoadPageRecord(string id)
     {
         using var cmd = Command(_db, null,
-            "SELECT title, layout, pattern, size, view_x, view_y, view_scale, view_rotation FROM pages WHERE id = $id", ("$id", id));
+            "SELECT title, layout, pattern, size, view_x, view_y, view_scale, view_rotation, template FROM pages WHERE id = $id", ("$id", id));
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return null;
         var settings = new PageSettings(
             Enum.IsDefined((PageLayout)r.GetInt32(1)) ? (PageLayout)r.GetInt32(1) : PageLayout.Pages,
             Enum.IsDefined((PaperPattern)r.GetInt32(2)) ? (PaperPattern)r.GetInt32(2) : PaperPattern.EngineeringGrid,
-            Enum.IsDefined((PaperSize)r.GetInt32(3)) ? (PaperSize)r.GetInt32(3) : PaperSize.Letter);
+            Enum.IsDefined((PaperSize)r.GetInt32(3)) ? (PaperSize)r.GetInt32(3) : PaperSize.Letter,
+            Enum.IsDefined((PageTemplate)r.GetInt32(8)) ? (PageTemplate)r.GetInt32(8) : PageTemplate.None);
         ViewState? view = null;
         if (!r.IsDBNull(6) && r.GetFloat(6) > 0)
         {
@@ -181,8 +194,8 @@ public sealed class NotebookStore : IDisposable, IAssetStore
     }
 
     public void SaveSettings(string pageId, PageSettings s) => Enqueue(tx =>
-        Exec(_db, tx, "UPDATE pages SET layout = $l, pattern = $p, size = $z, modified = $m WHERE id = $id",
-            ("$l", (int)s.Layout), ("$p", (int)s.Pattern), ("$z", (int)s.Size), ("$m", Now()), ("$id", pageId)));
+        Exec(_db, tx, "UPDATE pages SET layout = $l, pattern = $p, size = $z, template = $t, modified = $m WHERE id = $id",
+            ("$l", (int)s.Layout), ("$p", (int)s.Pattern), ("$z", (int)s.Size), ("$t", (int)s.Template), ("$m", Now()), ("$id", pageId)));
 
     /// <summary>Remembers where the page is scrolled to. Only the latest position is written.</summary>
     public void SaveView(string pageId, ViewState view)
@@ -354,6 +367,9 @@ public sealed class NotebookStore : IDisposable, IAssetStore
                             cmd.ExecuteNonQuery();
                         }
                     }
+                    foreach (var e in inserts)
+                        if (e.Content is { } content && SearchText(BlockCodec.Decode(content)) is { } text)
+                            IndexElement(tx, page, e.Id, text);
                     if (restores.Count > 0)
                     {
                         using var cmd = Command(_db, tx, "UPDATE elements SET deleted = 0, z = $z WHERE id = $id");
@@ -464,10 +480,14 @@ public sealed class NotebookStore : IDisposable, IAssetStore
         if (gone.Count == 0) return;
         using var del = Command(_db, tx, "DELETE FROM elements WHERE id = $id");
         var pid = Param(del, "$id");
+        using var unindex = Command(_db, tx, "DELETE FROM search WHERE element_id = $id");
+        var uid = Param(unindex, "$id");
         foreach (var id in gone)
         {
             pid.Value = id;
             del.ExecuteNonQuery();
+            uid.Value = id;
+            unindex.ExecuteNonQuery();
         }
         // _persisted is only touched on the UI thread; a purged id would at worst be re-inserted with its body.
         lock (_purgedLock) foreach (var id in gone) _purged.Add(Guid.Parse(id));

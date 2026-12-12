@@ -55,6 +55,7 @@ public sealed partial class InkSurface
     private void InitBlocks()
     {
         BlockRenderer.PictureLoaded += OnPictureLoaded;
+        BlockRenderer.PictureEvicted += OnPictureEvicted;
         AllowDrop = true;
         DragOver += OnDragOver;
         Drop += OnDrop;
@@ -65,7 +66,7 @@ public sealed partial class InkSurface
         var dirty = RectF.Empty;
         foreach (var s in Document.Strokes)
         {
-            if (s.Block is ImageContent i && i.AssetId == assetId)
+            if (s.Block is ImageContent i && i.AssetId == assetId || s.Block is PdfPageContent p && BlockRenderer.PdfKey(p) == assetId)
             {
                 s.InvalidateCache();
                 dirty = dirty.Union(s.Bounds);
@@ -77,6 +78,13 @@ public sealed partial class InkSurface
         _previousTiles = null;
         InvalidateDry();
         Render();
+    }
+
+    private void OnPictureEvicted(string key)
+    {
+        // The tiles keep their pixels; only the cached vector drawing that points at the bitmap goes.
+        foreach (var s in Document.Strokes)
+            if (s.Block is PdfPageContent p && BlockRenderer.PdfKey(p) == key) s.InvalidateCache();
     }
 
     // ------------------------------------------------------------------ placing
@@ -717,7 +725,11 @@ public sealed partial class InkSurface
             {
                 var items = await e.DataView.GetStorageItemsAsync();
                 var pictures = items.Where(IsPictureFile).Cast<StorageFile>().ToList();
-                if (pictures.Count == 0) Notice?.Invoke("Only pictures can be dropped onto a page for now.");
+                var pdfs = items.OfType<StorageFile>().Where(f => f.FileType.Equals(".pdf", StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (var pdf in pdfs) PdfDropped?.Invoke(pdf);
+                bool slides = items.OfType<StorageFile>().Any(f => f.FileType.ToLowerInvariant() is ".pptx" or ".ppt" or ".key" or ".odp");
+                if (slides) Notice?.Invoke("Slides come in as PDF: in PowerPoint use File > Export > PDF, then drop the PDF here.");
+                else if (pictures.Count == 0 && pdfs.Count == 0) Notice?.Invoke("Pictures and PDFs can be dropped onto a page.");
                 await InsertFilesAsync(pictures, world);
             }
             else if (e.DataView.Contains(StandardDataFormats.Bitmap))

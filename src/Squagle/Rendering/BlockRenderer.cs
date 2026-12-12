@@ -90,6 +90,9 @@ internal static class BlockRenderer
                 case ImageContent i:
                     DrawImage(ds, i);
                     break;
+                case PdfPageContent pp:
+                    DrawPdfPage(ds, pp);
+                    break;
             }
         }
         finally
@@ -181,6 +184,111 @@ internal static class BlockRenderer
         ds.DrawImage(bitmap, dest, bitmap.Bounds, 1, CanvasImageInterpolation.HighQualityCubic);
     }
 
+    // ------------------------------------------------------------------ PDF pages
+
+    private static readonly Color PdfPlaceholder = Color.FromArgb(255, 0x2A, 0x2A, 0x2E);
+    private static readonly Dictionary<string, Windows.Data.Pdf.PdfDocument> PdfDocs = new();
+    private static readonly LinkedList<string> PdfOrder = new();   // most recently drawn last
+    private static readonly Queue<(CanvasDevice Device, PdfPageContent Page, string Key)> PdfQueue = new();
+    private static bool _pdfWorking;
+
+    /// <summary>Rendered PDF pages kept in memory (about 14 MB each at twice the page size).</summary>
+    public const int MaxPdfPages = 16;
+
+    /// <summary>A rendered PDF page left memory; blocks showing it must drop their cached drawing first.</summary>
+    public static event Action<string>? PictureEvicted;
+
+    public static string PdfKey(PdfPageContent p) => p.AssetId + "#" + p.PageIndex;
+
+    private static void DrawPdfPage(CanvasDrawingSession ds, PdfPageContent p)
+    {
+        var dest = new Rect(0, 0, p.Width, p.Height);
+        string key = PdfKey(p);
+        if (Bitmaps.TryGetValue(key, out var bitmap) && bitmap.Device == ds.Device)
+        {
+            PdfOrder.Remove(key);
+            PdfOrder.AddLast(key);
+            ds.DrawImage(bitmap, dest, bitmap.Bounds, 1, CanvasImageInterpolation.HighQualityCubic);
+            return;
+        }
+        ds.FillRectangle(dest, PdfPlaceholder);
+        if (Loading.Add(key))
+        {
+            PdfQueue.Enqueue((ds.Device, p, key));
+            if (!_pdfWorking) _ = RenderPdfQueueAsync();
+        }
+    }
+
+    /// <summary>Renders queued PDF pages one at a time, newest request first so the page in view wins.</summary>
+    private static async Task RenderPdfQueueAsync()
+    {
+        _pdfWorking = true;
+        try
+        {
+            while (PdfQueue.Count > 0)
+            {
+                var items = PdfQueue.ToList();
+                PdfQueue.Clear();
+                items.Reverse();
+                var (device, page, key) = items[0];
+                foreach (var rest in items.Skip(1)) PdfQueue.Enqueue(rest);
+                try
+                {
+                    var doc = await GetPdfAsync(page.AssetId);
+                    if (doc is null || page.PageIndex >= doc.PageCount) continue;
+                    using var pdfPage = doc.GetPage((uint)page.PageIndex);
+                    using var stream = new InMemoryRandomAccessStream();
+                    await pdfPage.RenderToStreamAsync(stream, new Windows.Data.Pdf.PdfPageRenderOptions
+                    {
+                        DestinationWidth = (uint)Math.Clamp(page.Width * 2, 200, 4000),
+                    });
+                    stream.Seek(0);
+                    var bitmap = await CanvasBitmap.LoadAsync(device, stream, 192);
+                    Bitmaps[key] = bitmap;
+                    PdfOrder.AddLast(key);
+                    TrimPdfPages();
+                    PictureLoaded?.Invoke(key);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.WriteLine($"PDF page {key} failed: {ex.Message}");
+                }
+                finally
+                {
+                    Loading.Remove(key);
+                }
+            }
+        }
+        finally
+        {
+            _pdfWorking = false;
+        }
+    }
+
+    private static async Task<Windows.Data.Pdf.PdfDocument?> GetPdfAsync(string assetId)
+    {
+        if (PdfDocs.TryGetValue(assetId, out var doc)) return doc;
+        var bytes = Assets?.Load(assetId);
+        if (bytes is null) return null;
+        var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(bytes.AsBuffer());
+        stream.Seek(0);
+        doc = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(stream);
+        PdfDocs[assetId] = doc;
+        return doc;
+    }
+
+    private static void TrimPdfPages()
+    {
+        while (PdfOrder.Count > MaxPdfPages)
+        {
+            string key = PdfOrder.First!.Value;
+            PdfOrder.RemoveFirst();
+            PictureEvicted?.Invoke(key); // drops cached drawings that still point at the bitmap
+            if (Bitmaps.Remove(key, out var b)) b.Dispose();
+        }
+    }
+
     /// <summary>A picture that was just inserted: show it at once instead of reloading it.</summary>
     public static void Prime(string assetId, CanvasBitmap bitmap) => Bitmaps[assetId] = bitmap;
 
@@ -218,5 +326,6 @@ internal static class BlockRenderer
     {
         foreach (var b in Bitmaps.Values) b.Dispose();
         Bitmaps.Clear();
+        PdfOrder.Clear();
     }
 }

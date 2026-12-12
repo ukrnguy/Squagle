@@ -10,9 +10,14 @@ Built so far:
 - **M1, canvas engine** (done): your notes are saved as you write, reopen where you left off with
   undo history intact, stacked Letter or A4 sheets or an infinite canvas, paper templates, two-finger
   rotate, and a tile cache so busy pages pan and zoom at 60 fps.
-- **M2, editing and precision** (this build): hold-to-snap shapes with grid and 15° snapping, lasso
+- **M2, editing and precision** (done): hold-to-snap shapes with grid and 15° snapping, lasso
   move, resize, rotate and recolour with alignment guides, copy, cut, paste and duplicate, a pixel eraser,
   and a ruler and protractor that pen strokes follow.
+- **M3, text, LaTeX and pictures** (done): typed text boxes, LaTeX formulas with a live preview,
+  pictures from files, the camera, the clipboard or drag and drop.
+- **M4, notebooks, tabs, PDF and search** (this build): several notebooks with sections and pages, page
+  tabs on the left rail, more paper patterns and page layouts, PDF and slide import to write on, and
+  search over titles, tags, typed text, formulas and PDF text.
 
 ## What it does
 
@@ -33,17 +38,24 @@ Built so far:
 | Text tool (T), then tap or drag | A typed text box; tap a box again to edit it. Only this tool (and pasting text) makes text boxes. |
 | LaTeX tool (M), then tap | A formula box with a live preview on the page; Enter places it |
 | Insert button, Ctrl+V or drag and drop | Pictures from a file, the camera or the clipboard; pasted text becomes a text block |
-| Paper button (top left) | Pages or infinite canvas; engineering grid, lined, dots or blank; Letter or A4 |
+| Paper button (top left) | Pages or infinite canvas; paper pattern (engineering, square 5 mm or 1/4 in, graph with axes, lined college or wide, dots, isometric, semi-log, log-log, polar, blank); page layout (Cornell, problem set, lab report, lecture notes, weekly planner); Letter or A4 |
+| Tab rail (left) | One tab per open page, grouped by notebook with its colour as a thin spine. Tap to switch; hover shows the close button; the yellow dot means changes are being saved. The arrow button narrows the rail to thumbnails. |
+| Library button (top of the rail, or Ctrl+L) | Notebooks, sections and pages: new, rename, reorder, move, tags, colour, delete. Tap a page to open it here; Ctrl+tap or "Open in new tab" opens a new tab. |
+| Search box (or Ctrl+K) | Searches every notebook: page titles, #tags, typed text, LaTeX and the text of imported PDFs. Tap a result to jump to it. |
+| Insert > PDF, or drop a PDF on the page | The PDF becomes a new page after this one, one sheet per PDF page, ready to write on. Slides: save them as PDF first. |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
 Keyboard: `Ctrl+Z` undo, `Ctrl+Y` redo, `P` white pen, `H` highlighter, `E` eraser, `V` lasso,
 `G` show or hide the paper pattern, `S` snap to grid, `R` ruler, `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copy, cut,
 paste, `Ctrl+D` duplicate, `Ctrl+A` select all, `Delete` delete selection, `Esc` close wheel / clear selection,
-`Ctrl+0` straighten and fit the page, `F11` full screen, `F12` show or hide the test panel.
+`Ctrl+0` straighten and fit the page, `Ctrl+K` or `Ctrl+F` search, `Ctrl+T` new page, `Ctrl+W` close tab,
+`Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab, `Ctrl+L` library, `F11` full screen, `F12` show or hide the test panel.
 
 ## Where your notes are
 
-Each notebook is one file, `Documents\Squagle\Notebooks\My notebook.sqn` (a SQLite database). If your
+Each notebook is one file in `Documents\Squagle\Notebooks`, for example `My notebook.sqn` (a SQLite
+database). New notebooks made in the library appear there too; the open tabs are remembered in
+`%LOCALAPPDATA%\Squagle\session.json`. If your
 Documents folder is synced by OneDrive, the live file goes to `%LOCALAPPDATA%\Squagle\Notebooks` instead,
 because sync tools can corrupt a database that is open. Every change is written within about a quarter of
 a second, on a background thread, so a crash loses at most the last moment of ink. The undo history is
