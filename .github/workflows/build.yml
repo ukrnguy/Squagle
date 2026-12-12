@@ -119,6 +119,31 @@ jobs:
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 
+      # The formula model (118 MB from Hugging Face) is cached between runs, keyed on its pinned revision.
+      - name: Cache formula model
+        if: matrix.platform == 'x64'
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\Squagle\Models
+          key: formula-model-bea257e
+
+      - name: Recognition self-test (handwriting recognisers, handwriting-to-LaTeX model)
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'Squagle\selftest.log'
+          Remove-Item $log -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--selftest-recognition' -PassThru
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $log); $i++) { Start-Sleep -Seconds 2 }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id }
+          if (-not (Test-Path $log)) {
+            $crash = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $crash) { Get-Content $crash }
+            throw "The recognition self-test wrote no result"
+          }
+          Get-Content $log
+          if (Select-String -Path $log -Pattern 'formula: failed' -Quiet) { throw "Formula recognition threw an error" }
+
       # The pack id is SquagleApp, not Squagle: the installer owns %LOCALAPPDATA%\<id> and removes it on
       # uninstall, and %LOCALAPPDATA%\Squagle holds settings (and notebooks when Documents is on OneDrive).
       - name: Installer (Velopack Setup.exe)

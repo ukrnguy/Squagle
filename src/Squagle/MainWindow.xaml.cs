@@ -177,6 +177,8 @@ public sealed partial class MainWindow : Window
         // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
         if (Environment.GetCommandLineArgs().Contains("--sample-blocks") && !Surface.Document.Strokes.Any(s => s.IsBlock))
             Surface.FirstCompleteFrame += () => _ = Surface.AddSampleBlocksAsync();
+        if (Environment.GetCommandLineArgs().Contains("--selftest-recognition"))
+            Surface.FirstCompleteFrame += () => _ = RunRecognitionSelfTestAsync();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -1097,6 +1099,7 @@ public sealed partial class MainWindow : Window
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
     private Button? _editButton;
+    private Button? _convertButton;
 
     private static readonly (string Name, uint Color)[] RecolorChoices =
     [
@@ -1159,6 +1162,16 @@ public sealed partial class MainWindow : Window
             widths.Children.Add(b);
         }
         thickness.Flyout = widthFlyout;
+        var convert = TextButton("Convert", "Turn handwriting into typed text or LaTeX", () => { });
+        var convertMenu = new MenuFlyout();
+        var toText = new MenuFlyoutItem { Text = "Handwriting to text" };
+        toText.Click += (_, _) => _ = ConvertSelectionToTextAsync();
+        var toLatex = new MenuFlyoutItem { Text = "Handwriting to LaTeX formula" };
+        toLatex.Click += (_, _) => _ = ConvertSelectionToFormulaAsync();
+        convertMenu.Items.Add(toText);
+        convertMenu.Items.Add(toLatex);
+        convert.Flyout = convertMenu;
+        _convertButton = convert;
         TextButton("Delete", "Delete (Del)", () => Surface.DeleteSelection());
 
         return new Border
@@ -1188,6 +1201,8 @@ public sealed partial class MainWindow : Window
         _selectionBar.Visibility = Visibility.Visible;
         if (_editButton is not null)
             _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
+        if (_convertButton is not null)
+            _convertButton.Visibility = Surface.SelectedInk.Any(s => !s.IsShape) ? Visibility.Visible : Visibility.Collapsed;
         _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = _selectionBar.DesiredSize;
         double x = r.X + r.Width / 2 - size.Width / 2;
