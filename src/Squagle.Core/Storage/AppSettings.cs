@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Squagle.Ink;
 using Squagle.Pages;
 
 namespace Squagle.Storage;
@@ -30,6 +31,19 @@ public sealed record AppSettings
     public bool LoopSelect { get; init; } = true;
     /// <summary>A hold that finds no clean shape offers likely shapes in a ring.</summary>
     public bool SuggestionRing { get; init; } = true;
+
+    /// <summary>The 8 favourite pens: the first 3 sit in the writing ribbon, all 8 on the tool wheel.</summary>
+    public List<PenPreset>? Favorites { get; init; }
+    /// <summary>Up to 16 saved custom colours.</summary>
+    public List<uint> CustomColors { get; init; } = [];
+    /// <summary>Shape menu: last used and pinned items (registry ids).</summary>
+    public List<string> RecentShapes { get; init; } = [];
+    public List<string> FavoriteShapes { get; init; } = [];
+    /// <summary>Home: notebook files pinned first (by file name).</summary>
+    public List<string> FavoriteNotebooks { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
 
     public bool UiEffects { get; init; } = true;
     public bool ShowTestPanel { get; init; } = true;
@@ -63,6 +77,11 @@ public sealed record AppSettings
                 KeepWeeklyBackups = Math.Clamp(s.KeepWeeklyBackups, 0, 520),
                 HoldMs = Math.Clamp(s.HoldMs, 250, 700),
                 ScratchOutCap = Math.Clamp(s.ScratchOutCap, 1, 1000),
+                Favorites = Palette.Normalize(s.Favorites),
+                CustomColors = (s.CustomColors ?? []).Take(16).ToList(),
+                RecentShapes = s.RecentShapes ?? [],
+                FavoriteShapes = s.FavoriteShapes ?? [],
+                FavoriteNotebooks = s.FavoriteNotebooks ?? [],
             };
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
