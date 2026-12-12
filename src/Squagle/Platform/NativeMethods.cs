@@ -45,8 +45,26 @@ internal static class NativeMethods
         EnumChildWindows(topLevel, (child, _) => { Apply(child); return true; }, IntPtr.Zero);
     }
 
+    // Tablet PC pen service flags (tpcshrd.h): the system press-and-hold gesture turns a held pen into a
+    // right-click and can cancel the pen contact, which ended a snapped shape before it could be sized.
+    private const string TabletPenServiceProperty = "MicrosoftTabletPenServiceProperty";
+    private const int TABLET_DISABLE_PRESSANDHOLD = 0x00000001;
+    private const int TABLET_DISABLE_PENTAPFEEDBACK = 0x00000008;
+    private const int TABLET_DISABLE_PENBARRELFEEDBACK = 0x00000010;
+    private const int TABLET_DISABLE_FLICKS = 0x00010000;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProp(IntPtr hwnd, string name, IntPtr data);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort GlobalAddAtom(string name);
+
     private static void Apply(IntPtr hwnd)
     {
+        GlobalAddAtom(TabletPenServiceProperty);
+        SetProp(hwnd, TabletPenServiceProperty, (IntPtr)(TABLET_DISABLE_PRESSANDHOLD | TABLET_DISABLE_PENTAPFEEDBACK
+            | TABLET_DISABLE_PENBARRELFEEDBACK | TABLET_DISABLE_FLICKS));
         int off = 0; // BOOL FALSE
         foreach (int type in new[]
                  {

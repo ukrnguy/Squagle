@@ -101,8 +101,15 @@ public class ShapeTests(ITestOutputHelper output)
             samples.Add(Sketch(Ellipse(new(40, 40), 30, 30, 0, -MathF.PI, MathF.PI * 1.2f).Concat(Path(new(10, 110), new(80, 110))), s, 1));
             samples.Add(Sketch(Enumerable.Range(0, 200).Select(i => new Vector2(i * 1.2f, 25 * MathF.Sin(i * 0.11f) * MathF.Cos(i * 0.043f))), s, 1));
         }
+        // Since v0.13 a held "S" or "2" may become a smooth curve (that is what holding asks for), but never a
+        // line, polygon or circle; cursive loops and squiggles stay ink.
         for (int i = 0; i < samples.Count; i++)
-            if (ShapeRecognizer.Recognize(samples[i]) is { } fit) { false_++; output.WriteLine($"false shape: {fit.Kind} from sample kind {i % 4}"); }
+        {
+            if (ShapeRecognizer.Recognize(samples[i]) is not { } fit) continue;
+            if (fit.Kind == ShapeKind.Curve && i % 4 is 1 or 2) continue;
+            false_++;
+            output.WriteLine($"false shape: {fit.Kind} from sample kind {i % 4}");
+        }
         Assert.Equal(0, false_);
     }
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Squagle.Ink;
+using Squagle.Precision;
 
 namespace Squagle.Export;
 
@@ -25,6 +26,11 @@ public static class InkExport
             n++;
             uint c = colour(s.Color) | 0xFF000000;
             var pts = s.Points;
+            if (ShapeGeometry.Of(s) is { } shape)
+            {
+                page.Path(ShapeGeometry.Figures(shape), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f);
+                continue;
+            }
             if (s.IsHighlighter || s.IsShape)
             {
                 page.Polyline(pts.Select(p => p.Position).ToList(), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f);

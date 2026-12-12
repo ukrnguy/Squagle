@@ -1,6 +1,8 @@
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
+using System.Numerics;
 using Squagle.Ink;
+using Squagle.Precision;
 using Windows.UI;
 
 namespace Squagle.Rendering;
@@ -27,6 +29,16 @@ public static class InkRenderer
             BlockRenderer.Draw(ds, s);
             return;
         }
+        if (ShapeGeometry.Of(s) is { } shape)
+        {
+            // Snapped shapes: true curves, not their saved outline points.
+            if (s.IsHighlighter)
+                using (ds.CreateLayer(HighlighterOpacity))
+                    DrawShape(ds, shape, s.Color.ToColor(), s.Width);
+            else
+                DrawShape(ds, shape, s.Color.ToColor(), s.Width);
+            return;
+        }
         if (s.IsHighlighter)
         {
             // Draw opaque inside a translucent layer so overlapping segments don't darken.
@@ -37,6 +49,26 @@ public static class InkRenderer
         {
             DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, s.IsShape, null);
         }
+    }
+
+    /// <summary>A shape's exact outline as one Win2D path: arcs, circles and curves as cubic Beziers, at one width.</summary>
+    public static void DrawShape(CanvasDrawingSession ds, ShapeFit shape, Color color, float width)
+    {
+        var figures = ShapeGeometry.Figures(shape);
+        if (figures.Count == 0) return;
+        using var pb = new CanvasPathBuilder(ds);
+        foreach (var f in figures)
+        {
+            pb.BeginFigure(f.Start);
+            foreach (var g in f.Segments)
+            {
+                if (g.IsLine) pb.AddLine(g.To);
+                else pb.AddCubicBezier(g.C1, g.C2, g.To);
+            }
+            pb.EndFigure(f.Closed ? CanvasFigureLoop.Closed : CanvasFigureLoop.Open);
+        }
+        using var geometry = CanvasGeometry.CreatePath(pb);
+        ds.DrawGeometry(geometry, color, width, Round);
     }
 
     /// <summary>Returns the stroke's cached vector drawing, building it if needed.</summary>

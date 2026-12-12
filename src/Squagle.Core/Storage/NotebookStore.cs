@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Squagle.Ink;
+using Squagle.Objects;
 using Squagle.Pages;
 
 namespace Squagle.Storage;
@@ -18,13 +19,15 @@ public sealed record PageRecord(string Id, string Title, PageSettings Settings, 
 /// </summary>
 public sealed partial class NotebookStore : IDisposable, IAssetStore
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
     public const int BatchDelayMs = 250;
 
     private const int ElementStroke = 1;
     // Blocks: 1 + BlockKind (2 text, 3 formula, 4 picture).
     private const int FlagHighlighter = 1;
     private const int FlagShape = 2;
+    // Schema 4: a shape with exact geometry; its smart object is JSON in the content column (type stays 1).
+    private const int FlagSmart = 4;
 
     private readonly SqliteConnection _db;
     private readonly object _dbLock = new();
@@ -132,6 +135,15 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                 """);
             CreateSearchIndex(db, tx);
         }
+        if (version < 4)
+        {
+            // v0.13: smart objects keep exact geometry and constraints as JSON in elements.content (flag 4), so old
+            // shapes need no migration: they are rebuilt from their outline when first edited. Page variables (F8).
+            Exec(db, tx, """
+                CREATE TABLE IF NOT EXISTS variables(page_id TEXT NOT NULL, name TEXT NOT NULL, value REAL, unit TEXT,
+                    source_id TEXT, PRIMARY KEY(page_id, name));
+                """);
+        }
         Exec(db, tx, $"PRAGMA user_version = {SchemaVersion}");
         tx.Commit();
     }
@@ -235,6 +247,8 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                         }
                         var s = new Stroke(Guid.Parse(id), r.GetInt64(1), (uint)r.GetInt64(2), r.GetFloat(3),
                             (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0, block);
+                        if ((flags & FlagSmart) != 0 && type == ElementStroke && !r.IsDBNull(8))
+                            s.Smart = SmartCodec.Decode((byte[])r.GetValue(8));
                         s.AddRange(StrokeCodec.Decode((byte[])r.GetValue(5)));
                         if (s.Points.Count == 0) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
@@ -339,9 +353,11 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                 foreach (var s in change.Strokes)
                 {
                     if (_persisted.Add(s.Id))
-                        inserts.Add((Key(s.Id), s.Seq, s.Color, s.Width, (s.IsHighlighter ? FlagHighlighter : 0) | (s.IsShape ? FlagShape : 0),
+                        inserts.Add((Key(s.Id), s.Seq, s.Color, s.Width,
+                            (s.IsHighlighter ? FlagHighlighter : 0) | (s.IsShape ? FlagShape : 0) | (s.Smart is not null && s.Block is null ? FlagSmart : 0),
                             s.Bounds, StrokeCodec.Encode(s.Points),
-                            s.Block is { } b ? 1 + (int)b.Kind : ElementStroke, s.Block is { } c ? BlockCodec.Encode(c) : null));
+                            s.Block is { } b ? 1 + (int)b.Kind : ElementStroke,
+                            s.Block is { } c ? BlockCodec.Encode(c) : s.Smart is { } so ? SmartCodec.Encode(so) : null));
                     else
                         restores.Add((Key(s.Id), s.Seq));
                 }
@@ -368,7 +384,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                         }
                     }
                     foreach (var e in inserts)
-                        if (e.Content is { } content && SearchText(BlockCodec.Decode(content)) is { } text)
+                        if (e.Type != ElementStroke && e.Content is { } content && SearchText(BlockCodec.Decode(content)) is { } text)
                             IndexElement(tx, page, e.Id, text);
                     if (restores.Count > 0)
                     {
@@ -406,17 +422,21 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
             }
             case StrokeChangeKind.Moved:
             {
-                var rows = change.Strokes.Select(s => (Id: Key(s.Id), B: s.Bounds, W: s.Width, Body: StrokeCodec.Encode(s.Points))).ToList();
+                var rows = change.Strokes.Select(s => (Id: Key(s.Id), B: s.Bounds, W: s.Width, Body: StrokeCodec.Encode(s.Points),
+                    Smart: s.Block is null && s.Smart is { } so ? SmartCodec.Encode(so) : null)).ToList();
                 Enqueue(tx =>
                 {
                     using var cmd = Command(_db, tx,
                         "UPDATE elements SET body = $b, width = $w, min_x = $x0, min_y = $y0, max_x = $x1, max_y = $y1 WHERE id = $id");
                     var pid = Param(cmd, "$id"); var pb = Param(cmd, "$b"); var pw = Param(cmd, "$w"); var x0 = Param(cmd, "$x0");
                     var y0 = Param(cmd, "$y0"); var x1 = Param(cmd, "$x1"); var y1 = Param(cmd, "$y1");
+                    using var smart = Command(_db, tx, "UPDATE elements SET content = $ct WHERE id = $id");
+                    var sid = Param(smart, "$id"); var sct = Param(smart, "$ct");
                     foreach (var e in rows)
                     {
                         pid.Value = e.Id; pb.Value = e.Body; pw.Value = e.W; x0.Value = e.B.X; y0.Value = e.B.Y; x1.Value = e.B.Right; y1.Value = e.B.Bottom;
                         cmd.ExecuteNonQuery();
+                        if (e.Smart is { } json) { sid.Value = e.Id; sct.Value = json; smart.ExecuteNonQuery(); }
                     }
                     Touch(tx, page);
                 });

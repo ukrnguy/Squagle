@@ -1,4 +1,5 @@
 using System.Numerics;
+using Squagle.Objects;
 
 namespace Squagle.Ink;
 
@@ -71,20 +72,46 @@ public sealed class Stroke
         return c;
     }
 
-    /// <summary>A copy with a new id, for copy and paste. Not yet on any page.</summary>
+    /// <summary>A copy with a new id, for copy and paste. Not yet on any page. A smart object gets a new id and no constraints.</summary>
     public Stroke Clone()
     {
-        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block);
+        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart?.Copy() };
         c.AddRange(Points);
         return c;
     }
 
-    /// <summary>A moved, turned or scaled copy with a new id, for replacing in one undoable step.</summary>
+    /// <summary>
+    /// A moved, turned or scaled copy with a new id, for replacing in one undoable step. A smart object keeps its id
+    /// and constraints: it is the same object, moved.
+    /// </summary>
     public Stroke TransformedCopy(Matrix3x2 m)
     {
-        var c = Clone();
+        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart };
+        c.AddRange(Points);
         c.Transform(m);
         return c;
+    }
+
+    /// <summary>
+    /// The exact object behind a snapped shape (schema 4). Null for plain ink, blocks, and shapes saved before v0.13,
+    /// which are rebuilt from their outline when first edited. <see cref="Points"/> always holds the drawn outline.
+    /// </summary>
+    public SmartObject? Smart { get; set; }
+
+    /// <summary>A shape stroke for <paramref name="smart"/>: its outline as points, its geometry kept exactly.</summary>
+    public static Stroke ForSmart(SmartObject smart, uint color, float width, bool isHighlighter = false)
+    {
+        var s = new Stroke(color, width, isHighlighter, isShape: true) { Smart = smart };
+        foreach (var p in smart.Geometry.Outline()) s.Add(new InkPoint(p.X, p.Y, 0.5f));
+        return s;
+    }
+
+    /// <summary>The same stroke (new id, same place in the stack) for a changed smart object.</summary>
+    public Stroke WithSmart(SmartObject smart)
+    {
+        var s = ForSmart(smart, Color, Width, IsHighlighter);
+        s.Seq = Seq;
+        return s;
     }
 
     /// <summary>Text, formula or picture; null for ink.</summary>
@@ -182,6 +209,7 @@ public sealed class Stroke
         }
         float scale = MathF.Sqrt(MathF.Abs(m.GetDeterminant()));
         if (scale > 0 && float.IsFinite(scale)) Width *= scale;
+        if (Smart is not null) Smart = Smart.Transformed(m);
         RecomputeBounds();
         InvalidateCache();
     }
@@ -193,6 +221,7 @@ public sealed class Stroke
             var p = Points[i];
             Points[i] = p with { X = p.X + dx, Y = p.Y + dy };
         }
+        if (Smart is not null) Smart = Smart.Transformed(Matrix3x2.CreateTranslation(dx, dy));
         RecomputeBounds();
         InvalidateCache();
     }
