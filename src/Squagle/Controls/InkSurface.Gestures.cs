@@ -43,9 +43,9 @@ public sealed partial class InkSurface
     public event Action<Vector2>? MoreShapesRequested;
 
     private static readonly Color Red = Color.FromArgb(255, 0xF0, 0x4A, 0x3A);
-    private static readonly Color ChipFill = Color.FromArgb(0xF0, 0x1E, 0x1E, 0x21);
-    private static readonly Color ChipEdge = Color.FromArgb(255, 0x2C, 0x2C, 0x30);
-    private static readonly Color ChipText = Color.FromArgb(255, 0xED, 0xEB, 0xE6);
+    private static readonly Color ChipFill = Color.FromArgb(0xF0, 0x21, 0x1F, 0x1D);
+    private static readonly Color ChipEdge = Color.FromArgb(255, 0x2C, 0x2A, 0x27);
+    private static readonly Color ChipText = Color.FromArgb(255, 0xE8, 0xE6, 0xE1);
 
     private readonly HoldEngine _hold = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _holdTick;
@@ -426,8 +426,8 @@ public sealed partial class InkSurface
         for (int i = 0; i < _chips.Count; i++)
         {
             var r = new RectF(x, y, sizes[i].X, sizes[i].Y);
-            ds.FillRoundedRectangle(r.X, r.Y, r.Width, r.Height, 15, 15, ChipFill);
-            ds.DrawRoundedRectangle(r.X, r.Y, r.Width, r.Height, 15, 15, i == 0 ? Orange : ChipEdge, 1);
+            ds.FillRoundedRectangle(r.X, r.Y, r.Width, r.Height, 6, 6, ChipFill);
+            ds.DrawRoundedRectangle(r.X, r.Y, r.Width, r.Height, 6, 6, i == 0 ? Orange : ChipEdge, 1);
             DrawCentredText(ds, _chips[i].Label, r.Center);
             _chipHits.Add((r, _chips[i]));
             x += r.Width + 6;

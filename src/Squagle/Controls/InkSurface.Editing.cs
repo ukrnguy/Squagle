@@ -20,8 +20,8 @@ public enum RulerKind { None, Ruler, Protractor }
 public sealed partial class InkSurface
 {
     private static readonly Color Yellow = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
-    private static readonly Color RulerBody = Color.FromArgb(0xE6, 0x1E, 0x1E, 0x21);
-    private static readonly Color RulerEdge = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
+    private static readonly Color RulerBody = Color.FromArgb(0xE6, 0x21, 0x1F, 0x1D);
+    private static readonly Color RulerEdge = Color.FromArgb(255, 0x9C, 0x98, 0x90);
     private static readonly Color RulerTick = Color.FromArgb(255, 0xB8, 0xB4, 0xAD);
     private static readonly CanvasTextFormat SmallText = new() { FontSize = 11, FontFamily = "Segoe UI" };
     private static readonly CanvasTextFormat LabelText = new() { FontSize = 13, FontFamily = "Segoe UI", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
@@ -175,7 +175,7 @@ public sealed partial class InkSurface
                 // Lands exactly on 15 degree steps when close.
                 float step = Snapping.AngleStep;
                 float nearest = MathF.Round(angle / step) * step;
-                if (MathF.Abs(angle - nearest) < 3 * MathF.PI / 180) angle = nearest;
+                if (Ortho || MathF.Abs(angle - nearest) < 3 * MathF.PI / 180) angle = nearest;
                 _selAngle = angle;
                 _selMatrix = Matrix3x2.CreateRotation(angle, _selCenter);
                 break;
@@ -295,9 +295,9 @@ public sealed partial class InkSurface
         using var layout = new CanvasTextLayout(ds, text, LabelText, 200, 30);
         var b = layout.LayoutBounds;
         float w = (float)b.Width + 16, h = (float)b.Height + 8;
-        ds.FillRoundedRectangle(at.X - w / 2, at.Y - h / 2, w, h, 6, 6, Color.FromArgb(0xF0, 0x1E, 0x1E, 0x21));
-        ds.DrawRoundedRectangle(at.X - w / 2, at.Y - h / 2, w, h, 6, 6, Color.FromArgb(255, 0x2C, 0x2C, 0x30), 1);
-        ds.DrawTextLayout(layout, at.X - (float)b.Width / 2, at.Y - (float)b.Height / 2, Color.FromArgb(255, 0xED, 0xEB, 0xE6));
+        ds.FillRoundedRectangle(at.X - w / 2, at.Y - h / 2, w, h, 6, 6, Color.FromArgb(0xF0, 0x21, 0x1F, 0x1D));
+        ds.DrawRoundedRectangle(at.X - w / 2, at.Y - h / 2, w, h, 6, 6, Color.FromArgb(255, 0x2C, 0x2A, 0x27), 1);
+        ds.DrawTextLayout(layout, at.X - (float)b.Width / 2, at.Y - (float)b.Height / 2, Color.FromArgb(255, 0xE8, 0xE6, 0xE1));
     }
 
     // ------------------------------------------------------------------ clipboard and selection commands

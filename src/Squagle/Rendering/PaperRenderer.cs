@@ -12,15 +12,15 @@ namespace Squagle.Rendering;
 /// </summary>
 public static class PaperRenderer
 {
-    public static readonly Color Window = Color.FromArgb(255, 0x0B, 0x0B, 0x0C);
-    public static readonly Color Paper = Color.FromArgb(255, 0x14, 0x14, 0x16);
-    private static readonly Color GridMinor = Color.FromArgb(255, 0x1F, 0x1F, 0x23);
-    private static readonly Color GridMajor = Color.FromArgb(255, 0x2A, 0x2A, 0x2F);
-    private static readonly Color PageEdge = Color.FromArgb(255, 0x2C, 0x2C, 0x30);
-    private static readonly Color Rule = Color.FromArgb(255, 0x27, 0x27, 0x2C);
+    public static readonly Color Window = Color.FromArgb(255, 0x11, 0x10, 0x10);
+    public static readonly Color Paper = Color.FromArgb(255, 0x17, 0x16, 0x14);
+    private static readonly Color GridMinor = Color.FromArgb(255, 0x23, 0x21, 0x1E);
+    private static readonly Color GridMajor = Color.FromArgb(255, 0x2E, 0x2B, 0x27);
+    private static readonly Color PageEdge = Color.FromArgb(255, 0x2C, 0x2A, 0x27);
+    private static readonly Color Rule = Color.FromArgb(255, 0x2A, 0x28, 0x24);
     private static readonly Color Margin = Color.FromArgb(255, 0x3D, 0x2A, 0x1E); // a dim orange, like a red margin line on dark paper
-    private static readonly Color Dot = Color.FromArgb(255, 0x34, 0x34, 0x3A);
-    private static readonly Color Axis = Color.FromArgb(255, 0x4A, 0x4A, 0x52);
+    private static readonly Color Dot = Color.FromArgb(255, 0x37, 0x34, 0x30);
+    private static readonly Color Axis = Color.FromArgb(255, 0x4D, 0x49, 0x43);
     private static readonly Color TemplateLine = Color.FromArgb(255, 0x45, 0x42, 0x3D);
     private static readonly Color TemplateLabel = Color.FromArgb(255, 0x76, 0x72, 0x6C);
     private static readonly CanvasTextFormat LabelFormat = new() { FontFamily = "Segoe UI", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };

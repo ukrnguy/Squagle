@@ -27,7 +27,7 @@ namespace Squagle;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const double RailWide = 208, RailNarrow = 56, LibraryWidth = 340;
+    private const double RailWide = 232, RailNarrow = 48, LibraryWidth = 340;
 
     /// <summary>Muted notebook colours: only ever used as the thin spine of a tab, so the page stays calm.</summary>
     private static readonly (string Name, uint Color)[] NotebookColors =
@@ -72,8 +72,6 @@ public sealed partial class MainWindow
         };
         BuildRail();
         SetupSearch();
-        _centerTitle.Tapped += (_, _) => _ = RenamePageAsync(_active);
-        ToolTipService.SetToolTip(_centerTitle, "Rename page");
         Surface.PdfDropped += file => _ = ImportPdfAsync(file);
 
         var session = SessionState.Load(NotebookPaths.SessionFile());
@@ -157,8 +155,7 @@ public sealed partial class MainWindow
         store.Attach(rec.Id, Surface.Document);
         Surface.PageLoaded(rec.Settings, rec.View);
         _thumbSaves = store.SavesCompleted;
-        _notebookRun.Text = store.NotebookTitle + " / ";
-        _pageRun.Text = rec.Title;
+        UpdatePath();
         UpdatePaperChecks();
         SaveSession();
         RebuildRail();
@@ -304,7 +301,7 @@ public sealed partial class MainWindow
 
     private void BuildRail()
     {
-        _railHeader = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 6, 6, 4) };
+        _railHeader = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 4, 2, 4) };
         var toggle = ChromeButton(Icon("collapse", TextColor));
         toggle.Click += (_, _) =>
         {
@@ -314,9 +311,6 @@ public sealed partial class MainWindow
         };
         _railToggle = toggle;
         _railHeader.Children.Add(Ring(toggle, "Narrow tabs"));
-        var home = ChromeButton(Icon("home", TextColor));
-        home.Click += (_, _) => ToggleHome();
-        _railHeader.Children.Add(Ring(home, "Home: recent pages and notebooks (Ctrl H)"));
         var library = ChromeButton(Icon("library", TextColor));
         library.Click += (_, _) => ToggleLibrary();
         _railHeader.Children.Add(Ring(library, "Library: notebooks, sections, pages (Ctrl L)"));
@@ -324,7 +318,7 @@ public sealed partial class MainWindow
         add.Click += (_, _) => _ = NewPageAsync();
         _railHeader.Children.Add(Ring(add, "New page after this one (Ctrl T)"));
 
-        _tabList = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 12) };
+        _tabList = new StackPanel { Spacing = 0, Margin = new Thickness(0, 2, 0, 12) };
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -363,61 +357,60 @@ public sealed partial class MainWindow
         return C(NotebookColors[(int)((uint)h % NotebookColors.Length)].Color);
     }
 
-    /// <summary>Tabs grouped under their notebook, each group marked by the notebook's colour as a spine.</summary>
+    /// <summary>
+    /// Open pages as sheets of a drawing set, grouped under their notebook: a 2 px tick in the notebook's colour,
+    /// a monospace sheet number (01, 02...), and when the rail is open the title and a small thumbnail.
+    /// </summary>
     private void RebuildRail()
     {
         if (_tabList is null) return;
         bool narrow = NarrowRail;
         _railBuiltNarrow = narrow;
         _tabList.Children.Clear();
+        int sheet = 0;
         foreach (var group in _tabs.GroupBy(t => t.Store))
         {
             var spine = NotebookSpine(group.Key);
             if (!narrow)
                 _tabList.Children.Add(new TextBlock
                 {
-                    Text = group.Key.NotebookTitle,
-                    FontSize = 11,
+                    Text = group.Key.NotebookTitle.ToUpperInvariant(),
+                    FontSize = 10.5,
+                    CharacterSpacing = 60,
                     Foreground = B(MutedColor),
-                    Margin = new Thickness(14, 8, 8, 2),
+                    Margin = new Thickness(12, 10, 8, 4),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 });
             else if (_tabList.Children.Count > 0)
-                _tabList.Children.Add(new Border { Height = 1, Background = B(LineColor), Margin = new Thickness(12, 4, 12, 4) });
-            foreach (var tab in group) _tabList.Children.Add(TabElement(tab, spine, narrow));
+                _tabList.Children.Add(new Border { Height = 1, Background = B(LineColor), Margin = new Thickness(10, 4, 10, 4) });
+            foreach (var tab in group) _tabList.Children.Add(TabElement(tab, spine, narrow, ++sheet));
         }
     }
 
-    private FrameworkElement TabElement(Tab tab, Color spine, bool narrow)
+    private FrameworkElement TabElement(Tab tab, Color spine, bool narrow, int sheet)
     {
         bool active = tab == _active;
-        var grid = new Grid { Height = narrow ? 58 : 54 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+        var grid = new Grid { Height = narrow ? 40 : 48 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(30) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        grid.Children.Add(new Border { Background = B(spine), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 6, 0, 6), Opacity = active ? 1 : 0.6 });
+        grid.Children.Add(new Border { Background = B(spine), Margin = new Thickness(0, 8, 0, 8), Opacity = active ? 1 : 0.55 });
 
-        var thumb = new Border
+        var number = new TextBlock
         {
-            Width = narrow ? 36 : 34,
-            Height = narrow ? 46 : 44,
-            Margin = new Thickness(narrow ? 7 : 9, 0, 8, 0),
-            Background = B(PaperRenderer.Paper),
-            BorderBrush = B(active ? C(0xFF3A3A3F) : LineColor),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(3),
+            Text = sheet.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+            FontFamily = MonoFont,
+            FontSize = 11.5,
+            Foreground = B(active ? TextColor : MutedColor),
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Right,
+            Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 8, 0),
         };
-        if (tab.Thumb is { } png)
-        {
-            var image = new Image { Stretch = Stretch.Uniform };
-            _ = SetImageAsync(image, png);
-            thumb.Child = image;
-        }
-        Grid.SetColumn(thumb, 1);
-        grid.Children.Add(thumb);
+        Grid.SetColumn(number, 1);
+        grid.Children.Add(number);
 
         var dot = new Ellipse { Width = 6, Height = 6, Fill = B(YellowColor), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         ToolTipService.SetToolTip(dot, "Saving");
@@ -426,16 +419,36 @@ public sealed partial class MainWindow
         Button? close = null;
         if (!narrow)
         {
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock
+            var thumb = new Border
+            {
+                Width = 26,
+                Height = 34,
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = B(PaperRenderer.Paper),
+                BorderBrush = B(active ? C(0xFF3A3733) : LineColor),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            if (tab.Thumb is { } png)
+            {
+                var image = new Image { Stretch = Stretch.Uniform };
+                _ = SetImageAsync(image, png);
+                thumb.Child = image;
+            }
+            Grid.SetColumn(thumb, 2);
+            grid.Children.Add(thumb);
+
+            var text = new TextBlock
             {
                 Text = tab.Title.Length > 0 ? tab.Title : "Untitled page",
-                FontSize = 13,
-                Foreground = B(active ? TextColor : C(0xFFC9C6C0)),
+                FontSize = 12,
+                Foreground = B(active ? TextColor : C(0xFFC4C0B9)),
                 FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-            });
-            Grid.SetColumn(text, 2);
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(text, 3);
             grid.Children.Add(text);
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -448,34 +461,30 @@ public sealed partial class MainWindow
             close.Click += (_, _) => _ = CloseTabAsync(tab);
             ToolTipService.SetToolTip(close, "Close tab (Ctrl W)");
             right.Children.Add(close);
-            Grid.SetColumn(right, 3);
+            Grid.SetColumn(right, 4);
             grid.Children.Add(right);
         }
         else
         {
             dot.HorizontalAlignment = HorizontalAlignment.Right;
             dot.VerticalAlignment = VerticalAlignment.Top;
-            dot.Margin = new Thickness(0, 6, 0, 0);
+            dot.Margin = new Thickness(0, 6, 4, 0);
             Grid.SetColumn(dot, 1);
             grid.Children.Add(dot);
             ToolTipService.SetToolTip(grid, tab.Title);
         }
 
-        // The active tab takes the paper's colour and covers the rail's edge, so it reads as part of the page.
+        // The active sheet is raised; separation is by tone, not by a rounded tab shape.
         var element = new Border
         {
             Child = grid,
-            Background = B(active ? PaperRenderer.Paper : C(0x00000000)),
-            CornerRadius = new CornerRadius(6, 0, 0, 6),
-            Margin = new Thickness(4, 0, active ? -1 : 4, 0),
-            BorderBrush = B(active ? LineColor : C(0x00000000)),
-            BorderThickness = active ? new Thickness(1, 1, 0, 1) : new Thickness(0),
+            Background = B(active ? RaisedColor : C(0x00000000)),
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, tab.Title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, $"Sheet {sheet}: {tab.Title}");
         element.PointerEntered += (_, _) =>
         {
             if (close is not null) close.Opacity = 1;
-            if (!active) element.Background = B(C(0xFF1B1B1E));
+            if (!active) element.Background = B(C(0xFF1E1D1A));
         };
         element.PointerExited += (_, _) =>
         {
@@ -597,7 +606,7 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(title)) return;
         store.RenamePage(pageId, title);
         foreach (var t in _tabs.Where(t => t.Store == store && t.PageId == pageId)) t.Title = title;
-        if (_store == store && _page?.Id == pageId) _pageRun.Text = title;
+        if (_store == store && _page?.Id == pageId) UpdatePath(title);
         RebuildRail();
         RebuildLibrary();
     }
@@ -729,7 +738,7 @@ public sealed partial class MainWindow
         {
             Text = title.Length > 0 ? title : "Untitled",
             FontSize = level == 0 ? 13 : level == 1 ? 12 : 13,
-            Foreground = B(level == 1 ? MutedColor : strong ? TextColor : C(0xFFC9C6C0)),
+            Foreground = B(level == 1 ? MutedColor : strong ? TextColor : C(0xFFC4C0B9)),
             FontWeight = strong ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             CharacterSpacing = level == 1 ? 40 : 0,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -762,14 +771,14 @@ public sealed partial class MainWindow
             Child = grid,
             Margin = new Thickness(6, level == 0 ? 10 : 0, 6, 0),
             CornerRadius = new CornerRadius(5),
-            Background = B(strong && level == 2 ? C(0xFF1E1E21) : C(0x00000000)),
+            Background = B(strong && level == 2 ? C(0xFF211F1D) : C(0x00000000)),
             Tag = more,
         };
         row.ContextFlyout = menu;
         if (clickable)
         {
             var normal = row.Background;
-            row.PointerEntered += (_, _) => row.Background = B(C(0xFF202023));
+            row.PointerEntered += (_, _) => row.Background = B(C(0xFF211F1D));
             row.PointerExited += (_, _) => row.Background = normal;
         }
         return row;
@@ -794,7 +803,7 @@ public sealed partial class MainWindow
         var title = await PromptAsync("Rename notebook", nb.NotebookTitle);
         if (string.IsNullOrEmpty(title)) return;
         nb.RenameNotebook(title);
-        if (_store == nb) _notebookRun.Text = title + " / ";
+        if (_store == nb) UpdatePath();
         RebuildRail();
         RebuildLibrary();
     }
@@ -814,6 +823,7 @@ public sealed partial class MainWindow
         var title = await PromptAsync("Rename section", section.Title);
         if (string.IsNullOrEmpty(title)) return;
         nb.RenameSection(section.Id, title);
+        if (_store == nb) UpdatePath();
         RebuildLibrary();
     }
 
@@ -883,22 +893,22 @@ public sealed partial class MainWindow
 
     private void SetupSearch()
     {
-        _searchBox.Opacity = 1;
-        ToolTipService.SetToolTip(_searchBox, "Search titles, tags, typed text, formulas and PDFs (Ctrl K)");
-        _searchBox.Tapped += (_, _) => OpenSearch();
+        _commandField.Tapped += (_, _) => OpenSearch();
         _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); RunSearch(); };
     }
 
+    /// <summary>The command palette (Ctrl K, the command field, or the tool wheel's centre): commands, then pages.</summary>
     private void OpenSearch()
     {
-        if (_library is null) return;
         if (_searchFlyout is null)
         {
-            _searchInput = new TextBox { PlaceholderText = "Search all notebooks", FontSize = 14 };
+            _searchInput = new TextBox { PlaceholderText = "Search or run a command", FontSize = 14 };
             _searchInput.TextChanged += (_, _) => { _searchTimer.Stop(); _searchTimer.Start(); };
             _searchInput.KeyDown += (_, e) =>
             {
-                if (e.Key == VirtualKey.Enter && _hits.Count > 0) { e.Handled = true; _ = OpenHitAsync(_hits[0]); }
+                if (e.Key != VirtualKey.Enter) return;
+                if (_shownCommands.Count > 0) { e.Handled = true; RunCommand(_shownCommands[0]); }
+                else if (_hits.Count > 0) { e.Handled = true; _ = OpenHitAsync(_hits[0]); }
             };
             _searchStatus = new TextBlock { FontSize = 11, Foreground = B(MutedColor), Margin = new Thickness(2, 6, 0, 4) };
             _searchResults = new StackPanel { Spacing = 2 };
@@ -914,20 +924,29 @@ public sealed partial class MainWindow
             _searchFlyout.FlyoutPresenterStyle = presenter;
             _searchFlyout.Opened += (_, _) => { _searchInput.Focus(FocusState.Programmatic); _searchInput.SelectAll(); RunSearch(); };
         }
-        _searchFlyout.ShowAt(_searchBox.Visibility == Visibility.Visible ? _searchBox : TopBar);
+        _searchFlyout.ShowAt(_commandField);
     }
+
+    private List<Command> _shownCommands = new();
 
     private void RunSearch()
     {
-        if (_library is null || _searchResults is null) return;
+        if (_searchResults is null) return;
         string q = _searchInput.Text.Trim();
         _searchResults.Children.Clear();
         _hits = new();
+        _shownCommands = q.Length == 0 ? Commands().Take(12).ToList() : MatchCommands(q, 6);
+        if (_shownCommands.Count > 0)
+        {
+            _searchResults.Children.Add(SmallCaps("Commands"));
+            foreach (var c in _shownCommands) _searchResults.Children.Add(CommandRow(c));
+        }
         if (q.Length == 0)
         {
-            _searchStatus.Text = "Type a word: page titles, #tags, typed text, LaTeX and PDF text are searched.";
+            _searchStatus.Text = "Type a tool, setting or word. Page titles, #tags, typed text, LaTeX and PDF text are searched too.";
             return;
         }
+        if (_library is null) return;
         var sw = Stopwatch.StartNew();
         try
         {
@@ -939,8 +958,10 @@ public sealed partial class MainWindow
             return;
         }
         double ms = sw.Elapsed.TotalMilliseconds;
-        _searchStatus.Text = _hits.Count == 0 ? $"Nothing found ({ms:0} ms)" : $"{_hits.Count}{(_hits.Count == 60 ? "+" : "")} result(s) in {ms:0} ms. Enter opens the first.";
+        _searchStatus.Text = _hits.Count + _shownCommands.Count == 0 ? $"Nothing found ({ms:0} ms)"
+            : $"{_shownCommands.Count} command(s), {_hits.Count}{(_hits.Count == 60 ? "+" : "")} page result(s) in {ms:0} ms. Enter runs the first.";
         Surface.Diagnostics.Log($"Search \"{q}\": {_hits.Count} hits in {ms:0.0} ms");
+        if (_hits.Count > 0) _searchResults.Children.Add(SmallCaps("Pages"));
         foreach (var hit in _hits) _searchResults.Children.Add(HitElement(hit));
     }
 
@@ -955,7 +976,7 @@ public sealed partial class MainWindow
         panel.Children.Add(where);
         if (hit.Kind != "page" || hit.Snippet.Contains('\n'))
         {
-            var snippet = new TextBlock { FontSize = 12, Foreground = B(C(0xFFC9C6C0)), TextWrapping = TextWrapping.Wrap, MaxLines = 2 };
+            var snippet = new TextBlock { FontSize = 12, Foreground = B(C(0xFFC4C0B9)), TextWrapping = TextWrapping.Wrap, MaxLines = 2 };
             var parts = hit.Snippet.Replace('\n', ' ').Split(NotebookStore.HitStart);
             for (int i = 0; i < parts.Length; i++)
             {

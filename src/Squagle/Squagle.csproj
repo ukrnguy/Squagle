@@ -18,7 +18,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
     <!-- Program.cs is the entry point, so the installer (Velopack) can run its hooks before XAML starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
@@ -39,6 +39,8 @@
   <ItemGroup>
     <!-- Window and taskbar icon (AppWindow.SetIcon); built by tools/make_icon.py. -->
     <Content Include="Assets\Squagle.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\JetBrainsMono-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

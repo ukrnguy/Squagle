@@ -31,7 +31,7 @@ namespace Squagle.Controls;
 public sealed partial class InkSurface : Grid
 {
     private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
-    private static readonly Color Muted = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
+    private static readonly Color Muted = Color.FromArgb(255, 0x9C, 0x98, 0x90);
 
     private const int MaxTiles = 240;         // about 100 MB at 125% display scale
     private const double TileBudgetMs = 6;    // per frame, for drawing tiles that are not cached yet
@@ -697,6 +697,7 @@ public sealed partial class InkSurface : Grid
             case PointerDeviceType.Pen:
             {
                 var pt = e.GetCurrentPoint(this);
+                _readout = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
                 PenSeen(pt);
                 UpdatePenDiagnostics(pt);
                 TrackUpperButton(pt);
@@ -716,11 +717,33 @@ public sealed partial class InkSurface : Grid
                 TouchMoved(e);
                 break;
             default:
+            {
+                var mp = e.GetCurrentPoint(this).Position;
+                _readout = new Vector2((float)mp.X, (float)mp.Y);
                 MouseMoved(e);
                 break;
+            }
         }
         e.Handled = true;
     }
+
+    private Vector2? _readout;
+
+    /// <summary>Where the pen or mouse is on the page (DIPs), for the status bar's X and Y; null when it is away.</summary>
+    public Vector2? PointerPage => _readout is { } s ? _view.ToWorld(s) : null;
+
+    /// <summary>Length and angle (or radius, size) of the shape being drawn or reshaped, for the status bar.</summary>
+    public string? LiveShapeLabel
+    {
+        get
+        {
+            var fit = _gesture == Gesture.Ink ? _snapped : _handleFit;
+            return fit is null ? null : Squagle.Precision.Measurement.Label(fit, _settings.Pattern, _view.Scale);
+        }
+    }
+
+    /// <summary>ORTHO in the status bar: rotating a selection always lands on 15 degree steps.</summary>
+    public bool Ortho { get; set; }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
@@ -773,6 +796,7 @@ public sealed partial class InkSurface : Grid
 
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        if (_gesture == Gesture.None) _readout = null;
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Pen) return;
         var pt = e.GetCurrentPoint(this);
         UpdatePenDiagnostics(pt);

@@ -393,6 +393,7 @@ public sealed partial class MainWindow
 
     private async Task OpenSettingsAsync()
     {
+        ContentDialog? dialogRef = null;
         var s = _settings;
         var panel = new StackPanel { Spacing = 10, Width = 440 };
         TextBlock Heading(string text) => new()
@@ -488,10 +489,13 @@ public sealed partial class MainWindow
         panel.Children.Add(ringBox);
 
         panel.Children.Add(Heading("Window"));
-        var effectsBox = Check("UI effects: Mica, Acrylic and motion", s.UiEffects);
+        var effectsBox = Check("Motion: panels slide and chips fade", s.UiEffects);
         var testBox = Check("Show the test panel at start (F12)", s.ShowTestPanel);
         panel.Children.Add(effectsBox);
         panel.Children.Add(testBox);
+
+        panel.Children.Add(Heading("Help"));
+        panel.Children.Add(PanelButton("Show the tour", () => { dialogRef?.Hide(); ShowTour(); }));
 
         panel.Children.Add(Heading("About"));
         panel.Children.Add(Note($"Squagle {AppVersion}. Notebooks: {_library?.Folder ?? NotebookPaths.DefaultFolder()}. Settings: {AppSettings.DefaultPath()}."));
@@ -506,6 +510,7 @@ public sealed partial class MainWindow
             XamlRoot = Root.XamlRoot,
             RequestedTheme = ElementTheme.Dark,
         };
+        dialogRef = dialog;
         ContentDialogResult result;
         try { result = await dialog.ShowAsync(); }
         catch (Exception) { return; }

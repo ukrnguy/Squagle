@@ -45,6 +45,9 @@ public sealed record AppSettings
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
 
+    /// <summary>The version whose first-run tour was seen or skipped ("0.14"); the tour shows after each major update.</summary>
+    public string? TourSeen { get; init; }
+
     public bool UiEffects { get; init; } = true;
     public bool ShowTestPanel { get; init; } = true;
     public bool CheckForUpdates { get; init; } = true;
