@@ -265,6 +265,31 @@ public sealed partial class NotebookStore
         }
     }
 
+    /// <summary>The blocks on a page (text, formulas…), top to bottom, without opening it on screen.</summary>
+    public List<BlockContent> BlocksOf(string pageId)
+    {
+        Flush();
+        var list = new List<(float Y, float X, BlockContent C)>();
+        lock (_dbLock)
+        {
+            using var cmd = Command(_db, null,
+                "SELECT content, body FROM elements WHERE page_id = $p AND deleted = 0 AND type <> $t AND content IS NOT NULL",
+                ("$p", pageId), ("$t", ElementStroke));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                try
+                {
+                    var c = BlockCodec.Decode((byte[])r.GetValue(0));
+                    var pts = StrokeCodec.Decode((byte[])r.GetValue(1));
+                    list.Add((pts.Count > 0 ? pts[0].Y : 0, pts.Count > 0 ? pts[0].X : 0, c));
+                }
+                catch (Exception ex) when (ex is FormatException or InvalidDataException) { }
+            }
+        }
+        return list.OrderBy(b => b.Y).ThenBy(b => b.X).Select(b => b.C).ToList();
+    }
+
     /// <summary>What a block contributes to search: typed text and LaTeX source.</summary>
     internal static string? SearchText(BlockContent c) => c switch
     {

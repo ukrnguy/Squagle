@@ -32,9 +32,12 @@ Built so far:
 - **Code blocks and Python** (done): Insert > Code shows Python, MATLAB and C with colours and line
   numbers. Run (selection bar) works a Python block with the Python on the PC; output appears under the code
   and matplotlib figures are added as pictures.
-- **Engineering symbols** (this build): Insert > free-body diagram and circuit symbols (supports, springs,
+- **Engineering symbols** (done): Insert > free-body diagram and circuit symbols (supports, springs,
   dampers, masses, pulleys, moments, resistors, capacitors, sources…). Lines snap to their connection
   points and follow when a symbol is moved, turned or resized.
+- **Formula sheets and flashcards** (this build): from the library's notebook menu, Make a formula sheet
+  gathers every formula onto a printable page, and Study flashcards quizzes formulas and `term :: meaning` or
+  `Q:`/`A:` lines with spaced repetition.
 
 ## What it does
 

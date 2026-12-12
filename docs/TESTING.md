@@ -1,14 +1,13 @@
-# Engineering symbols and sticky connectors: device test
+# Formula sheets and flashcards: device test
 
-Goal: draw free-body diagrams and circuits quickly from ready-made symbols, with lines that stay attached
-when you move things. About 10 minutes. The feature is done when:
+Goal: turn a notebook's formulas and definitions into a one-page review sheet and a short daily
+flashcard session. About 10 minutes. The feature is done when:
 
-1. **Symbols** for supports, springs, dampers, masses, pulleys, moments and circuit parts can be added,
-   moved, turned and resized.
-2. **Lines and arrows snap to a symbol's connection points** ("connected" shows when they do).
-3. **Connected lines follow** when you move, turn or resize the symbol, and one Ctrl+Z puts it all back.
+1. **Make a formula sheet** collects every formula in a notebook onto a new printable page, grouped by page.
+2. **Study flashcards** quizzes you on formulas and on `term :: meaning` or `Q:`/`A:` lines from your notes.
+3. **Progress is kept**: cards you know come back later (1, 3, 7, 14, 30 days), cards you miss come back soon.
 
-Earlier checklists: [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
+Earlier checklists: [symbols](TESTING-symbols.md), [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
 [handwriting](TESTING-handwriting.md), [smart shapes](TESTING-shapes.md), [M5 export](TESTING-M5-export.md),
 [M4 library](TESTING-M4-library.md), [M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md),
 [M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
@@ -18,31 +17,38 @@ Earlier checklists: [code](TESTING-code.md), [calculations and plots](TESTING-ca
 Squagle updates itself from the newest release (restart it once the update is downloaded), or install
 **Squagle-Setup-x64** from the newest green **Build** run.
 
-## 1. Symbols (finish check 1)
+## Set up
 
-**Insert > Free-body diagram symbols** or **Insert > Circuit symbols**, then pick one. It appears in the middle
-of the view, selected, in your pen colour.
+- [ ] In one notebook, on two or three pages, add a few formulas (Insert > Formula, or convert handwriting
+      to LaTeX), for example `F = m a`, `\sigma = \frac{M y}{I}` and `\delta = \frac{P L^3}{3 E I}`.
+- [ ] In a text block, write a couple of definitions: `Modulus of elasticity :: slope of the stress-strain line`,
+      and a `Q: What is a moment?` line followed by `A: A force times its perpendicular distance`.
 
-- [ ] Add a pin support, a roller, a fixed wall, a spring, a damper, a mass, a pulley and a moment.
-- [ ] Add a resistor, capacitor, inductor, battery, voltage source, diode, switch and ground.
-- [ ] Drag to move; use the selection's corner and rotate handles to resize and turn. Lines stay crisp.
-- [ ] Recolour and delete work like any other block.
+## 1. Formula sheet (finish check 1)
 
-## 2. Connecting (finish check 2)
+Open the library, right-click (or press and hold) the notebook, then **Make a formula sheet**.
 
-- [ ] Draw a line from a resistor's end and hold to snap: the end jumps onto the terminal and "connected"
-      shows. Connect a resistor, a capacitor and a battery into a loop.
-- [ ] Draw a beam (a line) and put a pin support under one end and a roller under the other: the beam's ends
-      connect to the supports' pins.
-- [ ] Spring between a wall and a mass: lines from the wall and the mass connect to the spring's ends.
+- [ ] A new page "Formula sheet" opens in a new tab, in the notebook's first section.
+- [ ] Each source page has an orange heading, with its formulas underneath, in reading order.
+- [ ] A formula used on two pages appears once.
+- [ ] Long sheets flow onto the next Letter page; File > Export PDF prints it cleanly.
+- [ ] The formulas are normal blocks: move, resize or delete them; double-tap to edit.
 
-## 3. Lines follow (finish check 3)
+## 2. Flashcards (finish check 2)
 
-- [ ] Lasso just the mass and drag it: the connected lines stretch to follow it when you let go.
-- [ ] Turn and resize a resistor in a loop: its wires stay on its terminals.
-- [ ] **Ctrl+Z** once: the symbol and its wires go back together.
-- [ ] Moving a line that's selected along with the symbol keeps both moving together as before.
+Same menu, **Study flashcards**.
 
-## Report back
+- [ ] A formula card shows its left side, like `F = ?`, and the page it came from. **Show answer** shows the full formula.
+- [ ] Definition cards show the term or question; the answer shows the meaning.
+- [ ] **Got it** moves on; **Again** puts the card back later in the same session.
+- [ ] A session has at most 20 cards and ends with a short summary.
 
-Paste **Copy report**, plus any symbol you'd like added (and what it's for).
+## 3. Progress (finish check 3)
+
+- [ ] Run **Study flashcards** again right away: cards you got right are not asked again today.
+- [ ] Close and reopen Squagle: progress is kept (it lives in `%LOCALAPPDATA%\Squagle\flashcards.json`).
+- [ ] Add a new formula: it shows up as a new card next time.
+
+## Report
+
+Tell me which boxes failed and what you saw. A screenshot helps for layout problems.

@@ -208,6 +208,11 @@ public sealed class BlockTests : IDisposable
             var image = (ImageContent)doc.Strokes.Single(s => s.Id == imageId).Block!;
             Assert.Equal(png, store.Load(image.AssetId));
             Assert.Null(store.Load("missing"));
+            // A page's blocks can be read without opening it: top to bottom, edits applied.
+            var blocks = store.BlocksOf(page.Id);
+            Assert.Equal(3, blocks.Count);
+            Assert.Equal("Beam deflection (simply supported)", ((TextContent)blocks[0]).Text);
+            Assert.IsType<MathContent>(blocks[1]);
             Assert.True(doc.Undo()); // the edit's undo step was saved too
             Assert.Equal("Beam deflection", ((TextContent)doc.Strokes.Single(s => s.IsBlock && s.Block is TextContent).Block!).Text);
         }
