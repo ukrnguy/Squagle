@@ -167,22 +167,27 @@ jobs:
             --publish --merge --releaseName "Squagle ${{ steps.ver.outputs.version }}" --tag v${{ steps.ver.outputs.version }} `
             --outputDir releases --channel $rid
 
+      # Releases already keep every build, so run artifacts are short-lived, and a full artifact quota
+      # never fails an otherwise good build.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Squagle-Setup-${{ matrix.platform }}
           path: releases/*Setup.exe
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload screenshot
         if: matrix.platform == 'x64'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: screenshot
           path: screenshots
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Squagle-${{ matrix.platform }}
           path: publish/Squagle-${{ matrix.platform }}
-          retention-days: 30
+          retention-days: 7

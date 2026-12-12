@@ -328,7 +328,7 @@ public sealed partial class MainWindow
     private void RefreshStatus()
     {
         var pattern = Surface.Settings.Pattern;
-        string scale = Measurement.HasSquares(pattern) ? "1 sq = 5 mm   mm" : "1:1   mm";
+        string scale = Measurement.HasSquares(pattern) ? "1 sq = 5 mm" : "1:1  mm";
         if (scale != _lastScale) _scaleText.Text = _lastScale = scale;
 
         string readout = "";
@@ -363,6 +363,7 @@ public sealed partial class MainWindow
         var args = Environment.GetCommandLineArgs();
         if (args.Any(a => a.StartsWith("--sample-blocks", StringComparison.Ordinal) || a.StartsWith("--selftest", StringComparison.Ordinal) || a == "--export-pdf")) return;
         if (_settings.TourSeen == TourVersion) return;
+        if (Environment.GetEnvironmentVariable("CI") == "true") return; // CI's smoke test and screenshots
         ShowTour();
     }
 
