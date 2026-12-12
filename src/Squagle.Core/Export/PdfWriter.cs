@@ -235,6 +235,31 @@ public sealed class PdfPage
         });
     }
 
+    /// <summary>
+    /// Exact shape outlines (v0.13): straight pieces as <c>l</c>, curves as cubic Bezier <c>c</c> operators, so circles
+    /// and curves stay smooth at any zoom. One path, stroked once.
+    /// </summary>
+    public void Path(IReadOnlyList<Squagle.Precision.PathFigure> figures, float width, uint argb, float? alpha = null)
+    {
+        if (figures.Count == 0) return;
+        WithAlpha(alpha ?? (argb >> 24) / 255f, () =>
+        {
+            Colour(argb, true);
+            var sb = Content.Append($"{F(width)} w");
+            foreach (var f in figures)
+            {
+                sb.Append($" {F(f.Start.X)} {F(f.Start.Y)} m");
+                foreach (var g in f.Segments)
+                {
+                    if (g.IsLine) sb.Append($" {F(g.To.X)} {F(g.To.Y)} l");
+                    else sb.Append($" {F(g.C1.X)} {F(g.C1.Y)} {F(g.C2.X)} {F(g.C2.Y)} {F(g.To.X)} {F(g.To.Y)} c");
+                }
+                if (f.Closed) sb.Append(" h");
+            }
+            sb.Append(" S\n");
+        });
+    }
+
     public void Dot(Vector2 c, float radius, uint argb) => Line(c, c, radius * 2, argb);
 
     /// <summary>Starts clipping to a rectangle until <see cref="EndClip"/>.</summary>

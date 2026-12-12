@@ -18,6 +18,23 @@ public sealed record PathFigure(Vector2 Start, IReadOnlyList<PathSegment> Segmen
 /// </summary>
 public static class ShapeGeometry
 {
+    /// <summary>
+    /// The exact shape behind a shape stroke: its smart object, or for shapes saved before v0.13, the shape rebuilt
+    /// from its outline (exact too, since outlines were sampled from the shape). Null for ink and blocks.
+    /// </summary>
+    public static ShapeFit? Of(Squagle.Ink.Stroke s)
+    {
+        if (s.IsBlock || !s.IsShape) return null;
+        if (s.Smart is { } o) return o.Geometry;
+        if (s.Points.Count < 2) return null;
+        var pts = s.Points.Select(p => p.Position).ToList();
+        if (ShapeTools.FromOutline(pts) is not { } fit) return null;
+        // Only when the rebuilt shape really is this outline (a piece cut by the eraser may not be).
+        foreach (var p in pts)
+            if (Vector2.DistanceSquared(p, Nearest(fit, p)) > 0.25f) return null;
+        return fit;
+    }
+
     /// <summary>The figures that draw <paramref name="f"/>. Arrows have two: the shaft and the head.</summary>
     public static List<PathFigure> Figures(ShapeFit f)
     {

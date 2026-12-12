@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Squagle.Export;
 using Squagle.Ink;
+using Squagle.Precision;
 using Squagle.Pages;
 using Squagle.Rendering;
 using Squagle.Storage;
@@ -196,7 +197,15 @@ public sealed partial class MainWindow
                 foreach (var x in strokes.Where(x => !x.IsBlock))
                 {
                     var colour = (print ? InkExport.PrintColour(x.Color) : x.Color).ToColor();
-                    if (x.IsHighlighter)
+                    if (ShapeGeometry.Of(x) is { } shape)
+                    {
+                        if (x.IsHighlighter)
+                            using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
+                                InkRenderer.DrawShape(ds, shape, colour, x.Width);
+                        else
+                            InkRenderer.DrawShape(ds, shape, colour, x.Width);
+                    }
+                    else if (x.IsHighlighter)
                         using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
                             InkRenderer.DrawPoints(ds, x.Points, colour, x.Width, true, null);
                     else

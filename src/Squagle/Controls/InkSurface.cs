@@ -753,6 +753,8 @@ public sealed partial class InkSurface : Grid
                 break;
             default:
                 _mousePanning = false;
+                if (_gesture == Gesture.Ink && _snapped is not null && e.Pointer.PointerId == _gesturePointerId)
+                    Diagnostics.Log($"Pen contact lost while holding a snapped shape after {_snapMoves} sizing move(s)");
                 if (_gesture != Gesture.None && e.Pointer.PointerId == _gesturePointerId) EndPenGesture();
                 break;
         }
@@ -1061,6 +1063,8 @@ public sealed partial class InkSurface : Grid
                 {
                     // Two undo steps: the first undo brings back the hand-drawn stroke.
                     var shape = BuildShape(stroke, snapped);
+                    AttachConstraints(shape);
+                    Diagnostics.Log($"Snapped {snapped.Kind.ToString().ToLowerInvariant()} placed after {_snapMoves} sizing move(s)");
                     Document.Remove(stroke);
                     Document.Add(shape);
                     Document.Commit(new ReplaceOp(new[] { stroke }, new[] { shape }));

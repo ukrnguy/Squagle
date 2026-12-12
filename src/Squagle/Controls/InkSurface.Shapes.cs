@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Microsoft.Graphics.Canvas;
 using Squagle.Ink;
+using Squagle.Objects;
 using Squagle.Precision;
 using Squagle.Rendering;
 using Windows.UI;
@@ -20,6 +21,8 @@ public sealed partial class InkSurface
     private static readonly ConditionalWeakTable<Stroke, ShapeFit> s_shapes = new();
     private Vector2 _snapGrab;
     private ShapeFit? _snapBase;
+    private bool _snapSizing;
+    private int _snapMoves;
     private List<BindHint> _hints = new();
 
     // handle editing
@@ -27,10 +30,14 @@ public sealed partial class InkSurface
     private ShapeFit? _handleBase, _handleFit;
     private Stroke? _handleStroke;
 
-    /// <summary>The exact shape behind a shape stroke (rebuilt from its outline once, then remembered).</summary>
+    /// <summary>
+    /// The exact shape behind a shape stroke: its saved smart object, or for shapes from before v0.13, rebuilt from
+    /// its outline once and remembered (it becomes a smart object the first time it is edited).
+    /// </summary>
     internal static ShapeFit? ShapeOf(Stroke s)
     {
         if (!s.IsShape || s.IsBlock) return null;
+        if (s.Smart is { } smart) return smart.Geometry;
         if (s_shapes.TryGetValue(s, out var fit)) return fit;
         fit = ShapeTools.FromOutline(s.Points.Select(p => p.Position).ToList());
         if (fit is not null) s_shapes.AddOrUpdate(s, fit);
@@ -73,17 +80,28 @@ public sealed partial class InkSurface
         fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
         _snapGrab = _wet.Points[^1].Position;
         _snapBase = fit;
+        _snapSizing = false;
+        _snapMoves = 0;
         _snapped = Settle(fit);
         _predicted = null;
         Diagnostics.Log($"Held still: snapped to {fit.Kind.ToString().ToLowerInvariant()}{(_hints.Count > 0 ? ", bound: " + string.Join(", ", _hints.Select(h => h.Kind)) : "")}");
         Render();
     }
 
-    /// <summary>After the snap, moving the pen sizes the shape; it keeps snapping and binding as it goes.</summary>
+    /// <summary>
+    /// After the snap, moving the pen sizes the shape; it keeps snapping and binding as it goes. Only the very first
+    /// 3 px are ignored (a trembling hand at the moment of the snap); once sizing starts every move counts.
+    /// </summary>
     private void UpdateSnappedShape(Vector2 world)
     {
         if (_snapBase is null) return;
-        if (Vector2.Distance(world, _snapGrab) * _view.Scale < 3) return; // a trembling hand doesn't change it
+        if (!_snapSizing)
+        {
+            if (Vector2.Distance(world, _snapGrab) * _view.Scale < 3) return;
+            _snapSizing = true;
+        }
+        _snapMoves++;
+        if (_snapMoves <= 3) Diagnostics.Log($"Sizing snapped shape: move {_snapMoves}, {Vector2.Distance(world, _snapGrab) * _view.Scale:0} px from the grab point");
         var fit = ShapeTools.Resize(_snapBase, _snapGrab, world);
         if (fit.Kind is ShapeKind.Line or ShapeKind.Arrow)
         {
@@ -202,6 +220,13 @@ public sealed partial class InkSurface
         var fit = _handleFit ?? ShapeOf(_selection[0]);
         if (fit is null) return;
         float px = 1f / _view.Scale;
+        // Saved constraints show only while the shape is selected: a small orange dot on each bound end.
+        if (_handleFit is null && _selection[0].Smart is { Links.Count: > 0 } smart)
+        {
+            var ports = smart.Ports;
+            foreach (var l in smart.Links)
+                if (ports.TryGetValue(l.Port, out var at)) ds.FillCircle(at, 3.5f * px, Orange);
+        }
         foreach (var p in ShapeTools.Handles(fit))
         {
             ds.FillCircle(p, 6f * px, PaperRenderer.Paper);
@@ -261,22 +286,70 @@ public sealed partial class InkSurface
         ShowHidden();
         if (old is null || fit is null || fit == ShapeOf(old)) return;
         var shape = BuildShape(old, fit, keepWidth: true);
-        Document.Remove(old);
-        Document.Add(shape);
-        Document.Commit(new ReplaceOp(new[] { old }, new[] { shape }));
+        var removed = new List<Stroke> { old };
+        var added = new List<Stroke> { shape };
+        // Lines bound to this shape follow it, in the same undo step.
+        var fix = SolveConstraints(added);
+        if (fix.Remove(shape, out var adjusted)) added[0] = shape = adjusted;
+        foreach (var (o, n) in fix) { removed.Add(o); added.Add(n); }
+        Document.Remove(removed);
+        Document.Add(added);
+        Document.Commit(new ReplaceOp(removed, added));
+        if (fix.Count > 0) Diagnostics.Log($"Edited shape moved {fix.Count} connected shape(s)");
         Select(new[] { shape });
+    }
+
+    // ------------------------------------------------------------------ constraints (saved bindings)
+
+    /// <summary>Smart shapes near an area (with ids, so constraints can name them).</summary>
+    private List<SmartObject> NearbySmart(RectF area, Stroke? except = null)
+    {
+        var near = area.Inflate(BindTolerance * 2);
+        var list = new List<SmartObject>();
+        foreach (var s in Document.Strokes)
+            if (s != except && s.Smart is { } o && s.Bounds.Intersects(near)) list.Add(o);
+        return list;
+    }
+
+    /// <summary>A newly snapped shape remembers what it bound to: its ends on other shapes' ports and edges.</summary>
+    private void AttachConstraints(Stroke shape)
+    {
+        if (shape.Smart is not { } so) return;
+        var links = Constraints.Detect(so, NearbySmart(shape.Bounds, shape), MathF.Max(0.5f, 1f / _view.Scale));
+        if (links.Count == 0) return;
+        shape.Smart = so with { Links = links };
+        Diagnostics.Log($"Shape bound: {string.Join(", ", links.Select(l => $"{l.Port} {l.Kind.ToString().ToLowerInvariant()}"))}");
+    }
+
+    /// <summary>
+    /// After <paramref name="edited"/> (new versions, not yet on the page) changed, the replacements that keep every
+    /// constraint true: connected strokes on the page whose ends follow, and edited ones nudged back onto a neighbour.
+    /// Keys are the strokes to replace (on the page, or in <paramref name="edited"/>).
+    /// </summary>
+    private Dictionary<Stroke, Stroke> SolveConstraints(IReadOnlyList<Stroke> edited)
+    {
+        var result = new Dictionary<Stroke, Stroke>();
+        var editedIds = edited.Where(s => s.Smart is not null).Select(s => s.Smart!.Id).ToHashSet();
+        if (editedIds.Count == 0) return result;
+        var byId = new Dictionary<Guid, Stroke>();
+        foreach (var s in Document.Strokes) if (s.Smart is { } o) byId[o.Id] = s;
+        foreach (var s in edited) if (s.Smart is { } o) byId[o.Id] = s;
+        var objects = byId.Values.Select(s => s.Smart!).ToList();
+        if (!objects.Any(o => o.Links.Count > 0)) return result;
+        var solved = Constraints.Solve(objects, editedIds, Constraints.ReleaseDistance / _view.Scale);
+        foreach (var (id, o) in solved.Changed) result[byId[id]] = byId[id].WithSmart(o);
+        return result;
     }
 
     private void DrawHandlePreview(CanvasDrawingSession ds)
     {
         if (_handleFit is null || _handleStroke is null) return;
-        var pts = _handleFit.Outline().Select(p => new InkPoint(p.X, p.Y, 0.5f)).ToList();
         var color = _handleStroke.Color.ToColor();
         if (_handleStroke.IsHighlighter)
             using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
-                InkRenderer.DrawPoints(ds, pts, color, _handleStroke.Width, true, null);
+                InkRenderer.DrawShape(ds, _handleFit, color, _handleStroke.Width);
         else
-            InkRenderer.DrawPoints(ds, pts, color, _handleStroke.Width, true, null);
+            InkRenderer.DrawShape(ds, _handleFit, color, _handleStroke.Width);
         DrawHints(ds);
     }
 
@@ -303,7 +376,7 @@ public sealed partial class InkSurface
         if (old.Count == 0) return;
         var replaced = old.Select(s =>
         {
-            var copy = new Stroke(s.Color, width, s.IsHighlighter, s.IsShape);
+            var copy = new Stroke(s.Color, width, s.IsHighlighter, s.IsShape) { Smart = s.Smart };
             copy.AddRange(s.Points);
             return copy;
         }).ToList();

@@ -202,16 +202,30 @@ public sealed partial class InkSurface
         if (!m.IsIdentity)
         {
             var moved = _selection.ToList();
-            if (FollowConnectors(moved, m) is { } follow)
+            var follow = FollowConnectors(moved, m);
+            List<Stroke>? copies = null;
+            Dictionary<Stroke, Stroke>? fix = null;
+            if (moved.Any(s => s.Smart is not null))
             {
-                // Symbols with lines stuck to them: move both in one step, so one undo puts all of it back.
-                var copies = moved.Select(x => x.TransformedCopy(m)).ToList();
-                var old = moved.Concat(follow.Old).ToList();
-                var added = copies.Concat(follow.New).ToList();
+                copies = moved.Select(x => x.TransformedCopy(m)).ToList();
+                fix = SolveConstraints(copies);
+                if (fix.Count == 0) fix = null;
+            }
+            if (follow is not null || fix is not null)
+            {
+                // Symbols or shapes with lines bound to them: move all of it in one step, so one undo puts it back.
+                copies ??= moved.Select(x => x.TransformedCopy(m)).ToList();
+                var old = moved.ToList();
+                var added = copies.Select(c => fix is not null && fix.Remove(c, out var adjusted) ? adjusted : c).ToList();
+                var selected = added.ToList();
+                if (follow is { } f) { old.AddRange(f.Old); added.AddRange(f.New); }
+                if (fix is not null)
+                    foreach (var (o, n) in fix)
+                        if (!old.Contains(o)) { old.Add(o); added.Add(n); }
                 Document.Remove(old);
                 Document.Add(added);
                 Document.Commit(new ReplaceOp(old, added));
-                Select(copies);
+                Select(selected);
             }
             else
             {
@@ -337,6 +351,7 @@ public sealed partial class InkSurface
         {
             var c = new Stroke(Guid.NewGuid(), 0, s.Color, s.Width, s.IsHighlighter, s.IsShape, s.Block);
             c.AddRange(s.Points.Select(p => p with { X = p.X + offset.X, Y = p.Y + offset.Y }));
+            c.Smart = s.Smart?.Copy().Transformed(Matrix3x2.CreateTranslation(offset));
             return c;
         }).ToList();
         Document.Add(placed);
@@ -397,30 +412,32 @@ public sealed partial class InkSurface
 
     private void OnHold() => SnapHeldStroke();
 
+    /// <summary>
+    /// A shape stroke with exact geometry (a smart object). Replacing an existing shape keeps its object id and
+    /// constraints; a shape saved before v0.13 becomes a smart object here, the first time it is edited.
+    /// </summary>
     private Stroke BuildShape(Stroke freehand, ShapeFit fit, bool keepWidth = false)
     {
         float pressure = freehand.Points.Average(p => p.Pressure);
         float width = keepWidth || freehand.IsHighlighter ? freehand.Width : Stroke.WidthFor(freehand.Width, false, pressure);
-        var shape = new Stroke(freehand.Color, width, freehand.IsHighlighter, isShape: true);
-        foreach (var p in fit.Outline()) shape.Add(new InkPoint(p.X, p.Y, 0.5f));
-        return shape;
+        var smart = freehand.Smart?.WithGeometry(fit) ?? Squagle.Objects.SmartObject.For(fit);
+        return Stroke.ForSmart(smart, freehand.Color, width, freehand.IsHighlighter);
     }
 
     private void DrawSnappedPreview(CanvasDrawingSession ds)
     {
         if (_snapped is null || _wet is null) return;
-        var pts = _snapped.Outline().Select(p => new InkPoint(p.X, p.Y, 0.5f)).ToList();
         float pressure = _wet.Points.Average(p => p.Pressure);
         float width = _wet.IsHighlighter ? _wet.Width : Stroke.WidthFor(_wet.Width, false, pressure);
         var color = _wet.Color.ToColor();
         if (_wet.IsHighlighter)
         {
             using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
-                InkRenderer.DrawPoints(ds, pts, color, width, true, null);
+                InkRenderer.DrawShape(ds, _snapped, color, width);
         }
         else
         {
-            InkRenderer.DrawPoints(ds, pts, color, width, true, null);
+            InkRenderer.DrawShape(ds, _snapped, color, width);
         }
         DrawHints(ds);
     }

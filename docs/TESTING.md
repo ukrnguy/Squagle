@@ -1,46 +1,30 @@
-# Icon, writing streak and motion: device test
+# Smart shapes core (v0.13 part 1): device test
 
-Goal: Squagle looks like itself in Windows, gives a quiet nudge to write every day, and its pop-ups move
-smoothly without ever touching the ink. About 5 minutes. The feature is done when:
+Goal: snapped shapes are exact and stay exact. Curves are smooth, shapes size while you keep holding, lines stay
+attached to what they were drawn onto, and old notebooks open unchanged. About 5 minutes. Done when:
 
-1. **Icon**: the feather-and-squiggle icon shows in the taskbar, Alt+Tab, the Start menu and the installer.
-2. **Streak**: the title strip shows "Day N" next to the name, counting the days in a row you have written;
-   it turns orange once today counts.
-3. **Motion**: notices and the selection bar fade and lift in and out; with UI effects off they just appear.
+1. **Size while holding**: draw a circle, hold still until it snaps, then keep the pen down and drag 40 px
+   outward. The radius follows the pen. Same for a line, arrow, rectangle, ellipse, arc and curve.
+   If it doesn't, open Settings > Diagnostics and copy the lines that start with "Sizing snapped shape",
+   "Pen contact lost" and "Snapped ... placed after".
+2. **Smooth curves**: draw an S, a parabola and a wave, hold each until it snaps. Each becomes one smooth curve,
+   with no straight pieces at 800% zoom. A zigzag still snaps to sharp straight pieces.
+3. **Smooth circles**: circles, ellipses and arcs look smooth at 800% zoom, and in an exported PDF zoomed in.
+4. **Bound lines follow**: draw a rectangle, then a line from one of its corners (it binds to the corner).
+   Move the rectangle with the lasso: the line's end follows the corner, the far end stays. Undo puts both back
+   in one step. Drag the line's bound end away by more than about 24 px: it lets go. A small slip snaps back.
+5. **Joined lines**: draw two lines end to end. Drag the shared end's handle: both lines move with it.
+6. **Old notebooks**: open a notebook made with v0.12. Every page looks the same; old shapes can still be
+   selected, resized and moved (they become smart shapes when first edited).
+7. **Copy and paste** a bound line: the copy is free (not bound to anything).
 
-Earlier checklists: [flashcards](TESTING-study.md), [symbols](TESTING-symbols.md), [code](TESTING-code.md),
-[calculations and plots](TESTING-calc.md), [handwriting](TESTING-handwriting.md), [smart shapes](TESTING-shapes.md),
-[M5 export](TESTING-M5-export.md), [M4 library](TESTING-M4-library.md), [M3 blocks](TESTING-M3-blocks.md),
-[M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md), [M0 ink](TESTING-M0-ink.md).
+Earlier checklists: [polish](TESTING-polish.md), [flashcards](TESTING-study.md), [symbols](TESTING-symbols.md),
+[code](TESTING-code.md), [calculations and plots](TESTING-calc.md), [handwriting](TESTING-handwriting.md),
+[smart shapes v0.6](TESTING-shapes.md), [M5 export](TESTING-M5-export.md), [M4 library](TESTING-M4-library.md),
+[M3 blocks](TESTING-M3-blocks.md), [M2 precision](TESTING-M2-precision.md), [M1 canvas](TESTING-M1-canvas.md),
+[M0 ink](TESTING-M0-ink.md).
 
 ## Get the build
 
 Squagle updates itself from the newest release (restart it once the update is downloaded), or install
 **Squagle-Setup-x64** from the newest green **Build** run.
-
-## 1. Icon (finish check 1)
-
-- [ ] Taskbar and Alt+Tab show the orange feather on black, not the blank default icon.
-- [ ] Start menu entry and the Setup.exe file use the same icon (pin it to see it large).
-- [ ] At small sizes (16 px in the title strip, taskbar at 100% scaling) the feather is still readable.
-
-## 2. Writing streak (finish check 2)
-
-- [ ] Write anything (ink, a shape, a block): the title strip shows "Day 1" in orange.
-      Undo doesn't take the day away, and opening pages without writing doesn't count.
-- [ ] Next day, before writing, it shows the count in grey; after your first stroke it turns orange and goes up by one.
-- [ ] Skip one day: the streak survives (one rest day a week). Skip two: it starts again at Day 1, and
-      "best N" shows beside it.
-- [ ] At 3, 7, 14, 30... days a short notice says so. Nothing else interrupts you.
-- [ ] Progress is in `%LOCALAPPDATA%\Squagle\streak.json`.
-
-## 3. Motion (finish check 3)
-
-- [ ] Lasso something: the selection bar fades and lifts in (about 0.2 s). Tap away: it fades out.
-- [ ] A notice (for example after Convert or Run) slides up and fades away after a few seconds.
-- [ ] Writing and panning feel exactly as before: no lag, no animated ink.
-- [ ] Test panel > untick UI effects: the bar and notices appear and disappear instantly.
-
-## Report
-
-Tell me which boxes failed and what you saw.
