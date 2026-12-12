@@ -1,0 +1,179 @@
+using System.Numerics;
+using Microsoft.Graphics.Canvas;
+using Microsoft.UI;
+using Squagle.Ink;
+using Squagle.Recognition;
+using Squagle.Rendering;
+using Windows.UI;
+using WinInk = Windows.UI.Input.Inking;
+
+namespace Squagle.Controls;
+
+/// <summary>
+/// Handwriting to typed text (the Windows handwriting recogniser, offline) and to LaTeX (Pix2Text's
+/// formula model, offline). The selected ink is replaced by a text or formula block in one undoable step.
+/// </summary>
+public sealed partial class InkSurface
+{
+    /// <summary>The selected handwriting (not blocks), for the Convert menu.</summary>
+    public IReadOnlyList<Stroke> SelectedInk => _selection.Where(s => !s.IsBlock).ToList();
+
+    private static RectF BoundsOf(IEnumerable<Stroke> strokes)
+    {
+        var r = RectF.Empty;
+        foreach (var s in strokes) r = r.Union(s.Bounds);
+        return r;
+    }
+
+    // ------------------------------------------------------------------ text
+
+    /// <summary>Recognises the selected handwriting as text and replaces it with a text block.</summary>
+    public async Task<string> ConvertSelectionToTextAsync()
+    {
+        var ink = SelectedInk;
+        if (ink.Count == 0) return "Select some handwriting first";
+        string? text;
+        try
+        {
+            text = await RecognizeTextAsync(ink);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Text recognition failed: " + ex.Message);
+            return "Windows couldn't read that handwriting (" + ex.Message + ")";
+        }
+        if (string.IsNullOrWhiteSpace(text)) return "No words recognised. Is an English handwriting pack installed? (Settings > Time & language > Language)";
+
+        var box = BoundsOf(ink);
+        int lines = text.Count(c => c == '\n') + 1;
+        float size = Math.Clamp(box.Height / lines * 0.62f, 12f, 48f);
+        float width = Math.Max(box.Width * 1.1f, 120f);
+        var content = new TextContent(text, size, width, BlockRenderer.MeasureText(text, size, width));
+        ReplaceInk(ink, content, new Vector2(box.X, box.Y));
+        Diagnostics.Log($"Handwriting to text: {text.Length} characters");
+        return "Converted to text. Ctrl+Z puts your handwriting back";
+    }
+
+    /// <summary>Windows' own recogniser, word by word, read in lines from top to bottom.</summary>
+    public static async Task<string> RecognizeTextAsync(IReadOnlyList<Stroke> ink)
+    {
+        var builder = new WinInk.InkStrokeBuilder();
+        var container = new WinInk.InkStrokeContainer();
+        foreach (var s in ink)
+        {
+            if (s.Points.Count == 0) continue;
+            var pts = s.Points.Select(p => new WinInk.InkPoint(new Windows.Foundation.Point(p.X, p.Y), Math.Clamp(p.Pressure, 0.05f, 1f))).ToList();
+            container.AddStroke(builder.CreateStrokeFromInkPoints(pts, Matrix3x2.Identity));
+        }
+        var recognizer = new WinInk.InkRecognizerContainer();
+        var results = await recognizer.RecognizeAsync(container, WinInk.InkRecognitionTarget.All);
+        var words = results
+            .Select(r => (Rect: r.BoundingRect, Text: r.GetTextCandidates().FirstOrDefault() ?? ""))
+            .Where(w => w.Text.Length > 0)
+            .ToList();
+        if (words.Count == 0) return "";
+
+        // Group words into lines: a word joins a line when its middle is within that line's height.
+        double typical = words.Select(w => w.Rect.Height).OrderBy(h => h).ElementAt(words.Count / 2);
+        var lines = new List<List<(Windows.Foundation.Rect Rect, string Text)>>();
+        foreach (var w in words.OrderBy(w => w.Rect.Y + w.Rect.Height / 2))
+        {
+            double mid = w.Rect.Y + w.Rect.Height / 2;
+            var line = lines.FirstOrDefault(l => Math.Abs(l.Average(x => x.Rect.Y + x.Rect.Height / 2) - mid) < typical * 0.6);
+            if (line is null) lines.Add(line = new());
+            line.Add(w);
+        }
+        return string.Join("\n", lines.Select(l => string.Join(" ", l.OrderBy(w => w.Rect.X).Select(w => w.Text))));
+    }
+
+    /// <summary>How many handwriting recognisers Windows offers (0 means no handwriting language pack).</summary>
+    public static int TextRecognizerCount()
+    {
+        try { return new WinInk.InkRecognizerContainer().GetRecognizers().Count; }
+        catch { return -1; }
+    }
+
+    // ------------------------------------------------------------------ formulas
+
+    /// <summary>Recognises the selected handwriting as a formula and replaces it with a LaTeX block.</summary>
+    public async Task<string> ConvertSelectionToFormulaAsync(FormulaRecognizer recognizer)
+    {
+        var ink = SelectedInk;
+        if (ink.Count == 0) return "Select a handwritten formula first";
+        var (gray, w, h) = RenderGray(ink);
+        var started = DateTime.Now;
+        string latex;
+        try
+        {
+            latex = await Task.Run(() => recognizer.Recognize(gray, w, h));
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log("Formula recognition failed: " + ex.Message);
+            return "Couldn't read that formula (" + ex.Message + ")";
+        }
+        Diagnostics.Log($"Handwriting to LaTeX in {(DateTime.Now - started).TotalMilliseconds:0} ms: {latex}");
+        if (latex.Length == 0) return "No formula recognised";
+
+        var box = BoundsOf(ink);
+        var (_, h22) = BlockRenderer.MathSize(latex, MathContent.DefaultFontSize);
+        float size = Math.Clamp(MathContent.DefaultFontSize * box.Height / Math.Max(h22, 1), 14f, 64f);
+        var (mw, mh) = BlockRenderer.MathSize(latex, size);
+        ReplaceInk(ink, new MathContent(latex, size, mw, mh), new Vector2(box.X, box.Y));
+        return "Converted to LaTeX. Edit to fix a symbol; Ctrl+Z puts your handwriting back";
+    }
+
+    /// <summary>The ink drawn black on white, about 100 px tall, as one grey byte per pixel.</summary>
+    private (byte[] Gray, int W, int H) RenderGray(IReadOnlyList<Stroke> ink)
+    {
+        var box = BoundsOf(ink);
+        float scale = Math.Clamp(100f / Math.Max(box.Height, 1), 0.2f, 4f);
+        if (box.Width * scale > 1600) scale = 1600 / box.Width;
+        const int pad = 10;
+        int w = (int)MathF.Ceiling(box.Width * scale) + 2 * pad, h = (int)MathF.Ceiling(box.Height * scale) + 2 * pad;
+        using var target = new CanvasRenderTarget(_device, w, h, 96);
+        using (var ds = target.CreateDrawingSession())
+        {
+            ds.Clear(Colors.White);
+            ds.Antialiasing = CanvasAntialiasing.Antialiased;
+            ds.Transform = Matrix3x2.CreateTranslation(-box.X, -box.Y) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(pad, pad);
+            foreach (var s in ink) InkRenderer.DrawPoints(ds, s.Points, Colors.Black, s.Width, s.IsShape, null);
+        }
+        return (ToGray(target.GetPixelBytes()), w, h);
+    }
+
+    private static byte[] ToGray(byte[] bgra)
+    {
+        var g = new byte[bgra.Length / 4];
+        for (int i = 0; i < g.Length; i++)
+            g[i] = (byte)((bgra[4 * i] * 29 + bgra[4 * i + 1] * 150 + bgra[4 * i + 2] * 77) >> 8);
+        return g;
+    }
+
+    private void ReplaceInk(IReadOnlyList<Stroke> ink, BlockContent content, Vector2 topLeft)
+    {
+        var block = Stroke.CreateBlock(content, topLeft, ink[0].Color);
+        Document.Remove(ink);
+        Document.Add(block);
+        Document.Commit(new ReplaceOp(ink.ToList(), new[] { block }));
+        Select(_selection.Where(s => s.IsBlock).Append(block));
+    }
+
+    /// <summary>
+    /// CI check: draws a printed formula black on white and reads it back with the model, so a build proves
+    /// the model downloads, loads and decodes. Returns the LaTeX it read.
+    /// </summary>
+    public (byte[] Gray, int W, int H) RenderSampleFormula(string latex)
+    {
+        var (mw, mh) = BlockRenderer.MathSize(latex, 40);
+        var block = Stroke.CreateBlock(new MathContent(latex, 40, mw, mh), new Vector2(10, 10), 0xFF000000);
+        int w = (int)MathF.Ceiling(mw) + 20, h = (int)MathF.Ceiling(mh) + 20;
+        using var target = new CanvasRenderTarget(_device, w, h, 96);
+        using (var ds = target.CreateDrawingSession())
+        {
+            ds.Clear(Colors.White);
+            InkRenderer.DrawStroke(ds, block);
+        }
+        return (ToGray(target.GetPixelBytes()), w, h);
+    }
+}
