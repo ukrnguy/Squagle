@@ -133,7 +133,9 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Platform.StartupTrace.Mark("window XAML");
         Surface = new InkSurface();
+        Platform.StartupTrace.Mark("ink surface");
         BuildLayout();
 
         ExtendsContentIntoTitleBar = true;
@@ -165,6 +167,7 @@ public sealed partial class MainWindow : Window
         {
             _startupMs = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
             Platform.StartupTrace.Mark("first frame");
+            Platform.StartupTrace.Save();
             Surface.Diagnostics.Log($"Start to last page: {_startupMs:0} ms");
         };
         Platform.StartupTrace.Mark("window");

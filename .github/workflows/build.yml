@@ -50,6 +50,16 @@ jobs:
           $out = "src/Squagle/bin/${{ matrix.platform }}/Release/net10.0-windows10.0.22621.0/$rid"
           New-Item -ItemType Directory -Force publish | Out-Null
           Copy-Item -Recurse $out publish/Squagle-${{ matrix.platform }}
+          # Precompile (ReadyToRun) our own and package assemblies so less is JIT-compiled at start-up.
+          # Publish drops resources.pri, so only its .dll files are copied over the build output.
+          dotnet publish src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -p:Version=${{ steps.ver.outputs.version }} `
+            -p:PublishReadyToRun=true -o r2r
+          $n = 0
+          Get-ChildItem r2r -Filter *.dll | ForEach-Object {
+            $dest = Join-Path publish/Squagle-${{ matrix.platform }} $_.Name
+            if ((Test-Path $dest) -and ((Get-Item $dest).Length -ne $_.Length)) { Copy-Item $_.FullName $dest -Force; $n++ }
+          }
+          "ReadyToRun: replaced $n assemblies"
           Get-ChildItem publish/Squagle-${{ matrix.platform }} -Filter *.pri | Format-Table Name, Length
 
       - name: Smoke test (app starts and stays up)
@@ -106,6 +116,8 @@ jobs:
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p2.Id
+          $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
+          if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 
       # The pack id is SquagleApp, not Squagle: the installer owns %LOCALAPPDATA%\<id> and removes it on
       # uninstall, and %LOCALAPPDATA%\Squagle holds settings (and notebooks when Documents is on OneDrive).
