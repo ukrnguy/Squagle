@@ -103,7 +103,7 @@ public sealed partial class InkSurface
         for (int i = Document.Strokes.Count - 1; i >= 0; i--)
         {
             var s = Document.Strokes[i];
-            if (s.Block is TextContent or MathContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
+            if (s.Block is TextContent or MathContent or CalcContent or PlotContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
             {
                 BeginEdit(s);
                 return;
@@ -154,15 +154,21 @@ public sealed partial class InkSurface
             case MathContent m:
                 OpenMathEditor(block, block.Points[0].Position, m.Latex);
                 break;
+            case CalcContent k:
+                OpenPanelEditor(block, block.Points[0].Position, BlockKind.Calc, k.Source);
+                break;
+            case PlotContent pl:
+                OpenPanelEditor(block, block.Points[0].Position, BlockKind.Plot, pl.Source);
+                break;
         }
     }
 
-    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent;
+    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent;
 
     /// <summary>Edits the one selected text or formula block (the selection bar's Edit button).</summary>
     public bool EditSelection()
     {
-        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent)) return false;
+        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent)) return false;
         BeginEdit(_selection[0]);
         return true;
     }
@@ -216,18 +222,38 @@ public sealed partial class InkSurface
         Diagnostics.Log(existing is null ? "New text box" : "Editing text box");
     }
 
-    private void OpenMathEditor(Stroke? existing, Vector2 origin, string latex)
+    private void OpenMathEditor(Stroke? existing, Vector2 origin, string latex) =>
+        OpenPanelEditor(existing, origin, BlockKind.Math, latex);
+
+    /// <summary>Opens a calculation or plot at a page point (the Insert menu), ready to type.</summary>
+    public void InsertPanelBlock(BlockKind kind, Vector2? at = null)
     {
-        _editKind = BlockKind.Math;
+        CommitEdit();
+        ClearSelection();
+        var origin = at ?? _view.ToWorld(new Vector2((float)ActualWidth * 0.35f, (float)ActualHeight * 0.3f));
+        string starter = kind == BlockKind.Plot ? "y = sin(x)\nx = -2pi .. 2pi" : "";
+        OpenPanelEditor(null, origin, kind, starter);
+    }
+
+    /// <summary>The source box for formulas, calculations and plots: typed below the block, previewed live.</summary>
+    private void OpenPanelEditor(Stroke? existing, Vector2 origin, BlockKind kind, string source)
+    {
+        _editKind = kind;
         _editing = existing;
         _editOrigin = origin;
 
         var box = NewEditorBox(mono: true);
-        box.AcceptsReturn = false;
+        box.AcceptsReturn = kind != BlockKind.Math;
         box.FontSize = 15;
         box.Width = 360;
-        box.PlaceholderText = @"LaTeX, e.g. \frac{a}{b}";
-        box.Text = latex;
+        if (kind != BlockKind.Math) { box.MinHeight = 66; box.MaxHeight = 320; }
+        box.PlaceholderText = kind switch
+        {
+            BlockKind.Calc => "One line each, e.g.\nL = 1.5\nF = 2000\nM = F L",
+            BlockKind.Plot => "Curves and ranges, e.g.\ny = x^2 / 4\nx = -5 .. 5",
+            _ => @"LaTeX, e.g. \frac{a}{b}",
+        };
+        box.Text = source;
         var fg = new SolidColorBrush(Color.FromArgb(255, 0xED, 0xEB, 0xE6));
         foreach (var key in new[] { "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused" })
             box.Resources[key] = fg;
@@ -262,7 +288,7 @@ public sealed partial class InkSurface
         _mathPanel.PointerPressed += (_, e) => e.Handled = true; // clicks on the panel stay in the panel
         AttachEditor(box, _mathPanel);
         UpdateMathPreview();
-        Diagnostics.Log(existing is null ? "New formula" : "Editing formula");
+        Diagnostics.Log((existing is null ? "New " : "Editing ") + kind.ToString().ToLowerInvariant());
     }
 
     private void AttachEditor(TextBox box, FrameworkElement? host = null)
@@ -318,29 +344,57 @@ public sealed partial class InkSurface
         }
     }
 
-    private void UpdateMathPreview()
+    /// <summary>The block a panel's source makes, and the hint or error to show under the box.</summary>
+    private (BlockContent? Content, string Status, bool Ok) PanelContent(string source)
     {
-        if (_editor is null || _editKind != BlockKind.Math) return;
-        string latex = _editor.Text.Trim();
-        var dirty = _editPreview?.Bounds ?? RectF.Empty;
-        _editPreview = null;
-        if (latex.Length > 0)
-        {
-            float size = (_editing?.Block as MathContent)?.FontSize ?? MathContent.DefaultFontSize;
-            var (w, h) = BlockRenderer.MathSize(latex, size);
-            var content = new MathContent(latex, size, w, h);
-            _editPreview = _editing is not null ? _editing.WithContent(content) : Stroke.CreateBlock(content, _editOrigin, Pen.Color);
-            var fig = BlockRenderer.Figure(latex, size);
-            if (_mathStatus is not null)
+        source = _editKind == BlockKind.Math ? source.Trim() : source.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd();
+        if (source.Trim().Length == 0)
+            return (null, _editKind switch
             {
-                _mathStatus.Text = fig.Ok ? "Enter to place  ·  Esc to cancel" : fig.Error;
-                _mathStatus.Foreground = new SolidColorBrush(fig.Ok ? Color.FromArgb(255, 0x8E, 0x8A, 0x84) : Color.FromArgb(255, 0xFF, 0x4D, 0x5E));
+                BlockKind.Calc => "Type a calculation  ·  Esc to cancel",
+                BlockKind.Plot => "Type a curve  ·  Esc to cancel",
+                _ => "Type a formula  ·  Esc to cancel",
+            }, true);
+        switch (_editKind)
+        {
+            case BlockKind.Calc:
+            {
+                var old = _editing?.Block as CalcContent;
+                float size = old?.FontSize ?? CalcContent.DefaultFontSize;
+                var (w, h) = BlockRenderer.CalcSize(source, size);
+                var errors = Squagle.Calc.Calculator.Run(source).Count(l => l.Error is not null);
+                return (new CalcContent(source, size, w, h),
+                    errors == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : $"{errors} line{(errors == 1 ? "" : "s")} can't be worked out yet", errors == 0);
+            }
+            case BlockKind.Plot:
+            {
+                var old = _editing?.Block as PlotContent;
+                var spec = Squagle.Calc.PlotSpec.Parse(source);
+                return (new PlotContent(source, old?.Width ?? PlotContent.DefaultWidth, old?.Height ?? PlotContent.DefaultHeight),
+                    spec.Errors.Count == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : spec.Errors[0], spec.Errors.Count == 0);
+            }
+            default:
+            {
+                float size = (_editing?.Block as MathContent)?.FontSize ?? MathContent.DefaultFontSize;
+                var (w, h) = BlockRenderer.MathSize(source, size);
+                var fig = BlockRenderer.Figure(source, size);
+                return (new MathContent(source, size, w, h), fig.Ok ? "Enter to place  ·  Esc to cancel" : fig.Error ?? "", fig.Ok);
             }
         }
-        else if (_mathStatus is not null)
+    }
+
+    private void UpdateMathPreview()
+    {
+        if (_editor is null || _editKind == BlockKind.Text) return;
+        var dirty = _editPreview?.Bounds ?? RectF.Empty;
+        _editPreview = null;
+        var (content, status, ok) = PanelContent(_editor.Text);
+        if (content is not null)
+            _editPreview = _editing is not null ? _editing.WithContent(content) : Stroke.CreateBlock(content, _editOrigin, Pen.Color);
+        if (_mathStatus is not null)
         {
-            _mathStatus.Text = "Type a formula  ·  Esc to cancel";
-            _mathStatus.Foreground = new SolidColorBrush(Color.FromArgb(255, 0x8E, 0x8A, 0x84));
+            _mathStatus.Text = status;
+            _mathStatus.Foreground = new SolidColorBrush(ok ? Color.FromArgb(255, 0x8E, 0x8A, 0x84) : Color.FromArgb(255, 0xFF, 0x4D, 0x5E));
         }
         PositionEditor();
         Render();
@@ -350,8 +404,14 @@ public sealed partial class InkSurface
     {
         if (e.Key == VirtualKey.Escape)
         {
-            // Text: Esc finishes. Formula: Esc cancels the change.
-            if (_editKind == BlockKind.Math) CancelEdit(); else CommitEdit();
+            // Text: Esc finishes. Formula, calculation, plot: Esc cancels the change.
+            if (_editKind != BlockKind.Text) CancelEdit(); else CommitEdit();
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot &&
+                 Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+        {
+            CommitEdit();
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Enter && _editKind == BlockKind.Math)
@@ -400,14 +460,10 @@ public sealed partial class InkSurface
             }
             else
             {
-                string latex = _editor.Text.Trim();
-                if (latex.Length > 0)
-                {
-                    var old = existing?.Block as MathContent;
-                    float size = old?.FontSize ?? MathContent.DefaultFontSize;
-                    var (w, h) = BlockRenderer.MathSize(latex, size);
-                    content = old is not null && old.Latex == latex ? old : new MathContent(latex, size, w, h);
-                }
+                var (made, _, _) = PanelContent(_editor.Text);
+                content = made;
+                if (existing?.Block is { } prior && made is not null && SameSource(prior, made)) content = prior;
+                // A plot keeps the size it was resized to; others take their new natural size.
             }
 
             CloseEditor();
@@ -438,6 +494,14 @@ public sealed partial class InkSurface
             _committing = false;
         }
     }
+
+    private static bool SameSource(BlockContent a, BlockContent b) => (a, b) switch
+    {
+        (MathContent x, MathContent y) => x.Latex == y.Latex,
+        (CalcContent x, CalcContent y) => x.Source == y.Source,
+        (PlotContent x, PlotContent y) => x.Source == y.Source,
+        _ => false,
+    };
 
     /// <summary>Closes the box without saving the change.</summary>
     public void CancelEdit()
@@ -473,7 +537,7 @@ public sealed partial class InkSurface
     {
         if (_editor is null) return;
         float px = 1f / _view.Scale;
-        if (_editKind == BlockKind.Math)
+        if (_editKind != BlockKind.Text)
         {
             if (_editPreview is not null)
             {
@@ -594,8 +658,13 @@ public sealed partial class InkSurface
         string latex = @"\delta_{max} = \frac{P L^3}{3 E I}";
         var (mw, mh) = BlockRenderer.MathSize(latex, MathContent.DefaultFontSize);
         var formula = Stroke.CreateBlock(new MathContent(latex, MathContent.DefaultFontSize, mw, mh), at + new Vector2(0, 48), 0xFFFF7A1A);
-        Document.Add(new[] { heading, formula });
-        Document.Commit(new AddOp(new[] { heading, formula }));
+        string calcSrc = "P = 2000\nL = 1.5\nE = 200e9\nI = 8.33e-6\ndelta = P L^3 / (3 E I)\nsin(30 deg)";
+        var (cw, ch) = BlockRenderer.CalcSize(calcSrc, CalcContent.DefaultFontSize);
+        var calc = Stroke.CreateBlock(new CalcContent(calcSrc, CalcContent.DefaultFontSize, cw, ch), at + new Vector2(width + 60, 0), 0xFFEDEBE6);
+        var plot = Stroke.CreateBlock(new PlotContent("y = sin(x)\ny = x^2 / 8 - 1\nx = -2pi .. 2pi", PlotContent.DefaultWidth, PlotContent.DefaultHeight),
+            at + new Vector2(width + 60, ch + 30), 0xFFEDEBE6);
+        Document.Add(new[] { heading, formula, calc, plot });
+        Document.Commit(new AddOp(new[] { heading, formula, calc, plot }));
 
         using var target = new CanvasRenderTarget(_device, 240, 120, 96);
         using (var ds = target.CreateDrawingSession())

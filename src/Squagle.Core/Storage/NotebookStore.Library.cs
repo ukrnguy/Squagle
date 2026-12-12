@@ -270,6 +270,8 @@ public sealed partial class NotebookStore
     {
         TextContent t => t.Text,
         MathContent m => m.Latex,
+        CalcContent k => k.Source,
+        PlotContent pl => pl.Source,
         _ => null,
     };
 

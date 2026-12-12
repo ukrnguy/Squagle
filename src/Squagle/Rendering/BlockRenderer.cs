@@ -2,6 +2,7 @@ using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
+using Squagle.Calc;
 using Squagle.Formulas;
 using Squagle.Ink;
 using Windows.Foundation;
@@ -93,12 +94,143 @@ internal static class BlockRenderer
                 case PdfPageContent pp:
                     DrawPdfPage(ds, pp);
                     break;
+                case CalcContent k:
+                    DrawCalc(ds, k, s.Color.ToColor());
+                    break;
+                case PlotContent pl:
+                    DrawPlot(ds, pl, s.Color.ToColor());
+                    break;
             }
         }
         finally
         {
             ds.Transform = old;
         }
+    }
+
+    // ------------------------------------------------------------------ calculations
+
+    private static readonly Color ResultColor = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
+    private static readonly Color NoteColor = Color.FromArgb(255, 0x8E, 0x8A, 0x84);
+
+    private static CanvasTextFormat CalcFormat(float size) => new()
+    {
+        FontFamily = "Cascadia Mono, Consolas", FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
+    };
+
+    private static float TextWidth(string text, CanvasTextFormat format)
+    {
+        if (text.Length == 0) return 0;
+        using var layout = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), text, format, 100000, 1000);
+        return (float)layout.LayoutBounds.Width;
+    }
+
+    /// <summary>Size of a calculation block: inputs on the left, answers lined up on the right.</summary>
+    public static (float Width, float Height) CalcSize(string source, float fontSize)
+    {
+        var lines = Calculator.Run(source);
+        using var format = CalcFormat(fontSize);
+        float inputW = lines.Max(l => TextWidth(l.Input.TrimEnd(), format));
+        float resultW = lines.Max(l => TextWidth(CalcRight(l), format));
+        float lineH = fontSize * 1.45f;
+        return (MathF.Max(160, inputW + (resultW > 0 ? fontSize * 2 + resultW : 0)), MathF.Max(lineH, lines.Count * lineH));
+    }
+
+    private static string CalcRight(CalcLine l) => l.Result is not null ? "= " + l.Result : l.Error is not null ? "⚠ " + l.Error : "";
+
+    private static void DrawCalc(CanvasDrawingSession ds, CalcContent k, Color color)
+    {
+        var lines = Calculator.Run(k.Source);
+        using var format = CalcFormat(k.FontSize);
+        using var small = CalcFormat(k.FontSize * 0.8f);
+        float lineH = k.FontSize * 1.45f;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            float y = i * lineH;
+            bool note = l.Input.TrimStart().StartsWith('#');
+            ds.DrawText(l.Input.TrimEnd(), 0, y, note ? NoteColor : color, format);
+            if (l.Result is not null)
+            {
+                string r = "= " + l.Result;
+                ds.DrawText(r, k.Width - TextWidth(r, format), y, ResultColor, format);
+            }
+            else if (l.Error is not null)
+            {
+                string r = "⚠ " + l.Error;
+                ds.DrawText(r, k.Width - TextWidth(r, small), y + k.FontSize * 0.15f, ErrorColor, small);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ plots
+
+    private static readonly Color[] CurveColors =
+    [
+        Color.FromArgb(255, 0x5F, 0xA8, 0xF5), Color.FromArgb(255, 0xFF, 0x7A, 0x1A), Color.FromArgb(255, 0x5F, 0xD3, 0x8D),
+        Color.FromArgb(255, 0xFF, 0xC8, 0x3D), Color.FromArgb(255, 0xFF, 0x4D, 0x5E), Color.FromArgb(255, 0xC0, 0x8B, 0xF0),
+    ];
+
+    private static void DrawPlot(CanvasDrawingSession ds, PlotContent p, Color color)
+    {
+        var spec = PlotSpec.Parse(p.Source);
+        var (ymin, ymax) = spec.YRange();
+        const float left = 40, bottom = 22, top = 6, right = 8;
+        float w = MathF.Max(20, p.Width - left - right), h = MathF.Max(20, p.Height - top - bottom);
+        float X(double x) => left + (float)((x - spec.XMin) / (spec.XMax - spec.XMin) * w);
+        float Y(double y) => top + h - (float)((y - ymin) / (ymax - ymin) * h);
+        var grid = Color.FromArgb(0x40, color.R, color.G, color.B);
+        var axis = Color.FromArgb(0xB0, color.R, color.G, color.B);
+        using var label = new CanvasTextFormat { FontFamily = FontFamily, FontSize = 10, WordWrapping = CanvasWordWrapping.NoWrap };
+
+        foreach (var t in PlotSpec.Ticks(spec.XMin, spec.XMax, (int)Math.Clamp(w / 60, 3, 10)))
+        {
+            float x = X(t);
+            ds.DrawLine(x, top, x, top + h, grid, 0.6f);
+            string s = Calculator.Format(t);
+            ds.DrawText(s, x - TextWidth(s, label) / 2, top + h + 4, axis, label);
+        }
+        foreach (var t in PlotSpec.Ticks(ymin, ymax, (int)Math.Clamp(h / 40, 3, 8)))
+        {
+            float y = Y(t);
+            ds.DrawLine(left, y, left + w, y, grid, 0.6f);
+            string s = Calculator.Format(t);
+            ds.DrawText(s, left - 4 - TextWidth(s, label), y - 7, axis, label);
+        }
+        if (spec.XMin < 0 && spec.XMax > 0) ds.DrawLine(X(0), top, X(0), top + h, axis, 1f);
+        if (ymin < 0 && ymax > 0) ds.DrawLine(left, Y(0), left + w, Y(0), axis, 1f);
+        ds.DrawRectangle(left, top, w, h, grid, 0.8f);
+
+        using var clip = ds.CreateLayer(1f, new Windows.Foundation.Rect(left, top, w, h));
+        for (int i = 0; i < spec.Curves.Count; i++)
+        {
+            var c = CurveColors[i % CurveColors.Length];
+            foreach (var run in spec.Sample(spec.Curves[i], (int)Math.Clamp(w * 1.5f, 100, 1200), ymin, ymax))
+            {
+                if (run.Count < 2) continue;
+                using var builder = new CanvasPathBuilder(ds);
+                builder.BeginFigure(X(run[0].X), Y(run[0].Y));
+                for (int j = 1; j < run.Count; j++) builder.AddLine(X(run[j].X), Y(run[j].Y));
+                builder.EndFigure(CanvasFigureLoop.Open);
+                using var geo = CanvasGeometry.CreatePath(builder);
+                ds.DrawGeometry(geo, c, 1.8f, new CanvasStrokeStyle { LineJoin = CanvasLineJoin.Round });
+            }
+        }
+        float ly = top + 4;
+        if (spec.Curves.Count > 1)
+            for (int i = 0; i < spec.Curves.Count; i++, ly += 14)
+            {
+                var c = CurveColors[i % CurveColors.Length];
+                ds.FillRectangle(left + 6, ly + 5, 10, 2.5f, c);
+                ds.DrawText(spec.Curves[i].Label, left + 20, ly, color, label);
+            }
+        foreach (var e in spec.Errors.Take(3))
+        {
+            ds.DrawText("⚠ " + e, left + 6, ly, ErrorColor, label);
+            ly += 14;
+        }
+        if (spec.Curves.Count == 0 && spec.Errors.Count == 0)
+            ds.DrawText("Write a curve, e.g. y = sin(x)", left + 6, ly, NoteColor, label);
     }
 
     private static void DrawText(CanvasDrawingSession ds, TextContent t, Color color)

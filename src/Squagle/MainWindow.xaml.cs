@@ -1288,10 +1288,13 @@ public sealed partial class MainWindow : Window
         Item("Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("PDF or slides (as PDF)...", () => _ = ImportPdfFromPickerAsync());
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
+        Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
 
         var button = ChromeButton(Icon("image", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert a picture or a PDF (or drag one onto the page)");
+        return Ring(button, "Insert a picture, a PDF, a calculation or a plot");
     }
 
     private async Task InsertPictureFromFileAsync()
