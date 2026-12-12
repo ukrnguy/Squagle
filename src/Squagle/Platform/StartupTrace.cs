@@ -28,4 +28,19 @@ public static class StartupTrace
             return string.Join(", ", parts) + $" (total {last:0} ms)";
         }
     }
+
+    /// <summary>Appends this start's steps to %LOCALAPPDATA%\Squagle\startup.log (last 50 starts kept), so CI and reports can read it.</summary>
+    public static void Save()
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Squagle");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, "startup.log");
+            var lines = File.Exists(file) ? File.ReadAllLines(file).TakeLast(49).ToList() : new List<string>();
+            lines.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {Summary()}");
+            File.WriteAllLines(file, lines);
+        }
+        catch { }
+    }
 }
