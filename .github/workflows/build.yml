@@ -61,6 +61,7 @@ jobs:
           }
           "ReadyToRun: replaced $n assemblies"
           Get-ChildItem publish/Squagle-${{ matrix.platform }} -Filter *.pri | Format-Table Name, Length
+          "App icon in output: " + (Test-Path publish/Squagle-${{ matrix.platform }}/Assets/Squagle.ico)
 
       - name: Smoke test (app starts and stays up)
         if: matrix.platform == 'x64'
@@ -153,7 +154,7 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
           vpk pack --packId SquagleApp --packVersion ${{ steps.ver.outputs.version }} --packDir publish/Squagle-${{ matrix.platform }} `
-            --mainExe Squagle.exe --packTitle Squagle --runtime $rid --channel $rid --outputDir releases
+            --mainExe Squagle.exe --packTitle Squagle --runtime $rid --channel $rid --icon src/Squagle/Assets/Squagle.ico --outputDir releases
           Get-ChildItem releases | Format-Table Name, Length
 
       - name: Publish release (main only)
