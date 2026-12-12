@@ -21,6 +21,7 @@ public partial class App : Application
     {
         try
         {
+            Platform.StartupTrace.Mark("XAML ready");
             _window = new MainWindow();
             _window.Activate();
         }

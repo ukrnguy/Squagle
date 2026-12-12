@@ -1,9 +1,10 @@
 using System.Numerics;
+using Squagle.Ink;
 using Squagle.Pages;
 
 namespace Squagle.Precision;
 
-public enum ShapeKind { Line, Polyline, Arc, Triangle, Rectangle, Polygon, Circle, Ellipse }
+public enum ShapeKind { Line, Polyline, Arc, Triangle, Rectangle, Polygon, Circle, Ellipse, Arrow }
 
 /// <summary>
 /// A clean shape fitted to a rough stroke. Lines, polylines and polygons use <see cref="Vertices"/>
@@ -30,10 +31,28 @@ public sealed record ShapeFit(ShapeKind Kind, IReadOnlyList<Vector2> Vertices, V
             case ShapeKind.Ellipse:
                 return Ellipse(0, MathF.Tau, 96);
             case ShapeKind.Arc:
-                return Ellipse(StartAngle, Sweep, Math.Max(8, (int)(MathF.Abs(Sweep) / MathF.Tau * 96)));
+                return Ellipse(StartAngle, Sweep, Math.Max(12, (int)(MathF.Abs(Sweep) / MathF.Tau * 96)));
+            case ShapeKind.Arrow:
+            {
+                // Shaft, then both sides of the head drawn from the tip: one continuous path.
+                var (tail, tip) = (Vertices[0], Vertices[1]);
+                var (left, right) = ArrowHead(tail, tip);
+                return [tail, tip, left, tip, right];
+            }
             default:
                 return Vertices.ToList();
         }
+    }
+
+    public static (Vector2 Left, Vector2 Right) ArrowHead(Vector2 tail, Vector2 tip)
+    {
+        float len = Vector2.Distance(tail, tip);
+        if (len < 1e-3f) return (tip, tip);
+        var back = Vector2.Normalize(tail - tip);
+        float head = Math.Clamp(len * 0.22f, 9, 26);
+        var l = Vector2.Transform(back, Matrix3x2.CreateRotation(0.45f)) * head;
+        var r = Vector2.Transform(back, Matrix3x2.CreateRotation(-0.45f)) * head;
+        return (tip + l, tip + r);
     }
 
     private List<Vector2> Ellipse(float start, float sweep, int segments)
@@ -67,9 +86,27 @@ public static class ShapeRecognizer
         float length = PathLength(pts);
         var rs = Resample(pts, Samples);
 
-        float gap = Vector2.Distance(pts[0], pts[^1]);
-        bool closed = gap < MathF.Max(12, 0.2f * diag) && length > 1.6f * diag;
-        return closed ? RecognizeClosed(rs, diag) : RecognizeOpen(rs, diag);
+        // Closed when the pen comes back near where it started, even with a gap or an overshoot:
+        // cut the loop at its closest return to the start.
+        if (length > 1.6f * diag && ClosestReturn(rs, diag) is { } cut)
+        {
+            var loop = Resample(rs.Take(cut + 1).ToList(), Samples);
+            if (RecognizeClosed(loop, diag) is { } closedFit) return Regularize(closedFit);
+        }
+        return RecognizeOpen(rs, diag) is { } open ? Regularize(open) : null;
+    }
+
+    /// <summary>Index where the path returns closest to its start after most of its length, if close enough.</summary>
+    private static int? ClosestReturn(List<Vector2> pts, float diag)
+    {
+        int best = -1;
+        float bestD = float.MaxValue;
+        for (int i = pts.Count * 55 / 100; i < pts.Count; i++)
+        {
+            float d = Vector2.Distance(pts[i], pts[0]);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best > 0 && bestD < MathF.Max(12, 0.22f * diag) ? best : null;
     }
 
     private static ShapeFit? RecognizeOpen(List<Vector2> pts, float diag)
@@ -78,26 +115,121 @@ public static class ShapeRecognizer
         var b = pts[^1];
         float chord = Vector2.Distance(a, b);
         float maxDev = pts.Max(p => MathF.Sqrt(DistSqToLine(p, a, b)));
-        if (chord > 10 && maxDev < MathF.Max(3, 0.05f * chord))
+        if (chord > 10 && maxDev < MathF.Max(3.5f, 0.05f * chord))
             return new ShapeFit(ShapeKind.Line, [a, b]);
 
-        // Arc of a circle
+        // Circular arcs; one going nearly all the way round is a circle drawn a little short.
         if (FitCircle(pts) is { } c && c.Radius < 4 * diag)
         {
             float rms = MathF.Sqrt(pts.Average(p => Sq(Vector2.Distance(p, c.Center) - c.Radius)));
             float sweep = Sweep(pts, c.Center);
-            if (rms < 0.05f * c.Radius && MathF.Abs(sweep) > MathF.PI / 6 && MathF.Abs(sweep) < MathF.Tau * 0.92f)
+            if (rms < 0.06f * c.Radius && MathF.Abs(sweep) >= MathF.Tau * 0.83f)
+                return RecognizeClosed(pts, diag) is { Kind: ShapeKind.Circle or ShapeKind.Ellipse } round ? round : null;
+            if (rms < 0.05f * c.Radius && MathF.Abs(sweep) > MathF.PI / 6)
             {
                 var d = a - c.Center;
                 return new ShapeFit(ShapeKind.Arc, [], c.Center, c.Radius, c.Radius, 0, MathF.Atan2(d.Y, d.X), sweep);
             }
         }
 
-        // A few straight segments, like an angle bracket or a zig-zag
-        var corners = Simplify(pts, MathF.Max(4, 0.06f * diag));
-        if (corners.Count is >= 3 and <= 6 && AverageDistanceToPath(pts, corners, closed: false) < 0.02f * diag)
+        // Arrows: the head is small, so look for it with a fine tolerance.
+        foreach (float f in new[] { 0.02f, 0.03f, 0.045f })
+        {
+            var fine = DropFlatCorners(Simplify(pts, MathF.Max(2.5f, f * diag)));
+            if (Arrow(fine) is { } arrow) return arrow;
+        }
+
+        var corners = BestCorners(pts, diag, closed: false, out float error);
+        if (corners is null) return null;
+        if (corners.Count is >= 3 and <= 6 && error < 0.022f * diag && !LooksCurved(pts, corners, diag))
             return new ShapeFit(ShapeKind.Polyline, corners);
         return null;
+    }
+
+    /// <summary>tail, tip, barb, back to tip, barb: one stroke drawn as shaft then both sides of the head.</summary>
+    private static ShapeFit? Arrow(List<Vector2> c)
+    {
+        if (c.Count != 5) return null;
+        var tail = c[0]; var tip = c[1];
+        float shaft = Vector2.Distance(tail, tip);
+        if (shaft < 20 || Vector2.Distance(c[1], c[3]) > 0.15f * shaft) return null;
+        tip = (c[1] + c[3]) / 2;
+        var dir = Vector2.Normalize(tip - tail);
+        foreach (var barb in new[] { c[2], c[4] })
+        {
+            float len = Vector2.Distance(barb, tip);
+            if (len < 0.05f * shaft || len > 0.5f * shaft) return null;
+            float back = Vector2.Dot(Vector2.Normalize(barb - tip), -dir);
+            if (back < MathF.Cos(70 * MathF.PI / 180)) return null; // barbs point back along the shaft
+        }
+        float side1 = Cross(dir, c[2] - tip), side2 = Cross(dir, c[4] - tip);
+        if (side1 * side2 >= 0) return null; // one barb each side
+        return new ShapeFit(ShapeKind.Arrow, [tail, tip]);
+    }
+
+    private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+
+    /// <summary>
+    /// Corners for the simplest polyline that follows the stroke: tries several tolerances and keeps the one
+    /// with the best balance of error and number of corners.
+    /// </summary>
+    private static List<Vector2>? BestCorners(List<Vector2> pts, float diag, bool closed, out float error)
+    {
+        List<Vector2>? best = null;
+        float bestScore = float.MaxValue;
+        error = float.MaxValue;
+        foreach (float f in new[] { 0.035f, 0.05f, 0.07f, 0.09f, 0.12f })
+        {
+            var corners = closed ? SimplifyClosed(pts, MathF.Max(4, f * diag)) : DropFlatCorners(Simplify(pts, MathF.Max(4, f * diag)));
+            if (corners.Count < (closed ? 3 : 2)) continue;
+            float e = AverageDistanceToPath(pts, corners, closed);
+            float score = e / diag + 0.007f * corners.Count;
+            if (score < bestScore) { bestScore = score; best = corners; error = e; }
+        }
+        return best;
+    }
+
+    /// <summary>Open polylines: drop corners that barely turn (under 20 degrees).</summary>
+    private static List<Vector2> DropFlatCorners(List<Vector2> c)
+    {
+        for (int i = 1; i < c.Count - 1; i++)
+        {
+            var d1 = c[i] - c[i - 1]; var d2 = c[i + 1] - c[i];
+            if (d1.LengthSquared() < 1e-6f || d2.LengthSquared() < 1e-6f) continue;
+            if (Vector2.Dot(Vector2.Normalize(d1), Vector2.Normalize(d2)) > MathF.Cos(20 * MathF.PI / 180))
+            {
+                c.RemoveAt(i);
+                i--;
+            }
+        }
+        return c;
+    }
+
+    /// <summary>
+    /// A curve cut into a few straight pieces (like the bowl of a "2") is not a polyline: around each corner,
+    /// a circle fits the stroke better than the two straight pieces do.
+    /// </summary>
+    private static bool LooksCurved(List<Vector2> pts, List<Vector2> corners, float diag, bool closed = false)
+    {
+        int n = corners.Count;
+        int curved = 0, checkedCorners = 0;
+        for (int i = closed ? 0 : 1; i < (closed ? n : n - 1); i++)
+        {
+            var prev = corners[(i + n - 1) % n]; var at = corners[i]; var next = corners[(i + 1) % n];
+            // Only the stroke near this corner: within the two edges' middle halves either side of it.
+            var from = Vector2.Lerp(prev, at, 0.5f); var to = Vector2.Lerp(at, next, 0.5f);
+            var window = pts.Where(p =>
+                InkGeometry.DistanceSquaredToSegment(p, from, at) < Sq(0.05f * diag + 3) ||
+                InkGeometry.DistanceSquaredToSegment(p, at, to) < Sq(0.05f * diag + 3)).ToList();
+            if (window.Count < 8) continue;
+            checkedCorners++;
+            float straight = AverageDistanceToPath(window, new[] { from, at, to }, closed: false);
+            if (FitCircle(window) is not { } c) continue;
+            float round = window.Average(p => MathF.Abs(Vector2.Distance(p, c.Center) - c.Radius));
+            if (round < (closed ? 0.5f : 0.85f) * straight) curved++;
+        }
+        // Open strokes: any rounded corner gives it away. Closed: most corners must be rounded.
+        return closed ? checkedCorners > 0 && curved * 2 > checkedCorners : curved > 0;
     }
 
     private static ShapeFit? RecognizeClosed(List<Vector2> pts, float diag)
@@ -107,14 +239,31 @@ public static class ShapeRecognizer
 
         ShapeFit? polygon = null;
         float polygonError = float.MaxValue;
-        var corners = SimplifyClosed(loop, MathF.Max(5, 0.08f * diag));
-        if (corners.Count is >= 3 and <= 8)
+        var corners = BestCorners(loop, diag, closed: true, out float cornerError);
+        // A wobble can leave one corner too many: drop corners whose removal barely changes the fit.
+        while (corners is { Count: > 3 })
         {
-            polygonError = AverageDistanceToPath(loop, corners, closed: true);
+            int drop = -1;
+            float dropError = float.MaxValue;
+            for (int i = 0; i < corners.Count; i++)
+            {
+                var fewer = corners.Where((_, j) => j != i).ToList();
+                float fe = AverageDistanceToPath(loop, fewer, closed: true);
+                if (fe < dropError) { dropError = fe; drop = i; }
+            }
+            if (dropError > cornerError * 1.25f + 0.004f * diag) break;
+            corners.RemoveAt(drop);
+            cornerError = dropError;
+        }
+        if (corners is { Count: >= 3 and <= 8 })
+        {
+            polygonError = cornerError + 0.003f * diag * (corners.Count - 3);
+            // Many soft corners are a circle drawn as a polygon, not a polygon.
+            if (corners.Count >= 5 && LooksCurved(loop, corners, diag, closed: true)) polygonError = float.MaxValue;
             polygon = corners.Count switch
             {
                 3 => new ShapeFit(ShapeKind.Triangle, corners),
-                4 when AllRightAngles(corners, 20) => Rectangle(corners),
+                4 when AllRightAngles(corners, 22) => Rectangle(corners),
                 _ => new ShapeFit(ShapeKind.Polygon, corners),
             };
         }
@@ -127,9 +276,133 @@ public static class ShapeRecognizer
             ellipse = e.Fit;
         }
 
-        var best = polygonError <= ellipseError ? polygon : ellipse;
-        float bestError = MathF.Min(polygonError, ellipseError);
-        return best is not null && bestError < 0.035f * diag ? best : null;
+        // Sharp corners that survived the roundness test are real: give the polygon the benefit of the doubt.
+        var best = polygonError * 0.75f <= ellipseError ? polygon : ellipse;
+        float bestError = best == polygon ? polygonError : ellipseError;
+        return best is not null && bestError < 0.04f * diag ? best : null;
+    }
+
+    // ------------------------------------------------------------------ tidying
+
+    /// <summary>
+    /// Makes nearly-special shapes exactly special, the way you meant them: near-squares become squares,
+    /// near-right angles right, near-equal sides equal, near-level edges level. Only small corrections.
+    /// </summary>
+    internal static ShapeFit Regularize(ShapeFit fit)
+    {
+        const float levelTol = 6 * MathF.PI / 180;
+        switch (fit.Kind)
+        {
+            case ShapeKind.Rectangle:
+            {
+                var v = fit.Vertices;
+                float w = Vector2.Distance(v[0], v[1]), h = Vector2.Distance(v[1], v[2]);
+                if (MathF.Abs(w - h) < 0.08f * MathF.Max(w, h))
+                {
+                    var c = (v[0] + v[2]) / 2;
+                    float side = (w + h) / 2;
+                    var u = Vector2.Normalize(v[1] - v[0]) * side / 2;
+                    var n = new Vector2(-u.Y, u.X);
+                    if (Cross(v[1] - v[0], v[2] - v[1]) < 0) n = -n;
+                    return fit with { Vertices = [c - u - n, c + u - n, c + u + n, c - u + n] };
+                }
+                return fit;
+            }
+            case ShapeKind.Triangle:
+            {
+                var v = fit.Vertices.ToArray();
+                float[] sides = [Vector2.Distance(v[0], v[1]), Vector2.Distance(v[1], v[2]), Vector2.Distance(v[2], v[0])];
+                if (sides.Max() - sides.Min() < 0.08f * sides.Max())
+                    return Level(fit with { Vertices = RegularPolygon(v) }, levelTol);
+                for (int i = 0; i < 3; i++)
+                {
+                    // A corner within 8 degrees of square: move it onto the circle over the opposite side (Thales).
+                    var p = v[i]; var a = v[(i + 1) % 3]; var b = v[(i + 2) % 3];
+                    float ang = MathF.Acos(Math.Clamp(Vector2.Dot(Vector2.Normalize(a - p), Vector2.Normalize(b - p)), -1, 1));
+                    if (MathF.Abs(ang - MathF.PI / 2) < 8 * MathF.PI / 180)
+                    {
+                        var m = (a + b) / 2;
+                        float r = Vector2.Distance(a, b) / 2;
+                        v[i] = m + Vector2.Normalize(p - m) * r;
+                        // Prefer the legs level: rotate about the hypotenuse midpoint so one leg is axis-aligned if close.
+                        return LevelRightTriangle(fit with { Vertices = v }, i, levelTol);
+                    }
+                }
+                return Level(fit, levelTol);
+            }
+            case ShapeKind.Polygon:
+            {
+                var v = fit.Vertices.ToArray();
+                int n = v.Length;
+                var sides = Enumerable.Range(0, n).Select(i => Vector2.Distance(v[i], v[(i + 1) % n])).ToArray();
+                var c = new Vector2(v.Average(p => p.X), v.Average(p => p.Y));
+                var radii = v.Select(p => Vector2.Distance(p, c)).ToArray();
+                if (sides.Max() - sides.Min() < 0.15f * sides.Average() && radii.Max() - radii.Min() < 0.12f * radii.Average())
+                    return Level(fit with { Vertices = RegularPolygon(v) }, levelTol);
+                return Level(fit, levelTol);
+            }
+            default:
+                return fit;
+        }
+    }
+
+    /// <summary>A regular polygon with the same centre, mean radius and the first vertex's direction.</summary>
+    private static Vector2[] RegularPolygon(Vector2[] v)
+    {
+        int n = v.Length;
+        var c = new Vector2(v.Average(p => p.X), v.Average(p => p.Y));
+        float r = v.Average(p => Vector2.Distance(p, c));
+        float sign = 0;
+        for (int i = 0; i < n; i++) sign += Cross(v[i] - c, v[(i + 1) % n] - c);
+        float dir = MathF.Sign(sign == 0 ? 1 : sign);
+        // Average the phase of all vertices so no single sloppy corner decides the orientation.
+        float sx = 0, sy = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var d = v[i] - c;
+            float a = MathF.Atan2(d.Y, d.X) - dir * i * MathF.Tau / n;
+            sx += MathF.Cos(a * n); sy += MathF.Sin(a * n);
+        }
+        float phase0 = MathF.Atan2(sy, sx) / n;
+        // Pick the phase branch nearest the first vertex.
+        var d0 = v[0] - c;
+        float a0 = MathF.Atan2(d0.Y, d0.X);
+        float step = MathF.Tau / n;
+        phase0 += MathF.Round((a0 - phase0) / step) * step;
+        return Enumerable.Range(0, n).Select(i => c + r * new Vector2(MathF.Cos(phase0 + dir * i * step), MathF.Sin(phase0 + dir * i * step))).ToArray();
+    }
+
+    /// <summary>When any edge is within the tolerance of level or upright, turn the shape about its centre so it is exactly.</summary>
+    private static ShapeFit Level(ShapeFit fit, float tol)
+    {
+        var v = fit.Vertices;
+        float bestTurn = float.MaxValue;
+        for (int i = 0; i < v.Count; i++)
+        {
+            float a = EdgeAngle(v[i], v[(i + 1) % v.Count]);
+            float turn = MathF.Round(a / (MathF.PI / 2)) * (MathF.PI / 2) - a;
+            if (MathF.Abs(turn) < MathF.Abs(bestTurn)) bestTurn = turn;
+        }
+        if (MathF.Abs(bestTurn) > tol || MathF.Abs(bestTurn) < 1e-5f) return fit;
+        var c = new Vector2(v.Average(p => p.X), v.Average(p => p.Y));
+        var m = Matrix3x2.CreateRotation(bestTurn, c);
+        return fit with { Vertices = v.Select(p => Vector2.Transform(p, m)).ToList() };
+    }
+
+    private static ShapeFit LevelRightTriangle(ShapeFit fit, int right, float tol)
+    {
+        var v = fit.Vertices.ToArray();
+        var p = v[right];
+        float bestTurn = float.MaxValue;
+        foreach (var o in new[] { v[(right + 1) % 3], v[(right + 2) % 3] })
+        {
+            float a = EdgeAngle(p, o);
+            float turn = MathF.Round(a / (MathF.PI / 2)) * (MathF.PI / 2) - a;
+            if (MathF.Abs(turn) < MathF.Abs(bestTurn)) bestTurn = turn;
+        }
+        if (MathF.Abs(bestTurn) > tol) return fit with { Vertices = v };
+        var m = Matrix3x2.CreateRotation(bestTurn, p);
+        return fit with { Vertices = v.Select(x => Vector2.Transform(x, m)).ToList() };
     }
 
     // ------------------------------------------------------------------ snapping
@@ -165,6 +438,14 @@ public static class ShapeRecognizer
                     return fit with { Vertices = [tl, new(br.X, tl.Y), br, new(tl.X, br.Y)] };
                 }
                 return grid ? fit with { Vertices = fit.Vertices.Select(v => Snapping.ToGrid(v, paper)).ToList() } : fit;
+            }
+            case ShapeKind.Arrow:
+            {
+                var a = fit.Vertices[0];
+                var b = fit.Vertices[1];
+                if (grid) return fit with { Vertices = [Snapping.ToGrid(a, paper), Snapping.ToGrid(b, paper)] };
+                var snapped = Snapping.ToAngle(a, b);
+                return Vector2.Distance(snapped, b) < 0.1f * Vector2.Distance(a, b) ? fit with { Vertices = [a, snapped] } : fit;
             }
             case ShapeKind.Triangle:
             case ShapeKind.Polygon:
@@ -303,7 +584,7 @@ public static class ShapeRecognizer
         var corners = Simplify(rotated, eps);
         corners.RemoveAt(corners.Count - 1);
 
-        // Drop near-straight corners (under 25 degrees of turn) that RDP kept.
+        // Drop near-straight corners (under 32 degrees of turn) that RDP kept; an octagon still turns 45.
         bool changed = true;
         while (changed && corners.Count > 3)
         {
@@ -314,7 +595,7 @@ public static class ShapeRecognizer
                 var next = corners[(i + 1) % corners.Count];
                 var d1 = Vector2.Normalize(corners[i] - prev);
                 var d2 = Vector2.Normalize(next - corners[i]);
-                if (Vector2.Dot(d1, d2) > MathF.Cos(25 * MathF.PI / 180))
+                if (Vector2.Dot(d1, d2) > MathF.Cos(32 * MathF.PI / 180))
                 {
                     corners.RemoveAt(i);
                     changed = true;

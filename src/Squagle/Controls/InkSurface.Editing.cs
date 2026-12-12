@@ -32,7 +32,7 @@ public sealed partial class InkSurface
 
     // ------------------------------------------------------------------ selection
 
-    private enum SelectMode { Move, Scale, Rotate }
+    private enum SelectMode { Move, Scale, Rotate, Handle }
     private SelectMode _selMode;
     private Matrix3x2 _selMatrix = Matrix3x2.Identity;
     private Vector2 _selStart, _selAnchor, _selCenter;
@@ -85,6 +85,7 @@ public sealed partial class InkSurface
     private bool TryBeginSelectionGesture(Vector2 screen, Vector2 world, InkTool tool)
     {
         if (_selection.Count == 0 || tool == InkTool.Eraser) return false;
+        if (TryBeginHandle(screen)) return true;
         var b = SelectionFrame(4);
         if (b.IsEmpty) return false;
         var corners = FrameCorners(b);
@@ -147,6 +148,9 @@ public sealed partial class InkSurface
     {
         switch (_selMode)
         {
+            case SelectMode.Handle:
+                ContinueHandle(world);
+                break;
             case SelectMode.Move:
             {
                 var delta = world - _selStart;
@@ -183,6 +187,13 @@ public sealed partial class InkSurface
 
     private void EndSelectionGesture()
     {
+        if (_selMode == SelectMode.Handle)
+        {
+            EndHandle();
+            _selMode = SelectMode.Move;
+            SelectionChanged?.Invoke();
+            return;
+        }
         var m = _selMatrix;
         _selMatrix = Matrix3x2.Identity;
         _guides.Clear();
@@ -204,6 +215,12 @@ public sealed partial class InkSurface
         bool transforming = _gesture == Gesture.MoveSelection;
         var m = transforming ? _selMatrix : Matrix3x2.Identity;
 
+        if (transforming && _selMode == SelectMode.Handle)
+        {
+            DrawHandlePreview(ds);
+            DrawShapeHandles(ds);
+            return;
+        }
         if (transforming)
         {
             var old = ds.Transform;
@@ -233,11 +250,13 @@ public sealed partial class InkSurface
             if (g.Vertical) ds.DrawLine(g.At, g.Start, g.At, g.End, Yellow, px, Dashed);
             else ds.DrawLine(g.Start, g.At, g.End, g.At, Yellow, px, Dashed);
         }
+        if (!transforming) DrawShapeHandles(ds);
     }
 
     /// <summary>Angle while rotating a selection, drawn in screen space.</summary>
     private void DrawSelectionLabel(CanvasDrawingSession ds)
     {
+        DrawShapeLabel(ds);
         if (float.IsNaN(_selAngle) || _gesture != Gesture.MoveSelection) return;
         var at = _view.ToScreen(_selCenter);
         float deg = -_selAngle * 180 / MathF.PI;
@@ -362,32 +381,12 @@ public sealed partial class InkSurface
         _holdTimer.Start();
     }
 
-    private void OnHold()
-    {
-        if (_gesture != Gesture.Ink || _wet is null || _snapped is not null || _wet.Points.Count < 2) return;
-        var fit = ShapeRecognizer.Recognize(_wet.Points.Select(p => p.Position).ToList());
-        if (fit is null) return;
-        _snapped = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
-        _predicted = null;
-        Diagnostics.Log($"Held still: snapped to {fit.Kind.ToString().ToLowerInvariant()}");
-        Render();
-    }
+    private void OnHold() => SnapHeldStroke();
 
-    /// <summary>After a line snaps, its end keeps following the pen (on the grid, or at 15 degree steps).</summary>
-    private void UpdateSnappedLine(Vector2 world)
-    {
-        if (_snapped is not { Kind: ShapeKind.Line } line) return;
-        var a = line.Vertices[0];
-        var b = SnapToGrid ? Snapping.ToGrid(world, _settings) : Snapping.ToAngle(a, world);
-        if (!SnapToGrid && Vector2.Distance(b, world) > 0.1f * Vector2.Distance(a, world)) b = world;
-        if (Vector2.Distance(a, b) < 1) return;
-        _snapped = line with { Vertices = [a, b] };
-    }
-
-    private Stroke BuildShape(Stroke freehand, ShapeFit fit)
+    private Stroke BuildShape(Stroke freehand, ShapeFit fit, bool keepWidth = false)
     {
         float pressure = freehand.Points.Average(p => p.Pressure);
-        float width = freehand.IsHighlighter ? freehand.Width : Stroke.WidthFor(freehand.Width, false, pressure);
+        float width = keepWidth || freehand.IsHighlighter ? freehand.Width : Stroke.WidthFor(freehand.Width, false, pressure);
         var shape = new Stroke(freehand.Color, width, freehand.IsHighlighter, isShape: true);
         foreach (var p in fit.Outline()) shape.Add(new InkPoint(p.X, p.Y, 0.5f));
         return shape;
@@ -409,6 +408,7 @@ public sealed partial class InkSurface
         {
             InkRenderer.DrawPoints(ds, pts, color, width, true, null);
         }
+        DrawHints(ds);
     }
 
     // ------------------------------------------------------------------ pixel eraser
