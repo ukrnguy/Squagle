@@ -15,9 +15,12 @@ Built so far:
   and a ruler and protractor that pen strokes follow.
 - **M3, text, LaTeX and pictures** (done): typed text boxes, LaTeX formulas with a live preview,
   pictures from files, the camera, the clipboard or drag and drop.
-- **M4, notebooks, tabs, PDF and search** (this build): several notebooks with sections and pages, page
+- **M4, notebooks, tabs, PDF and search** (done): several notebooks with sections and pages, page
   tabs on the left rail, more paper patterns and page layouts, PDF and slide import to write on, and
   search over titles, tags, typed text, formulas and PDF text.
+- **M5, export, backups, settings and installer** (this build): PDF export with vector ink and print
+  colours, PNG export, .squagle archives, automatic daily and weekly backups, a settings screen, and
+  Setup.exe with updates from GitHub releases.
 
 ## What it does
 
@@ -42,6 +45,7 @@ Built so far:
 | Tab rail (left) | One tab per open page, grouped by notebook with its colour as a thin spine. Tap to switch; hover shows the close button; the yellow dot means changes are being saved. The arrow button narrows the rail to thumbnails. |
 | Library button (top of the rail, or Ctrl+L) | Notebooks, sections and pages: new, rename, reorder, move, tags, colour, delete. Tap a page to open it here; Ctrl+tap or "Open in new tab" opens a new tab. |
 | Search box (or Ctrl+K) | Searches every notebook: page titles, #tags, typed text, LaTeX and the text of imported PDFs. Tap a result to jump to it. |
+| Export button (next to Insert) | Export the page as PDF (ink stays vector; light paper and dark ink for printing) or the current sheet as PNG; save or open .squagle files; back up now; settings |
 | Insert > PDF, or drop a PDF on the page | The PDF becomes a new page after this one, one sheet per PDF page, ready to write on. Slides: save them as PDF first. |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
@@ -49,7 +53,7 @@ Keyboard: `Ctrl+Z` undo, `Ctrl+Y` redo, `P` white pen, `H` highlighter, `E` eras
 `G` show or hide the paper pattern, `S` snap to grid, `R` ruler, `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copy, cut,
 paste, `Ctrl+D` duplicate, `Ctrl+A` select all, `Delete` delete selection, `Esc` close wheel / clear selection,
 `Ctrl+0` straighten and fit the page, `Ctrl+K` or `Ctrl+F` search, `Ctrl+T` new page, `Ctrl+W` close tab,
-`Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab, `Ctrl+L` library, `F11` full screen, `F12` show or hide the test panel.
+`Ctrl+Tab` / `Ctrl+Shift+Tab` next / previous tab, `Ctrl+L` library, `Ctrl+P` export PDF, `Ctrl+,` settings, `F11` full screen, `F12` show or hide the test panel.
 
 ## Where your notes are
 
@@ -61,13 +65,23 @@ because sync tools can corrupt a database that is open. Every change is written 
 a second, on a background thread, so a crash loses at most the last moment of ink. The undo history is
 saved with the ink (up to 2,000 steps per page).
 
+**Backups**: about 20 seconds after start and then every hour, any notebook without a copy for today is
+copied to `Documents\Squagle\Backups\Daily\<date>` and `...\Weekly\<year-week>`. The newest 14 days and 8
+weeks are kept (change it in Settings). **Settings** are in `%LOCALAPPDATA%\Squagle\settings.json`.
+
 The **test panel** (bottom left) shows what the pen reports live, draw time, pan and zoom frame times,
 tile cache use, save timing and start-up time. **Copy report** puts a summary on the clipboard to paste
 back into the project.
 
 ## Run it
 
-### Option A: download the ready-made build (no installs)
+### Option A: download the ready-made build
+
+**Installer**: from the newest green **Build** run download **Squagle-Setup-x64**, unzip, run the Setup
+exe (SmartScreen: **More info > Run anyway**; it's unsigned). It installs per user (no admin), adds a Start
+menu entry and can update itself from the repository's Releases (see Settings > Updates).
+
+**Zip, no install**:
 
 1. Open the repository's **Actions** tab on GitHub, click the newest green **Build** run.
 2. Under **Artifacts**, download **Squagle-x64** (Intel or AMD laptops, which includes the HP OmniBook

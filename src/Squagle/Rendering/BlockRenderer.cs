@@ -328,4 +328,51 @@ internal static class BlockRenderer
         Bitmaps.Clear();
         PdfOrder.Clear();
     }
+
+    /// <summary>
+    /// The picture or PDF page a block shows, loaded and ready now (export can't wait for lazy loading).
+    /// Pictures come from the shared cache when possible; PDF pages are rendered at twice their size and
+    /// belong to the caller. Null for text, formulas and missing files.
+    /// </summary>
+    public static async Task<CanvasBitmap?> LoadForExportAsync(CanvasDevice device, BlockContent? block)
+    {
+        try
+        {
+            switch (block)
+            {
+                case ImageContent i:
+                    if (Bitmaps.TryGetValue(i.AssetId, out var cached) && cached.Device == device) return cached;
+                    var bytes = Assets?.Load(i.AssetId);
+                    if (bytes is null) return null;
+                    using (var stream = new InMemoryRandomAccessStream())
+                    {
+                        await stream.WriteAsync(bytes.AsBuffer());
+                        stream.Seek(0);
+                        var bitmap = await CanvasBitmap.LoadAsync(device, stream);
+                        Bitmaps[i.AssetId] = bitmap;
+                        return bitmap;
+                    }
+                case PdfPageContent p:
+                    var doc = await GetPdfAsync(p.AssetId);
+                    if (doc is null || p.PageIndex >= doc.PageCount) return null;
+                    using (var page = doc.GetPage((uint)p.PageIndex))
+                    using (var stream = new InMemoryRandomAccessStream())
+                    {
+                        await page.RenderToStreamAsync(stream, new Windows.Data.Pdf.PdfPageRenderOptions
+                        {
+                            DestinationWidth = (uint)Math.Clamp(p.Width * 2, 200, 4000),
+                        });
+                        stream.Seek(0);
+                        return await CanvasBitmap.LoadAsync(device, stream, 192);
+                    }
+                default:
+                    return null;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"Export: block image failed: {ex.Message}");
+            return null;
+        }
+    }
 }

@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         ["text"] = ["M4.5,5 H15.5 M10,5 V16 M8,16 H12"],
         ["library"] = ["M3.5,3.5 H6.5 V16.5 H3.5 Z M8,3.5 H11 V16.5 H8 Z M12.5,4.5 L15.4,3.8 L17.8,15.5 L14.9,16.2 Z"],
         ["plus"] = ["M10,4 V16 M4,10 H16"],
+        ["export"] = ["M10,3 V12 M6.5,6.5 L10,3 L13.5,6.5", "M4,10.5 V16.5 H16 V10.5"],
         ["collapse"] = ["M12,5 L7,10 L12,15 M16,5 V15"],
         ["expand"] = ["M8,5 L13,10 L8,15 M4,5 V15"],
         ["more"] = ["M5,10 H5.2 M10,10 H10.2 M15,10 H15.2"],
@@ -182,6 +183,7 @@ public sealed partial class MainWindow : Window
         ApplyPosture();
         ApplyEffects(true);
         UpdateToolVisuals();
+        InitSettings();
     }
 
     private void BuildLayout()
@@ -449,6 +451,7 @@ public sealed partial class MainWindow : Window
         left.Children.Add(BuildRulerButton());
         left.Children.Add(Divider());
         left.Children.Add(BuildInsertButton());
+        left.Children.Add(BuildExportButton());
         left.Children.Add(ActionButton("plot", "Plot", null));
         left.Children.Add(ActionButton("calc", "Calculator", null));
         Grid.SetColumn(left, 0);
@@ -539,8 +542,8 @@ public sealed partial class MainWindow : Window
     {
         double w = TopBarGrid.ActualWidth;
         double target = _tablet ? 44 : 40;
-        // 18 ribbon buttons, 4 dividers, bar padding, then the two centre buttons and spacing.
-        double free = w - 18 * (target + 2) - 4 * 13 - 16 - 2 * (target + 2) - 24;
+        // 19 ribbon buttons, 4 dividers, bar padding, then the two centre buttons and spacing.
+        double free = w - 19 * (target + 2) - 4 * 13 - 16 - 2 * (target + 2) - 24;
         _centerTitle.Visibility = free > 400 ? Visibility.Visible : Visibility.Collapsed;
         bool wideSearch = free > 230;
         foreach (var child in _searchLabel.Children.Skip(1))
@@ -1352,6 +1355,8 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => _ = CycleTabAsync(1));
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
         Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
+        Accel(VirtualKey.P, VirtualKeyModifiers.Control, () => _ = ExportPdfAsync());
+        Accel((VirtualKey)188, VirtualKeyModifiers.Control, () => _ = OpenSettingsAsync()); // Ctrl+, (VK_OEM_COMMA)
         Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);
     }
 
