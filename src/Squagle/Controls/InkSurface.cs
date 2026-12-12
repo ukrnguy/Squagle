@@ -974,7 +974,7 @@ public sealed partial class InkSurface : Grid
             switch (_gesture)
             {
                 case Gesture.Ink when _wet is not null && _snapped is not null:
-                    UpdateSnappedLine(world);
+                    UpdateSnappedShape(world);
                     break;
                 case Gesture.Ink when _wet is not null:
                 {
@@ -1006,6 +1006,13 @@ public sealed partial class InkSurface : Grid
         Diagnostics.CountPoints(added);
         UpdatePrediction();
         Render();
+    }
+
+    private float LassoLength()
+    {
+        float l = 0;
+        for (int i = 1; i < _lasso.Count; i++) l += Vector2.Distance(_lasso[i - 1], _lasso[i]);
+        return l;
     }
 
     private InkPoint Sample(Vector2 world, PointerPoint p)
@@ -1045,6 +1052,9 @@ public sealed partial class InkSurface : Grid
                 var snapped = _snapped;
                 _wet = null;
                 _snapped = null;
+                _hints.Clear();
+                _snapBase = null;
+                if (snapped is not null && TryMergeArrowHead(snapped, stroke)) break;
                 Document.Add(stroke);
                 Document.Commit(new AddOp(new[] { stroke }));
                 if (snapped is not null)
@@ -1059,6 +1069,9 @@ public sealed partial class InkSurface : Grid
             }
             case Gesture.Erase:
                 EndErase();
+                break;
+            case Gesture.Lasso when _lasso.Count > 0 && LassoLength() * _view.Scale < 6:
+                if (!TapSelect(_lasso[0])) ClearSelection();
                 break;
             case Gesture.Lasso:
                 Select(Document.Strokes.Where(s => InkGeometry.IsLassoed(s, _lasso)));

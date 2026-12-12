@@ -17,6 +17,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        Platform.StartupTrace.Mark("runtime");
         try
         {
             VelopackApp.Build().Run();
@@ -26,6 +27,7 @@ public static class Program
             App.LogCrash("installer hooks", ex);
         }
 
+        Platform.StartupTrace.Mark("installer check");
         XamlCheckProcessRequirements();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(p =>

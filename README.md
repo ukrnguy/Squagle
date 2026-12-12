@@ -18,9 +18,12 @@ Built so far:
 - **M4, notebooks, tabs, PDF and search** (done): several notebooks with sections and pages, page
   tabs on the left rail, more paper patterns and page layouts, PDF and slide import to write on, and
   search over titles, tags, typed text, formulas and PDF text.
-- **M5, export, backups, settings and installer** (this build): PDF export with vector ink and print
+- **M5, export, backups, settings and installer** (done): PDF export with vector ink and print
   colours, PNG export, .squagle archives, automatic daily and weekly backups, a settings screen, and
   Setup.exe with updates from GitHub releases.
+- **Smart shapes** (this build): reliable hold-to-snap for lines, arrows, polygons, circles, ellipses and
+  arcs; size the shape while the pen is still down; new shapes bind to corners, midpoints, centres, edges,
+  tangents and parallel or perpendicular lines; handles and line thickness to edit finished shapes.
 
 ## What it does
 

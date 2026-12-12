@@ -42,9 +42,14 @@ public sealed partial class MainWindow
         _backupTimer.Start();
         // First backup a little after start, so it never slows opening the last page.
         var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-        once.Tick += (_, _) => { once.Stop(); _ = RunBackupsAsync(force: false, quiet: true); };
+        once.Tick += (_, _) =>
+        {
+            once.Stop();
+            _ = RunBackupsAsync(force: false, quiet: true);
+            // The update check waits too: it never competes with opening the page.
+            if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(quiet: true);
+        };
         once.Start();
-        if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(quiet: true);
         var args = Environment.GetCommandLineArgs();
         int at = Array.IndexOf(args, "--export-pdf");
         if (at >= 0 && at + 1 < args.Length)

@@ -1,0 +1,315 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Microsoft.Graphics.Canvas;
+using Squagle.Ink;
+using Squagle.Precision;
+using Squagle.Rendering;
+using Windows.UI;
+
+namespace Squagle.Controls;
+
+/// <summary>
+/// Smart shapes: after a stroke snaps, keep the pen down to size it; it binds to the shapes already there
+/// (corners, edges, centres, tangents, parallel and perpendicular); a selected shape shows handles to edit it.
+/// </summary>
+public sealed partial class InkSurface
+{
+    /// <summary>How far a corner or end is pulled onto another shape, in screen DIPs.</summary>
+    private const float BindPixels = 12;
+
+    private static readonly ConditionalWeakTable<Stroke, ShapeFit> s_shapes = new();
+    private Vector2 _snapGrab;
+    private ShapeFit? _snapBase;
+    private List<BindHint> _hints = new();
+
+    // handle editing
+    private int _handleIndex = -1;
+    private ShapeFit? _handleBase, _handleFit;
+    private Stroke? _handleStroke;
+
+    /// <summary>The exact shape behind a shape stroke (rebuilt from its outline once, then remembered).</summary>
+    internal static ShapeFit? ShapeOf(Stroke s)
+    {
+        if (!s.IsShape || s.IsBlock) return null;
+        if (s_shapes.TryGetValue(s, out var fit)) return fit;
+        fit = ShapeTools.FromOutline(s.Points.Select(p => p.Position).ToList());
+        if (fit is not null) s_shapes.AddOrUpdate(s, fit);
+        return fit;
+    }
+
+    private float BindTolerance => BindPixels / _view.Scale;
+
+    /// <summary>Shapes on the page near <paramref name="area"/>, for binding. Plain ink is never a target.</summary>
+    private List<ShapeFit> NearbyShapes(RectF area, Stroke? except = null)
+    {
+        var list = new List<ShapeFit>();
+        var near = area.Inflate(BindTolerance * 2);
+        foreach (var s in Document.Strokes)
+        {
+            if (!s.IsShape || s == except || !s.Bounds.Intersects(near)) continue;
+            if (ShapeOf(s) is { } f) list.Add(f);
+            if (list.Count >= 200) break;
+        }
+        return list;
+    }
+
+    private static RectF AreaOf(ShapeFit f) => RectF.Bounds(f.Outline().ToArray());
+
+    /// <summary>Grid and angle snapping, then binding to nearby shapes, which wins when it applies.</summary>
+    private ShapeFit Settle(ShapeFit fit, Stroke? except = null, int? onlyHandle = null)
+    {
+        var (bound, hints) = ShapeBinder.Bind(fit, NearbyShapes(AreaOf(fit), except), BindTolerance, onlyHandle);
+        _hints = hints;
+        return bound;
+    }
+
+    /// <summary>The pen held still: recognise, tidy, bind. The pen stays down, so the shape can still be sized.</summary>
+    private void SnapHeldStroke()
+    {
+        if (_gesture != Gesture.Ink || _wet is null || _snapped is not null || _wet.Points.Count < 2) return;
+        var fit = ShapeRecognizer.Recognize(_wet.Points.Select(p => p.Position).ToList());
+        if (fit is null) return;
+        fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
+        _snapGrab = _wet.Points[^1].Position;
+        _snapBase = fit;
+        _snapped = Settle(fit);
+        _predicted = null;
+        Diagnostics.Log($"Held still: snapped to {fit.Kind.ToString().ToLowerInvariant()}{(_hints.Count > 0 ? ", bound: " + string.Join(", ", _hints.Select(h => h.Kind)) : "")}");
+        Render();
+    }
+
+    /// <summary>After the snap, moving the pen sizes the shape; it keeps snapping and binding as it goes.</summary>
+    private void UpdateSnappedShape(Vector2 world)
+    {
+        if (_snapBase is null) return;
+        if (Vector2.Distance(world, _snapGrab) * _view.Scale < 3) return; // a trembling hand doesn't change it
+        var fit = ShapeTools.Resize(_snapBase, _snapGrab, world);
+        if (fit.Kind is ShapeKind.Line or ShapeKind.Arrow)
+        {
+            var a = fit.Vertices[0];
+            var b = SnapToGrid ? Snapping.ToGrid(world, _settings) : Snapping.ToAngle(a, world);
+            if (!SnapToGrid && Vector2.Distance(b, world) > 0.1f * Vector2.Distance(a, world)) b = world;
+            if (Vector2.Distance(a, b) < 1) return;
+            fit = fit with { Vertices = [a, b] };
+        }
+        else if (fit.Kind is ShapeKind.Rectangle or ShapeKind.Circle or ShapeKind.Ellipse)
+        {
+            fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid);
+        }
+        _snapped = Settle(fit);
+    }
+
+    /// <summary>
+    /// A small "V" drawn at the end of a line shape turns it into an arrow (shaft first, head second, like on paper).
+    /// Returns true when it did, so the V isn't kept as a separate shape.
+    /// </summary>
+    private bool TryMergeArrowHead(ShapeFit v, Stroke freehand)
+    {
+        if (v.Kind != ShapeKind.Polyline || v.Vertices.Count != 3) return false;
+        var apex = v.Vertices[1];
+        float barbs = (Vector2.Distance(apex, v.Vertices[0]) + Vector2.Distance(apex, v.Vertices[2])) / 2;
+        foreach (var s in Enumerable.Reverse(Document.Strokes))
+        {
+            if (ShapeOf(s) is not { Kind: ShapeKind.Line } line) continue;
+            for (int end = 0; end < 2; end++)
+            {
+                var tip = line.Vertices[end];
+                var tail = line.Vertices[1 - end];
+                float shaft = Vector2.Distance(tip, tail);
+                if (Vector2.Distance(tip, apex) > MathF.Max(BindTolerance * 1.5f, 0.12f * shaft) || barbs > 0.6f * shaft) continue;
+                // Barbs must point back along the shaft, one each side.
+                var dir = Vector2.Normalize(tip - tail);
+                var b1 = v.Vertices[0] - apex; var b2 = v.Vertices[2] - apex;
+                if (Vector2.Dot(Vector2.Normalize(b1), -dir) < 0.2f || Vector2.Dot(Vector2.Normalize(b2), -dir) < 0.2f) continue;
+                if ((dir.X * b1.Y - dir.Y * b1.X) * (dir.X * b2.Y - dir.Y * b2.X) >= 0) continue;
+                var arrow = new ShapeFit(ShapeKind.Arrow, [tail, tip]);
+                var shape = BuildShape(s, arrow, keepWidth: true);
+                Document.Remove(s);
+                Document.Add(shape);
+                Document.Commit(new ReplaceOp(new[] { s }, new[] { shape }));
+                Diagnostics.Log("Arrow head added to a line");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    private static readonly Microsoft.Graphics.Canvas.Text.CanvasTextFormat HintText =
+        new() { FontSize = 11, FontFamily = "Segoe UI", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+
+    /// <summary>Markers for what the shape bound to, in page space, sized for the screen.</summary>
+    private void DrawHints(CanvasDrawingSession ds)
+    {
+        float px = 1f / _view.Scale;
+        foreach (var h in _hints)
+        {
+            switch (h.Kind)
+            {
+                case BindKind.Vertex:
+                case BindKind.Midpoint:
+                case BindKind.Center:
+                case BindKind.Concentric:
+                    ds.FillCircle(h.At, 3.5f * px, Orange);
+                    ds.DrawCircle(h.At, 7f * px, Orange, 1.2f * px);
+                    break;
+                default:
+                    ds.DrawCircle(h.At, 5f * px, Orange, 1.4f * px);
+                    break;
+            }
+            string? label = h.Kind switch
+            {
+                BindKind.Tangent => "tangent",
+                BindKind.Perpendicular => "⊥",
+                BindKind.Parallel => "∥",
+                BindKind.Concentric => "concentric",
+                BindKind.EqualRadius => "same r",
+                BindKind.Midpoint => "midpoint",
+                BindKind.Center => "centre",
+                _ => null,
+            };
+            if (label is null) continue;
+            var old = ds.Transform;
+            var at = Vector2.Transform(h.At, old);
+            ds.Transform = Matrix3x2.Identity;
+            ds.DrawText(label, at.X + 9, at.Y - 18, Orange, HintText);
+            ds.Transform = old;
+        }
+    }
+
+    /// <summary>The size of the shape being drawn or edited, next to the pen, in screen space.</summary>
+    private void DrawShapeLabel(CanvasDrawingSession ds)
+    {
+        var fit = _gesture == Gesture.Ink ? _snapped : _handleFit;
+        if (fit is null) return;
+        var at = _view.ToScreen(_gesture == Gesture.Ink && _wet is not null && _lastPenScreen != default ? _view.ToWorld(_lastPenScreen) : AreaCentre(fit));
+        DrawPill(ds, at + new Vector2(0, -42), ShapeTools.Measure(fit));
+    }
+
+    private static Vector2 AreaCentre(ShapeFit f)
+    {
+        var b = AreaOf(f);
+        return new Vector2(b.X + b.Width / 2, b.Y);
+    }
+
+    private void DrawShapeHandles(CanvasDrawingSession ds)
+    {
+        if (_selection.Count != 1) return;
+        var fit = _handleFit ?? ShapeOf(_selection[0]);
+        if (fit is null) return;
+        float px = 1f / _view.Scale;
+        foreach (var p in ShapeTools.Handles(fit))
+        {
+            ds.FillCircle(p, 6f * px, PaperRenderer.Paper);
+            ds.DrawCircle(p, 6f * px, Yellow, 1.6f * px);
+        }
+    }
+
+    // ------------------------------------------------------------------ editing a finished shape
+
+    /// <summary>Pen down on a handle of the one selected shape: drag it to reshape.</summary>
+    private bool TryBeginHandle(Vector2 screen)
+    {
+        if (_selection.Count != 1 || ShapeOf(_selection[0]) is not { } fit) return false;
+        var handles = ShapeTools.Handles(fit);
+        for (int i = 0; i < handles.Count; i++)
+        {
+            if (Vector2.Distance(_view.ToScreen(handles[i]), screen) >= HandleHit) continue;
+            _handleIndex = i;
+            _handleBase = fit;
+            _handleFit = fit;
+            _handleStroke = _selection[0];
+            _selMode = SelectMode.Handle;
+            _selMatrix = Matrix3x2.Identity;
+            _gesture = Gesture.MoveSelection;
+            Diagnostics.Gesture = "Editing a shape";
+            HideSelectionForMove();
+            Render();
+            return true;
+        }
+        return false;
+    }
+
+    private void ContinueHandle(Vector2 world)
+    {
+        if (_handleBase is null) return;
+        var to = SnapToGrid ? Snapping.ToGrid(world, _settings) : world;
+        var fit = ShapeTools.MoveHandle(_handleBase, _handleIndex, to);
+        int? only = fit.Kind switch
+        {
+            ShapeKind.Circle or ShapeKind.Ellipse or ShapeKind.Arc => _handleIndex,
+            ShapeKind.Rectangle => null, // rigid: the whole edited rectangle may slide onto a target
+            _ => _handleIndex,
+        };
+        _handleFit = fit.Kind == ShapeKind.Rectangle ? fit : Settle(fit, _handleStroke, only);
+        if (fit.Kind == ShapeKind.Rectangle) _hints.Clear();
+    }
+
+    private void EndHandle()
+    {
+        var old = _handleStroke;
+        var fit = _handleFit;
+        _handleStroke = null;
+        _handleFit = null;
+        _handleBase = null;
+        _handleIndex = -1;
+        _hints.Clear();
+        ShowHidden();
+        if (old is null || fit is null || fit == ShapeOf(old)) return;
+        var shape = BuildShape(old, fit, keepWidth: true);
+        Document.Remove(old);
+        Document.Add(shape);
+        Document.Commit(new ReplaceOp(new[] { old }, new[] { shape }));
+        Select(new[] { shape });
+    }
+
+    private void DrawHandlePreview(CanvasDrawingSession ds)
+    {
+        if (_handleFit is null || _handleStroke is null) return;
+        var pts = _handleFit.Outline().Select(p => new InkPoint(p.X, p.Y, 0.5f)).ToList();
+        var color = _handleStroke.Color.ToColor();
+        if (_handleStroke.IsHighlighter)
+            using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
+                InkRenderer.DrawPoints(ds, pts, color, _handleStroke.Width, true, null);
+        else
+            InkRenderer.DrawPoints(ds, pts, color, _handleStroke.Width, true, null);
+        DrawHints(ds);
+    }
+
+    // ------------------------------------------------------------------ selecting and properties
+
+    /// <summary>A tap with the lasso selects what is under it, so a shape can be picked without circling it.</summary>
+    private bool TapSelect(Vector2 world)
+    {
+        float r = 8 / _view.Scale;
+        foreach (var s in Enumerable.Reverse(Document.Strokes))
+        {
+            bool hit = s.IsBlock ? InkGeometry.HitBlock(s, world, r) : InkGeometry.HitStroke(s, world, r);
+            if (!hit) continue;
+            Select(new[] { s });
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Line thickness of the selected ink and shapes (in page DIPs, before pressure).</summary>
+    public void RewidthSelection(float width)
+    {
+        var old = _selection.Where(s => !s.IsBlock && MathF.Abs(s.Width - width) > 0.01f).ToList();
+        if (old.Count == 0) return;
+        var replaced = old.Select(s =>
+        {
+            var copy = new Stroke(s.Color, width, s.IsHighlighter, s.IsShape);
+            copy.AddRange(s.Points);
+            return copy;
+        }).ToList();
+        Document.Remove(old);
+        Document.Add(replaced);
+        Document.Commit(new ReplaceOp(old, replaced));
+        var keep = _selection.Except(old).Concat(replaced).ToList();
+        Select(keep);
+    }
+
+    public float? SelectionWidth => _selection.FirstOrDefault(s => !s.IsBlock)?.Width;
+}

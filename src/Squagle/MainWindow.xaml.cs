@@ -148,6 +148,7 @@ public sealed partial class MainWindow : Window
         titleBar.ButtonPressedBackgroundColor = C(0xFF2A2A2E);
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
 
+        Platform.StartupTrace.Mark("layout");
         LogoBox.Child = BuildLogo();
         BuildTopBar();
         BuildHud();
@@ -163,9 +164,12 @@ public sealed partial class MainWindow : Window
         Surface.FirstCompleteFrame += () =>
         {
             _startupMs = (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+            Platform.StartupTrace.Mark("first frame");
             Surface.Diagnostics.Log($"Start to last page: {_startupMs:0} ms");
         };
+        Platform.StartupTrace.Mark("window");
         OpenNotebook();
+        Platform.StartupTrace.Mark("notebook");
         Closed += (_, _) => CloseNotebook();
         // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
         if (Environment.GetCommandLineArgs().Contains("--sample-blocks") && !Surface.Document.Strokes.Any(s => s.IsBlock))
@@ -184,6 +188,7 @@ public sealed partial class MainWindow : Window
         ApplyEffects(true);
         UpdateToolVisuals();
         InitSettings();
+        Platform.StartupTrace.Mark("settings");
     }
 
     private void BuildLayout()
@@ -838,6 +843,7 @@ public sealed partial class MainWindow : Window
             $"pen buttons swapped {(Surface.SwapPenButtons ? "yes" : "no")}\n" +
             $"Strokes on page: {Surface.Document.Strokes.Count}, paper {Surface.Settings.Layout} / {Surface.Settings.Pattern} / {Surface.Settings.Size}\n" +
             $"Start to last page: {(double.IsNaN(_startupMs) ? "not measured" : $"{_startupMs:0} ms")}, notebook read in {_store?.LastLoadMs ?? 0:0} ms\n" +
+            $"Start steps (ms): {Platform.StartupTrace.Summary()}\n" +
             $"Saving: {SaveLine()}\n" +
             $"Notebook file: {_store?.FilePath ?? _storeStatus}";
         var package = new DataPackage();
@@ -1133,6 +1139,23 @@ public sealed partial class MainWindow : Window
             swatches.Children.Add(swatch);
         }
         colour.Flyout = flyout;
+        var thickness = TextButton("Thickness", "Line thickness", () => { });
+        var widths = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var widthFlyout = new Flyout { Content = widths };
+        foreach (var (name, w) in new[] { ("Fine", 1.2f), ("Thin", 2f), ("Medium", 3f), ("Thick", 5f), ("Bold", 8f) })
+        {
+            var b = new Button
+            {
+                Width = 44, Height = 40, Padding = new Thickness(0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(0),
+                Content = new Rectangle { Width = 26, Height = Math.Max(1, w), Fill = B(TextColor), RadiusX = w / 2, RadiusY = w / 2 },
+            };
+            Neutralize(b);
+            ToolTipService.SetToolTip(b, name);
+            AutomationProperties.SetName(b, name);
+            b.Click += (_, _) => { Surface.RewidthSelection(w); widthFlyout.Hide(); };
+            widths.Children.Add(b);
+        }
+        thickness.Flyout = widthFlyout;
         TextButton("Delete", "Delete (Del)", () => Surface.DeleteSelection());
 
         return new Border
