@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var search = new TextBox { PlaceholderText = "Search: roller, spring, circle...", FontSize = 13, IsHandwritingViewEnabled = false };
+        var search = new TextBox { PlaceholderText = "Search: roller, spring, circle...", FontSize = 13 };
         root.Children.Add(search);
 
         var body = new Grid { ColumnSpacing = 8 };

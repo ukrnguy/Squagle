@@ -65,7 +65,7 @@ Goal: pens, exact shape values, the shape menu and Home work by pen without the 
    Set a pen to 100%: it varies as much as before v0.13.
 3. **Properties chip**: select one shape. A chip beside the selection bar shows "r 12.0 mm" or "L 42.0 mm · 30°".
 4. **Properties panel**: tap the chip. Type 12 mm for a circle's radius and press Enter: its printed radius
-   (PDF export) is 12 mm. The − and + buttons step 1 mm or 5°. The handwriting panel doesn't pop up by itself.
+   (PDF export) is 12 mm. The − and + buttons step 1 mm or 5°.
 5. **Locks**: lock the radius, drag the circle's handle: it stays 12 mm. Lock a line's length and drag one end:
    the line swings about the other end at the same length.
 6. **Style**: set a rectangle to dashed, then hatched fill. It shows on the page and in an exported PDF.

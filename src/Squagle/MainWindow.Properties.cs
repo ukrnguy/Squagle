@@ -189,7 +189,7 @@ public sealed partial class MainWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock { Text = p.Label, FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center });
 
-        var box = new TextBox { Text = ShapeProperties.Format(p), FontSize = 12, MinWidth = 0, IsHandwritingViewEnabled = false };
+        var box = new TextBox { Text = ShapeProperties.Format(p), FontSize = 12, MinWidth = 0 };
         void Apply()
         {
             if (ShapeProperties.Parse(p, box.Text) is { } v)
@@ -246,7 +246,7 @@ public sealed partial class MainWindow
         row.Children.Add(new TextBlock { Text = "Line width", FontSize = 12, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center });
         var box = new TextBox
         {
-            Text = $"{p.Value / PenPreset.DipsPerMm:0.0#} mm", FontSize = 12, IsHandwritingViewEnabled = false,
+            Text = $"{p.Value / PenPreset.DipsPerMm:0.0#} mm", FontSize = 12,
         };
         void Apply()
         {
