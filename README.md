@@ -29,9 +29,12 @@ Built so far:
   (downloaded once, about 118 MB). Ctrl+Z brings the ink back.
 - **Calculations and plots** (done): Insert > Calculation works lines like `delta = P L^3 / (3 E I)`
   with names, functions and degrees; Insert > Plot graphs y = f(x) curves with ranges, legend and gaps at poles.
-- **Code blocks and Python** (this build): Insert > Code shows Python, MATLAB and C with colours and line
+- **Code blocks and Python** (done): Insert > Code shows Python, MATLAB and C with colours and line
   numbers. Run (selection bar) works a Python block with the Python on the PC; output appears under the code
   and matplotlib figures are added as pictures.
+- **Engineering symbols** (this build): Insert > free-body diagram and circuit symbols (supports, springs,
+  dampers, masses, pulleys, moments, resistors, capacitors, sources…). Lines snap to their connection
+  points and follow when a symbol is moved, turned or resized.
 
 ## What it does
 

@@ -79,6 +79,14 @@ public sealed class Stroke
         return c;
     }
 
+    /// <summary>A moved, turned or scaled copy with a new id, for replacing in one undoable step.</summary>
+    public Stroke TransformedCopy(Matrix3x2 m)
+    {
+        var c = Clone();
+        c.Transform(m);
+        return c;
+    }
+
     /// <summary>Text, formula or picture; null for ink.</summary>
     public BlockContent? Block { get; }
 

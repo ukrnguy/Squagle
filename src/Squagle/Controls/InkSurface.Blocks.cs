@@ -735,8 +735,16 @@ public sealed partial class InkSurface
         var (pw, ph) = BlockRenderer.CodeSize(py, "", CodeContent.DefaultFontSize);
         var code = Stroke.CreateBlock(new CodeContent("python", py, "", CodeContent.DefaultFontSize, pw, ph),
             at + new Vector2(0, 48 + mh + 200), 0xFFEDEBE6);
-        Document.Add(new[] { heading, formula, calc, plot, code });
-        Document.Commit(new AddOp(new[] { heading, formula, calc, plot, code }));
+        var symAt = at + new Vector2(0, 48 + mh + 200 + ph + 30);
+        var wall = Stroke.CreateBlock(new SymbolContent("fixed", 20, 64), symAt, 0xFFEDEBE6);
+        var spring = Stroke.CreateBlock(new SymbolContent("spring", 90, 24), symAt + new Vector2(14, 20), 0xFFEDEBE6);
+        var mass = Stroke.CreateBlock(new SymbolContent("mass", 56, 44), symAt + new Vector2(104, 10), 0xFFEDEBE6);
+        var res = Stroke.CreateBlock(new SymbolContent("resistor", 90, 24), symAt + new Vector2(200, 20), 0xFFEDEBE6);
+        var cap = Stroke.CreateBlock(new SymbolContent("capacitor", 90, 32), symAt + new Vector2(290, 16), 0xFFEDEBE6);
+        var gnd = Stroke.CreateBlock(new SymbolContent("pin", 44, 40), symAt + new Vector2(390, 14), 0xFFEDEBE6);
+        var all = new[] { heading, formula, calc, plot, code, wall, spring, mass, res, cap, gnd };
+        Document.Add(all);
+        Document.Commit(new AddOp(all));
 
         using var target = new CanvasRenderTarget(_device, 240, 120, 96);
         using (var ds = target.CreateDrawingSession())

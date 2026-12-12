@@ -5,7 +5,7 @@ using Squagle.Pages;
 namespace Squagle.Precision;
 
 /// <summary>What a new or edited shape attached itself to, drawn as a small marker while the pen is down.</summary>
-public enum BindKind { Vertex, Midpoint, Center, OnEdge, OnCircle, Tangent, Perpendicular, Parallel, Concentric, EqualRadius }
+public enum BindKind { Vertex, Midpoint, Center, OnEdge, OnCircle, Tangent, Perpendicular, Parallel, Concentric, EqualRadius, Port }
 
 public readonly record struct BindHint(BindKind Kind, Vector2 At, Vector2 Direction = default);
 
@@ -306,11 +306,14 @@ public static class ShapeBinder
     /// <param name="others">Shapes already on the page near the new one.</param>
     /// <param name="tolerance">How far (in page units) a point may be pulled; about 12 screen pixels.</param>
     /// <param name="onlyHandle">When editing, only this handle is bound; the rest stay where they are.</param>
-    public static (ShapeFit Fit, List<BindHint> Hints) Bind(ShapeFit fit, IReadOnlyList<ShapeFit> others, float tolerance, int? onlyHandle = null)
+    /// <param name="ports">Connection points of engineering symbols nearby; ends snap to these first.</param>
+    public static (ShapeFit Fit, List<BindHint> Hints) Bind(ShapeFit fit, IReadOnlyList<ShapeFit> others, float tolerance, int? onlyHandle = null,
+        IReadOnlyList<Vector2>? ports = null)
     {
         var hints = new List<BindHint>();
-        if (others.Count == 0) return (fit, hints);
+        if (others.Count == 0 && (ports is null || ports.Count == 0)) return (fit, hints);
         var points = PointTargets(others);
+        if (ports is not null) points.AddRange(ports.Select(p => new Target(BindKind.Port, p)));
 
         switch (fit.Kind)
         {
@@ -563,7 +566,7 @@ public static class ShapeBinder
         foreach (var t in targets)
         {
             // Corners and ends win a near-tie against midpoints and centres.
-            float d = Vector2.Distance(p, t.At) * (t.Kind == BindKind.Vertex ? 0.85f : 1f);
+            float d = Vector2.Distance(p, t.At) * (t.Kind == BindKind.Port ? 0.6f : t.Kind == BindKind.Vertex ? 0.85f : 1f);
             if (d < bestD) { bestD = d; best = t; }
         }
         return best;
