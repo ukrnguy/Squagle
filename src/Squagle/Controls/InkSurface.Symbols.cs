@@ -12,11 +12,11 @@ namespace Squagle.Controls;
 public sealed partial class InkSurface
 {
     /// <summary>Adds a symbol in the middle of the view, selected so it can be moved straight away.</summary>
-    public void InsertSymbol(string id)
+    public void InsertSymbol(string id, Vector2? screen = null)
     {
         if (Symbols.Find(id) is not { } sym) return;
         CommitEdit();
-        var centre = _view.ToWorld(new Vector2((float)ActualWidth / 2, (float)ActualHeight / 2));
+        var centre = _view.ToWorld(screen ?? new Vector2((float)ActualWidth / 2, (float)ActualHeight / 2));
         var block = Stroke.CreateBlock(new SymbolContent(id, sym.Width, sym.Height), centre - new Vector2(sym.Width, sym.Height) / 2, Pen.Color);
         Document.Add(block);
         Document.Commit(new AddOp(new[] { block }));

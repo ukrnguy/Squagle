@@ -144,6 +144,7 @@ public sealed partial class MainWindow
     /// <summary>Attaches a tab's page to the surface. The previous page must already be left.</summary>
     private void LoadPage(Tab tab)
     {
+        CloseHome();
         var store = tab.Store;
         var rec = store.GetPage(tab.PageId) ?? store.OpenLastPage();
         WatchStore(store);
@@ -313,6 +314,9 @@ public sealed partial class MainWindow
         };
         _railToggle = toggle;
         _railHeader.Children.Add(Ring(toggle, "Narrow tabs"));
+        var home = ChromeButton(Icon("home", TextColor));
+        home.Click += (_, _) => ToggleHome();
+        _railHeader.Children.Add(Ring(home, "Home: recent pages and notebooks (Ctrl H)"));
         var library = ChromeButton(Icon("library", TextColor));
         library.Click += (_, _) => ToggleLibrary();
         _railHeader.Children.Add(Ring(library, "Library: notebooks, sections, pages (Ctrl L)"));

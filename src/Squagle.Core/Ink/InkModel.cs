@@ -22,8 +22,29 @@ public enum InkTool
     Math,
 }
 
-/// <summary>A favourite pen: colour (0xAARRGGBB) plus nominal width.</summary>
-public sealed record PenPreset(string Name, uint Color, float Width);
+/// <summary>
+/// A favourite pen: colour (0xAARRGGBB), nominal width, and how much pressure varies the width (0 = none,
+/// 1 = the full range of earlier versions; 0.15 = "a little", the default).
+/// </summary>
+public sealed record PenPreset(string Name, uint Color, float Width, float Pressure = PenPreset.DefaultPressure)
+{
+    public const float DefaultPressure = 0.15f;
+
+    /// <summary>Page DIPs per millimetre of nominal pen width, as the first presets were tuned (0.5 mm = 2.4).</summary>
+    public const float DipsPerMm = 4.8f;
+
+    public float WidthMm => Width / DipsPerMm;
+
+    /// <summary>
+    /// The pressure stored for a pen sample: pulled towards 0.5 (where the width is exactly nominal) so the width
+    /// varies by about <see cref="Pressure"/> either way. Stored strokes and their rendering are unchanged.
+    /// </summary>
+    public float MapPressure(float raw)
+    {
+        float k = Math.Clamp(Pressure / 0.65f, 0f, 1f);
+        return Math.Clamp(0.5f + (raw - 0.5f) * k, 0f, 1f);
+    }
+}
 
 public sealed class Stroke
 {

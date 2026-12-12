@@ -272,6 +272,9 @@ public sealed partial class InkSurface
         };
         _handleFit = fit.Kind == ShapeKind.Rectangle ? fit : Settle(fit, _handleStroke, only);
         if (fit.Kind == ShapeKind.Rectangle) _hints.Clear();
+        // Locked values (properties panel) stay put while the rest of the shape follows the handle.
+        if (_handleStroke?.Smart is { Locks.Count: > 0 } locked)
+            _handleFit = ShapeProperties.Enforce(_handleFit, _handleBase, locked.Locks.ToList());
     }
 
     private void EndHandle()

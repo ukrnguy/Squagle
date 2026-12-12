@@ -52,3 +52,28 @@ something else unless you tap. About 5 minutes. Done when:
 8. **Measurements**: press D (or the new left-ribbon button). Drawing and sizing a shape shows "4 sq", "r 2 sq",
    etc. Zoom past 200%: the paper shows faint 5-way subdivisions, sizes show one decimal and shapes snap to
    the fine lines. Past 800%: 25-way, two decimals. Press D again: no labels.
+
+# Context over clutter (v0.13 part 3): device test
+
+Goal: pens, exact shape values, the shape menu and Home work by pen without the keyboard popping up. About
+6 minutes. Done when:
+
+1. **Favourite pens**: the ribbon shows 3 pens; the tool wheel (upper pen button) shows all 8 on its outer ring.
+   Right-click or long-press a pen: change its colour (12 quick colours or a hex colour), width and pressure.
+   Save: the ribbon and wheel swatches update and the pen draws with the new settings. Restart: they're kept.
+2. **Gentle pressure**: with the default 15%, pressing hard or soft changes the line width only a little.
+   Set a pen to 100%: it varies as much as before v0.13.
+3. **Properties chip**: select one shape. A chip beside the selection bar shows "r 12.0 mm" or "L 42.0 mm · 30°".
+4. **Properties panel**: tap the chip. Type 12 mm for a circle's radius and press Enter: its printed radius
+   (PDF export) is 12 mm. The − and + buttons step 1 mm or 5°.
+5. **Locks**: lock the radius, drag the circle's handle: it stays 12 mm. Lock a line's length and drag one end:
+   the line swings about the other end at the same length.
+6. **Style**: set a rectangle to dashed, then hatched fill. It shows on the page and in an exported PDF.
+7. **Constraints**: a line drawn from a rectangle's corner lists "Start joined to another shape's corner".
+   Remove it (×): moving the rectangle no longer moves the line.
+8. **Shape menu**: open it from the Shapes button, Insert > Shapes, the wheel, or "•••" on the hold ring.
+   Search "roller" and press Enter: a roller support is placed. Recent lists it next time. Right-click a tile:
+   it's pinned in Favorites. Shift+tap places without closing.
+9. **Home**: Ctrl+H or the house button. Continue shows your six latest pages with thumbnails; covers show every
+   notebook. Open a cover: its pages by section. Tap a page: it opens and Home closes. Right-click a cover:
+   Pin to the top.

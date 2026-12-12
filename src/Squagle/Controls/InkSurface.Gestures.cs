@@ -177,8 +177,22 @@ public sealed partial class InkSurface
         return set.ToList();
     }
 
+    /// <summary>
+    /// Places a shape-menu item (registry id) at a screen point, or in the middle of the view: shapes at a default
+    /// size of four grid squares, symbols at their natural size.
+    /// </summary>
+    public void PlaceFromMenu(string kindId, Vector2? screen = null)
+    {
+        if (Registry.Find(kindId) is not { } kind) return;
+        HideChips();
+        if (kind.SymbolId is { } sym) { InsertSymbol(sym, screen); return; }
+        var at = _view.ToWorld(screen ?? new Vector2((float)ActualWidth / 2, (float)ActualHeight / 2));
+        if (ShapeMenu.Geometry(kind, at, 4 * PageGeometry.GridSpacing) is { } fit) InsertShape(fit);
+    }
+
     private void InsertShape(ShapeFit fit)
     {
+        CommitEdit();
         var shape = Stroke.ForSmart(SmartObject.For(fit), Pen.Color, Pen.Width);
         Document.Add(shape);
         Document.Commit(new AddOp(new[] { shape }));

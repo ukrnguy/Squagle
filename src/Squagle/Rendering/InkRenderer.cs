@@ -34,9 +34,9 @@ public static class InkRenderer
             // Snapped shapes: true curves, not their saved outline points.
             if (s.IsHighlighter)
                 using (ds.CreateLayer(HighlighterOpacity))
-                    DrawShape(ds, shape, s.Color.ToColor(), s.Width);
+                    DrawShape(ds, shape, s.Color.ToColor(), s.Width, s.Smart?.Style);
             else
-                DrawShape(ds, shape, s.Color.ToColor(), s.Width);
+                DrawShape(ds, shape, s.Color.ToColor(), s.Width, s.Smart?.Style);
             return;
         }
         if (s.IsHighlighter)
@@ -51,8 +51,18 @@ public static class InkRenderer
         }
     }
 
-    /// <summary>A shape's exact outline as one Win2D path: arcs, circles and curves as cubic Beziers, at one width.</summary>
-    public static void DrawShape(CanvasDrawingSession ds, ShapeFit shape, Color color, float width)
+    private static readonly Dictionary<Squagle.Objects.DashStyle, CanvasStrokeStyle> Dashes = new()
+    {
+        [Squagle.Objects.DashStyle.Dashed] = new() { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round, DashCap = CanvasCapStyle.Round, LineJoin = CanvasLineJoin.Round, CustomDashStyle = [3f, 2.5f] },
+        [Squagle.Objects.DashStyle.Dotted] = new() { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round, DashCap = CanvasCapStyle.Round, LineJoin = CanvasLineJoin.Round, CustomDashStyle = [0.01f, 2.2f] },
+        [Squagle.Objects.DashStyle.CentreLine] = new() { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round, DashCap = CanvasCapStyle.Round, LineJoin = CanvasLineJoin.Round, CustomDashStyle = [8f, 2f, 1.5f, 2f] },
+    };
+
+    /// <summary>
+    /// A shape's exact outline as one Win2D path: arcs, circles and curves as cubic Beziers, at one width; with a
+    /// smart object's dash and fill (solid, or 45° hatching) when <paramref name="style"/> has them.
+    /// </summary>
+    public static void DrawShape(CanvasDrawingSession ds, ShapeFit shape, Color color, float width, Squagle.Objects.SmartStyle? style = null)
     {
         var figures = ShapeGeometry.Figures(shape);
         if (figures.Count == 0) return;
@@ -68,7 +78,24 @@ public static class InkRenderer
             pb.EndFigure(f.Closed ? CanvasFigureLoop.Closed : CanvasFigureLoop.Open);
         }
         using var geometry = CanvasGeometry.CreatePath(pb);
-        ds.DrawGeometry(geometry, color, width, Round);
+        if (style is { Fill: not Squagle.Objects.FillStyle.None } st && shape.IsClosed)
+        {
+            var fill = st.FillColor != 0 ? st.FillColor.ToColor() : Color.FromArgb(0x40, color.R, color.G, color.B);
+            if (st.Fill == Squagle.Objects.FillStyle.Solid) ds.FillGeometry(geometry, fill);
+            else
+            {
+                var b = geometry.ComputeBounds();
+                using (ds.CreateLayer(1f, geometry))
+                {
+                    float step = MathF.Max(4, width * 3);
+                    float span = (float)(b.Width + b.Height);
+                    for (float d = 0; d <= span; d += step)
+                        ds.DrawLine((float)b.X + d, (float)b.Y, (float)b.X + d - (float)b.Height, (float)(b.Y + b.Height), color, MathF.Max(0.6f, width * 0.4f));
+                }
+            }
+        }
+        var stroke = style is { Dash: not Squagle.Objects.DashStyle.Solid } ds2 && Dashes.TryGetValue(ds2.Dash, out var dash) ? dash : Round;
+        ds.DrawGeometry(geometry, color, width, stroke);
     }
 
     /// <summary>Returns the stroke's cached vector drawing, building it if needed.</summary>
