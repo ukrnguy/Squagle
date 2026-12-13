@@ -132,6 +132,27 @@ public sealed partial class MainWindow
         title.Children.Add(close);
         body.Children.Add(title);
 
+        if (shape.Graph is { } graph)
+        {
+            // A graph has no outline geometry to type in: its arms are dragged; here go ticks, grid and style.
+            body.Children.Add(Heading(1, "Graph"));
+            var step = (TickStep)Math.Clamp((int)MathF.Round(MathF.Log2(graph.Tick / PageGeometry.GridSpacing)), 0, 2);
+            body.Children.Add(Choices("Ticks", Enum.GetValues<TickStep>(), step, t => t switch { TickStep.Mm5 => "5 mm", TickStep.Mm10 => "10 mm", _ => "20 mm" },
+                t => Surface.SetGraph(graph with { Tick = PageGeometry.GridSpacing * (1 << (int)t) })));
+            if (graph.Axes != GraphAxes.ThreeAxis)
+                body.Children.Add(Choices("Grid", Enum.GetValues<GridLines>(), graph.Grid ? GridLines.On : GridLines.Off, g => g.ToString(),
+                    g => Surface.SetGraph(graph with { Grid = g == GridLines.On })));
+            body.Children.Add(Heading(2, "Style"));
+            body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdateInspector(); }, Surface.SelectedShapeColor));
+            body.Children.Add(WidthRow());
+            body.Children.Add(new TextBlock
+            {
+                Text = "Drag an arrow tip to lengthen or shorten its axis; drag the origin to move the graph. Line width stays the same at any size.",
+                FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+            });
+            return;
+        }
+
         var props = ShapeProperties.Of(shape.Geometry);
         if (props.Count > 0) body.Children.Add(Heading(1, "Geometry"));
         foreach (var p in props) body.Children.Add(ValueRow(p, shape.Locks.Contains(p.Key)));
@@ -184,6 +205,9 @@ public sealed partial class MainWindow
             FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
     }
+
+    private enum TickStep { Mm5, Mm10, Mm20 }
+    private enum GridLines { Off, On }
 
     private static string PortName(string port) => port switch
     {

@@ -22,6 +22,16 @@ public static class IconPaths
         if (kind.Shape is not null && ShapeMenu.Geometry(kind, new Vector2(0, 0), 40) is { } fit)
             return ForShape(fit, box);
         if (kind.SymbolId is { } id && Symbols.Find(id) is { } sym) return ForSymbol(sym, box);
+        if (Graphs.AxesFor(kind.Id) is { } axes)
+        {
+            var g = Graphs.Create(axes, Vector2.Zero, 40);
+            // Each arm as its own open path, so the icon shows a cross (or three arms), not a zigzag.
+            var all = RectF.Bounds(g.Vertices.ToArray());
+            var m = Fit(all, box);
+            var sb = new StringBuilder();
+            foreach (var t in g.Vertices.Skip(1)) sb.Append('M').Append(P(g.Vertices[0], m)).Append(" L").Append(P(t, m)).Append(' ');
+            return [new IconPath(sb.ToString().Trim(), false)];
+        }
         return [];
     }
 

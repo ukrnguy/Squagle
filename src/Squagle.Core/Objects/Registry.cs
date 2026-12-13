@@ -38,6 +38,9 @@ public static class Registry
     private static List<ObjectKind> Build()
     {
         var list = ShapeKinds.Select(k => new ObjectKind(k.Id, k.Name, Basic, k.Keywords, k.Placement, Shape: k.Kind)).ToList();
+        list.Add(new ObjectKind(Graphs.Kind2D, "Graph, four quadrants", "Graphs", ["graph", "axes", "plot", "quadrants", "xy"], Placement.Point));
+        list.Add(new ObjectKind(Graphs.KindFirst, "Graph, first quadrant", "Graphs", ["graph", "axes", "plot", "first"], Placement.Point));
+        list.Add(new ObjectKind(Graphs.Kind3D, "Graph, three axes", "Graphs", ["graph", "axes", "3d", "xyz", "three"], Placement.Point));
         foreach (var s in Symbols.All)
             list.Add(new ObjectKind("symbol." + s.Id, s.Name, s.Category, [s.Name.ToLowerInvariant(), s.Id], Placement.Point, SymbolId: s.Id));
         return list;

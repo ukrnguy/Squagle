@@ -42,6 +42,11 @@ public static class InkRenderer
 
     private static void DrawOpaque(CanvasDrawingSession ds, Stroke s)
     {
+        if (s.Smart is { Graph: { } spec } g)
+        {
+            DrawGraph(ds, Squagle.Objects.Graphs.Build(g.Geometry, spec, s.Width), (s.Color | 0xFF000000).ToColor(), s.Width);
+            return;
+        }
         if (ShapeGeometry.Of(s) is { } shape)
         {
             // Snapped shapes: true curves, not their saved outline points.
@@ -62,6 +67,26 @@ public static class InkRenderer
         {
             DrawPoints(ds, s.Points, (s.Color | 0xFF000000).ToColor(), s.Width, s.IsShape, null, smooth: !s.IsShape);
         }
+    }
+
+    private static Microsoft.Graphics.Canvas.Text.CanvasTextFormat? _graphText;
+
+    /// <summary>A vector graph: constant-width axes at any length, thin ticks, faint grid, filled heads, labels.</summary>
+    public static void DrawGraph(CanvasDrawingSession ds, Squagle.Objects.GraphDrawing d, Color color, float width)
+    {
+        var faint = Color.FromArgb((byte)(color.A * 0.28f), color.R, color.G, color.B);
+        foreach (var (a, b) in d.Grid) ds.DrawLine(a, b, faint, MathF.Max(0.5f, width * 0.4f));
+        foreach (var (a, b) in d.Ticks) ds.DrawLine(a, b, color, MathF.Max(0.6f, width * 0.6f), Round);
+        foreach (var (a, b) in d.Axes) ds.DrawLine(a, b, color, width, Round);
+        foreach (var head in d.Heads)
+            using (var g = CanvasGeometry.CreatePolygon(ds, head)) ds.FillGeometry(g, color);
+        _graphText ??= new Microsoft.Graphics.Canvas.Text.CanvasTextFormat
+        {
+            FontFamily = "Segoe UI", FontStyle = Windows.UI.Text.FontStyle.Italic, FontSize = 11,
+            HorizontalAlignment = Microsoft.Graphics.Canvas.Text.CanvasHorizontalAlignment.Center,
+            VerticalAlignment = Microsoft.Graphics.Canvas.Text.CanvasVerticalAlignment.Center,
+        };
+        foreach (var (text, at) in d.Labels) ds.DrawText(text, at, color, _graphText);
     }
 
     private static readonly Dictionary<Squagle.Objects.DashStyle, CanvasStrokeStyle> Dashes = new()
