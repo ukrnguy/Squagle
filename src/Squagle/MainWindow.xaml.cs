@@ -189,7 +189,8 @@ public sealed partial class MainWindow : Window
         FileSafetyAtStart();
         OpenNotebook();
         Platform.StartupTrace.Mark("notebook");
-        Closed += (_, _) => CloseNotebook();
+        Closed += (_, _) => { SaveReport(); CloseNotebook(); };
+        StartReports();
         // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
         if (Environment.GetCommandLineArgs().Contains("--sample-blocks") && !Surface.Document.Strokes.Any(s => s.IsBlock))
             Surface.FirstCompleteFrame += () => _ = Surface.AddSampleBlocksAsync();
@@ -795,7 +796,7 @@ public sealed partial class MainWindow : Window
         return $"{_store.Pending} waiting, last write {ago:0.0} s ago ({_store.LastSaveMs:0} ms)";
     }
 
-    private void CopyReport()
+    private string ReportText()
     {
         double scale = Root.XamlRoot?.RasterizationScale ?? 1;
         string extra =
@@ -807,9 +808,16 @@ public sealed partial class MainWindow : Window
             $"Start to last page: {(double.IsNaN(_startupMs) ? "not measured" : $"{_startupMs:0} ms")}, notebook read in {_store?.LastLoadMs ?? 0:0} ms\n" +
             $"Start steps (ms): {Platform.StartupTrace.Summary()}\n" +
             $"Saving: {SaveLine()}\n" +
-            $"Notebook file: {_store?.FilePath ?? _storeStatus}";
+            $"Notebook file: {_store?.FilePath ?? _storeStatus}\n" +
+            $"Squagle {AppVersion}, session started {_sessionStart:yyyy-MM-dd HH:mm:ss}";
+        return Surface.Diagnostics.BuildReport(extra);
+    }
+
+    private void CopyReport()
+    {
         var package = new DataPackage();
-        package.SetText(Surface.Diagnostics.BuildReport(extra));
+        package.SetText(ReportText());
+        SaveReport();
         Clipboard.SetContent(package);
         _copyButton.Content = "Copied";
         var reset = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };

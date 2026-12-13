@@ -52,7 +52,10 @@ public sealed record AppSettings
     public string? TourSeen { get; init; }
 
     public bool UiEffects { get; init; } = true;
+    /// <summary>Old setting (on by default before v0.15); kept so old settings files still read.</summary>
     public bool ShowTestPanel { get; init; } = true;
+    /// <summary>The test panel stays hidden at start (F12 shows it); reports save to a file on their own.</summary>
+    public bool TestPanelAtStart { get; init; }
     public bool CheckForUpdates { get; init; } = true;
 
     /// <summary>A GitHub token for updates from a private repository, encrypted for this Windows user (DPAPI) by the app.</summary>

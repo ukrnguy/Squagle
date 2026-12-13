@@ -1,3 +1,10 @@
+# Test reports: nothing to paste
+
+Squagle saves its test report to **Documents\Squagle\Test reports** on its own (30 s after start, every
+2 minutes, and when it closes; `latest.txt` is always the newest). The test panel no longer opens at start
+(F12 shows it). After a test, just tell Claude which items passed or failed; Claude reads the reports from that
+folder on your PC.
+
 # CAD shell (v0.14 part A): device test
 
 Goal: the new shell looks the same every time, every region has one job, and every new command has a pen
