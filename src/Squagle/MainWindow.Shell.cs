@@ -332,13 +332,8 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Neutralize(t);
-        // A ResourceDictionary refuses to overwrite a key (0x800F0902), so remove Neutralize's value first.
-        void Set(string key, Color color) { t.Resources.Remove(key); t.Resources.Add(key, B(color)); }
-        Set("ToggleButtonBackgroundChecked", YellowColor);
-        Set("ToggleButtonBackgroundCheckedPointerOver", C(0xFFEAB948));
-        Set("ToggleButtonBackgroundCheckedPressed", C(0xFFC9952A));
-        Set("ToggleButtonBackgroundCheckedDisabled", C(0x00000000));
+        // Lit keys: the checked state is a yellow fill (set once; a ResourceDictionary refuses to overwrite a key).
+        Neutralize(t, checkedFill: YellowColor);
         // v2: a lit key is a yellow fill with black text and a dark LED dot, like a panel toggle.
         var led = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, VerticalAlignment = VerticalAlignment.Center };
         var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };

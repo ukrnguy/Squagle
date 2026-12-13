@@ -409,7 +409,7 @@ public sealed partial class MainWindow : Window
     /// for "active or selected" and is applied by the ring around a tool, never by hover.
     /// (Lightweight styling has to be set on each control; app-level overrides lose to the control library.)
     /// </summary>
-    private static void Neutralize(Control control)
+    private static void Neutralize(Control control, Color? checkedFill = null)
     {
         var clear = B(C(0x00000000));
         var hover = B(C(0xFF262421));
@@ -426,9 +426,19 @@ public sealed partial class MainWindow : Window
             r[prefix + "BorderBrushPressed"] = clear;
             r[prefix + "BorderBrushDisabled"] = clear;
         }
-        r["ToggleButtonBackgroundChecked"] = clear;
-        r["ToggleButtonBackgroundCheckedPointerOver"] = hover;
-        r["ToggleButtonBackgroundCheckedPressed"] = pressed;
+        if (checkedFill is { } fill)
+        {
+            r["ToggleButtonBackgroundChecked"] = B(fill);
+            r["ToggleButtonBackgroundCheckedPointerOver"] = B(fill);
+            r["ToggleButtonBackgroundCheckedPressed"] = B(fill);
+            r["ToggleButtonBackgroundCheckedDisabled"] = clear;
+        }
+        else
+        {
+            r["ToggleButtonBackgroundChecked"] = clear;
+            r["ToggleButtonBackgroundCheckedPointerOver"] = hover;
+            r["ToggleButtonBackgroundCheckedPressed"] = pressed;
+        }
         r["ToggleButtonBorderBrushChecked"] = clear;
         r["ToggleButtonBorderBrushCheckedPointerOver"] = clear;
         r["ToggleButtonBorderBrushCheckedPressed"] = clear;
