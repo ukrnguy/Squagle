@@ -324,7 +324,6 @@ public sealed partial class MainWindow
         var label = new TextBlock { Text = text, FontFamily = MonoFont, FontSize = 11, CharacterSpacing = 40, VerticalAlignment = VerticalAlignment.Center };
         var t = new ToggleButton
         {
-            Content = label,
             IsChecked = initial,
             Padding = new Thickness(7, 0, 7, 0),
             MinWidth = 0,
