@@ -425,6 +425,7 @@ public sealed partial class MainWindow
         {
             ("None", PageTemplate.None), ("Cornell notes", PageTemplate.Cornell), ("Problem set", PageTemplate.ProblemSet),
             ("Lab report", PageTemplate.LabReport), ("Lecture notes", PageTemplate.LectureNotes), ("Weekly planner", PageTemplate.WeeklyPlanner),
+            ("Drawing frame", PageTemplate.DrawingFrame),
         };
         var layoutBox = Combo("Layout", layouts, s.NewPageLayout);
         var patternBox = Combo("Paper", patterns, s.NewPagePattern);

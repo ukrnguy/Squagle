@@ -29,6 +29,7 @@ public enum PageTemplate
     LabReport = 3,
     LectureNotes = 4,
     WeeklyPlanner = 5,
+    DrawingFrame = 6,   // ISO 5457 border with zones A-F and 1-8 (v0.15)
 }
 
 public enum PaperSize { Letter = 0, A4 = 1 }

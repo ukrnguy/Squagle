@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Squagle.Ink;
 using Squagle.Objects;
 using Squagle.Pages;
@@ -22,6 +23,7 @@ public sealed partial class MainWindow
     private Border? _inspector;
     private StackPanel? _propsBody;
     private object? _propsBuiltFor;
+    private enum ArrowEnds { None = 0, Start = 1, End = 2, Both = 3 }
     private bool _inspectorShown;
 
     private void UpdateInspector()
@@ -145,6 +147,10 @@ public sealed partial class MainWindow
         if (shape.Geometry.IsClosed)
             body.Children.Add(Choices("Fill", Enum.GetValues<FillStyle>(), shape.Style.Fill, f => f.ToString(),
                 f => Surface.SetShapeStyle(shape.Style with { Fill = f })));
+        else
+            body.Children.Add(Choices("Arrows", Enum.GetValues<ArrowEnds>(), (ArrowEnds)((shape.Style.ArrowStart ? 1 : 0) | (shape.Style.ArrowEnd ? 2 : 0)),
+                a => a.ToString(),
+                a => Surface.SetShapeStyle(shape.Style with { ArrowStart = ((int)a & 1) != 0, ArrowEnd = ((int)a & 2) != 0 })));
 
         if (shape.Links.Count > 0)
         {
@@ -200,6 +206,7 @@ public sealed partial class MainWindow
         row.Children.Add(new TextBlock { Text = p.Label, FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
 
         var box = ValueBox(ShapeProperties.Format(p));
+        if (locked) Hatch(box);
         void Apply()
         {
             if (ShapeProperties.Parse(p, box.Text) is { } v)
@@ -318,6 +325,25 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A number field: inset, monospace, right-aligned, as values read in CAD tools.</summary>
+    /// <summary>v2: a held (locked) value's well shows 45° hatching, the drafting sign for fixed.</summary>
+    private static void Hatch(TextBox box)
+    {
+        var brush = new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(4, 4),
+            SpreadMethod = GradientSpreadMethod.Repeat,
+        };
+        brush.GradientStops.Add(new GradientStop { Color = InsetColor, Offset = 0 });
+        brush.GradientStops.Add(new GradientStop { Color = InsetColor, Offset = 0.7 });
+        brush.GradientStops.Add(new GradientStop { Color = C(0xFF2A2724), Offset = 0.7 });
+        brush.GradientStops.Add(new GradientStop { Color = C(0xFF2A2724), Offset = 1 });
+        foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
+            box.Resources[key] = brush;
+        box.Background = brush;
+    }
+
     private static TextBox ValueBox(string text)
     {
         var box = new TextBox

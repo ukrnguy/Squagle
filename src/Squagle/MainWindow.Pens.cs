@@ -171,15 +171,42 @@ public sealed partial class MainWindow
         var pressure = new Slider { Header = "Pressure varies the width (%)", Minimum = 0, Maximum = 100, StepFrequency = 5, Value = Math.Round(pen.Pressure * 100) };
         width.ValueChanged += (_, _) => preview.Height = Math.Clamp(width.Value * PenPreset.DipsPerMm, 1, 16);
         preview.Height = Math.Clamp(width.Value * PenPreset.DipsPerMm, 1, 16);
+        // Opacity rides in the colour's alpha, so every stroke keeps the opacity it was drawn with.
+        var opacity = new Slider { Header = "Opacity (%)", Minimum = 10, Maximum = 100, StepFrequency = 5, Value = Math.Round((pen.Color >> 24) / 2.55) };
+        opacity.ValueChanged += (_, _) => preview.Opacity = opacity.Value / 100;
+        preview.Opacity = opacity.Value / 100;
         panel.Children.Add(width);
         panel.Children.Add(pressure);
+        panel.Children.Add(opacity);
         panel.Children.Add(preview);
+        var dropper = PanelButton("Pick a colour from the page", () =>
+        {
+            flyout.Hide();
+            ShowNotice("Tap any ink or shape to take its colour for this pen. Esc cancels.");
+            Surface.PlaceNextTap = world =>
+            {
+                float r = 8 / Surface.Zoom;
+                var hit = Surface.Document.Strokes.LastOrDefault(st => !st.IsBlock && Squagle.Ink.InkGeometry.HitStroke(st, world, r));
+                if (hit is null) { ShowNotice("No ink there; the pen is unchanged."); return; }
+                var list = _settings.Pens.ToList();
+                var old = list[index];
+                uint c = (hit.Color & 0x00FFFFFF) | (old.Color & 0xFF000000);
+                list[index] = old with { Name = Palette.NameFor(c | 0xFF000000, old.Width), Color = c };
+                SaveSettings(_settings with { Favorites = list });
+                RefreshPens();
+                if (ActivePenIndex() == index) Surface.Pen = list[index];
+                ShowNotice($"Pen {index + 1} now uses {Palette.ToHex(c | 0xFF000000)}");
+            };
+        });
+        AutomationProperties.SetName(dropper, "Eyedropper: pick a colour from the page");
+        panel.Children.Add(dropper);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(PanelButton("Save", () =>
         {
             float w = (float)(width.Value * PenPreset.DipsPerMm);
-            var updated = new PenPreset(Palette.NameFor(colour, w), colour, w, (float)(pressure.Value / 100));
+            uint alpha = (uint)Math.Clamp(Math.Round(opacity.Value * 2.55), 26, 255);
+            var updated = new PenPreset(Palette.NameFor(colour, w), (colour & 0x00FFFFFF) | (alpha << 24), w, (float)(pressure.Value / 100));
             var list = _settings.Pens.ToList();
             list[index] = updated;
             SaveSettings(_settings with { Favorites = list });

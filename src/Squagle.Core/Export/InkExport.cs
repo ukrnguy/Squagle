@@ -29,12 +29,15 @@ public static class InkExport
             if (ShapeGeometry.Of(s) is { } shape)
             {
                 uint? fill = s.Smart?.Style.FillColor is uint fc and not 0 ? colour(fc) | 0xFF000000 : null;
-                page.Path(ShapeGeometry.Figures(shape), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f, s.Smart?.Style, fill);
+                var figures = ShapeGeometry.Figures(shape);
+                page.Path(figures, s.Width, c, s.IsHighlighter ? HighlighterOpacity : ((s.Color >> 24) is var sa and > 0 ? MathF.Max(0.1f, sa / 255f) : 1f), s.Smart?.Style, fill);
+                foreach (var head in Arrowheads.For(figures, s.Width, s.Smart?.Style)) page.Polygon(head, c);
                 continue;
             }
-            if (s.IsHighlighter || s.IsShape)
+            float opacity = (s.Color >> 24) is var a and > 0 ? a / 255f : 1f;
+            if (s.IsHighlighter || s.IsShape || opacity < 1f)
             {
-                page.Polyline(pts.Select(p => p.Position).ToList(), s.Width, c, s.IsHighlighter ? HighlighterOpacity : 1f);
+                page.Polyline(pts.Select(p => p.Position).ToList(), s.Width, c, s.IsHighlighter ? HighlighterOpacity : opacity);
                 continue;
             }
             if (pts.Count == 1)

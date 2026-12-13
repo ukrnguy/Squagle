@@ -41,6 +41,8 @@
     <Content Include="Assets\Squagle.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\JetBrainsMono-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\osifont-lgpl3fe.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\osifont-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

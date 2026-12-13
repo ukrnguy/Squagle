@@ -29,25 +29,38 @@ public static class InkRenderer
             BlockRenderer.Draw(ds, s);
             return;
         }
+        // Pen opacity (v0.15) lives in the colour's alpha: draw opaque inside a translucent layer, so overlapping
+        // segments of one stroke don't darken.
+        if ((s.Color >> 24) is var a and > 0 and < 255)
+        {
+            using (ds.CreateLayer(MathF.Max(0.1f, a / 255f)))
+                DrawOpaque(ds, s);
+            return;
+        }
+        DrawOpaque(ds, s);
+    }
+
+    private static void DrawOpaque(CanvasDrawingSession ds, Stroke s)
+    {
         if (ShapeGeometry.Of(s) is { } shape)
         {
             // Snapped shapes: true curves, not their saved outline points.
             if (s.IsHighlighter)
                 using (ds.CreateLayer(HighlighterOpacity))
-                    DrawShape(ds, shape, s.Color.ToColor(), s.Width, s.Smart?.Style);
+                    DrawShape(ds, shape, (s.Color | 0xFF000000).ToColor(), s.Width, s.Smart?.Style);
             else
-                DrawShape(ds, shape, s.Color.ToColor(), s.Width, s.Smart?.Style);
+                DrawShape(ds, shape, (s.Color | 0xFF000000).ToColor(), s.Width, s.Smart?.Style);
             return;
         }
         if (s.IsHighlighter)
         {
             // Draw opaque inside a translucent layer so overlapping segments don't darken.
             using (ds.CreateLayer(HighlighterOpacity))
-                DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, true, null, smooth: !s.IsShape);
+                DrawPoints(ds, s.Points, (s.Color | 0xFF000000).ToColor(), s.Width, true, null, smooth: !s.IsShape);
         }
         else
         {
-            DrawPoints(ds, s.Points, s.Color.ToColor(), s.Width, s.IsShape, null, smooth: !s.IsShape);
+            DrawPoints(ds, s.Points, (s.Color | 0xFF000000).ToColor(), s.Width, s.IsShape, null, smooth: !s.IsShape);
         }
     }
 
@@ -96,6 +109,11 @@ public static class InkRenderer
         }
         var stroke = style is { Dash: not Squagle.Objects.DashStyle.Solid } ds2 && Dashes.TryGetValue(ds2.Dash, out var dash) ? dash : Round;
         ds.DrawGeometry(geometry, color, width, stroke);
+        foreach (var head in Arrowheads.For(figures, width, style))
+        {
+            using var tri = CanvasGeometry.CreatePolygon(ds, head);
+            ds.FillGeometry(tri, color);
+        }
     }
 
     /// <summary>Returns the stroke's cached vector drawing, building it if needed.</summary>

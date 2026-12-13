@@ -85,6 +85,10 @@ public sealed partial class MainWindow : Window
         ["convert"] = ["M3,15 L6,5 L9,15 M4,12 H8 M12,8 H17 M14.5,8 V15"],
         ["delete"] = ["M4,6 H16 M8,6 V4 H12 V6 M6,6 L7,16 H13 L14,6 M9,9 V13 M11,9 V13"],
         ["check"] = ["M4,10.5 L8,14.5 L16,6"],
+        ["dash"] = ["M3,10 H6 M8.5,10 H11.5 M14,10 H17"],
+        ["fill"] = ["M4,4 H16 V16 H4 Z M4,12 L12,4 M8,16 L16,8 M4,8 L8,4 M12,16 L16,12"],
+        ["arrow"] = ["M3,10 H15 M11,6 L16,10 L11,14"],
+        ["eyedropper"] = ["M13,3 L17,7 L14,10 L10,6 Z M11,7 L4,14 V16 H6 L13,9"],
         ["lock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,6.5 V9"],
         ["unlock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,5.5"],
         ["history"] = ["M4,10 A6,6 0 1 0 6,5.5 M4,3 V6 H7 M10,7 V10 L12.5,11.5"],
@@ -975,6 +979,7 @@ public sealed partial class MainWindow : Window
         Layout("Lab report", PageTemplate.LabReport);
         Layout("Lecture notes: course, date, topic", PageTemplate.LectureNotes);
         Layout("Weekly planner", PageTemplate.WeeklyPlanner);
+        Layout("Drawing frame: zones A-F, 1-8 (ISO 5457)", PageTemplate.DrawingFrame);
         menu.Items.Add(layouts);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Letter (8.5 x 11 in)", "size", s => s.Size == PaperSize.Letter, s => s with { Size = PaperSize.Letter });
@@ -1101,6 +1106,23 @@ public sealed partial class MainWindow : Window
 
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
+    private Button? _dashButton, _fillButton, _arrowButton;
+
+    private void CycleShapeStyle(Func<Squagle.Objects.SmartStyle, Squagle.Objects.SmartStyle> next, string what)
+    {
+        if (Surface.SelectedShape is not { } shape) return;
+        var style = next(shape.Style);
+        Surface.SetShapeStyle(style);
+        string state = what switch
+        {
+            "Line" => style.Dash switch { Squagle.Objects.DashStyle.CentreLine => "centre line", var d => d.ToString().ToLowerInvariant() },
+            "Fill" => style.Fill switch { Squagle.Objects.FillStyle.Solid => "shade", var f => f.ToString().ToLowerInvariant() },
+            _ => (style.ArrowStart, style.ArrowEnd) switch { (true, true) => "both ends", (false, true) => "end", _ => "none" },
+        };
+        ShowNotice($"{what}: {state}");
+        _propsBuiltFor = null;
+        UpdateInspector();
+    }
     private Button? _editButton;
     private Button? _convertButton;
     private Button? _runButton;
@@ -1137,6 +1159,10 @@ public sealed partial class MainWindow : Window
         convertMenu.Items.Add(toLatex);
         convert.Flyout = convertMenu;
         _convertButton = convert;
+        // Shape chip (placement audit): style changes come first, since they happen right after drawing.
+        _dashButton = IconButton("dash", "Line: solid, dashed, dotted, centre line", () => CycleShapeStyle(s => s with { Dash = (Squagle.Objects.DashStyle)(((int)s.Dash + 1) % 4) }, "Line"));
+        _fillButton = IconButton("fill", "Fill: none, shade, hatch", () => CycleShapeStyle(s => s with { Fill = (Squagle.Objects.FillStyle)(((int)s.Fill + 1) % 3) }, "Fill"));
+        _arrowButton = IconButton("arrow", "Arrowheads: none, end, both ends", () => CycleShapeStyle(Squagle.Precision.Arrowheads.Cycle, "Arrows"));
         IconButton("duplicate", "Duplicate (Ctrl D)", () => Surface.DuplicateSelection());
         var colour = IconButton("colour", "Colour", () => { });
         var flyout = new Flyout();
@@ -1188,6 +1214,10 @@ public sealed partial class MainWindow : Window
             _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
         if (_runButton is not null)
             _runButton.Visibility = Surface.SelectedPythonBlock is not null ? Visibility.Visible : Visibility.Collapsed;
+        var shape = Surface.SelectedShape;
+        if (_dashButton is not null) _dashButton.Visibility = shape is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_fillButton is not null) _fillButton.Visibility = shape is { Geometry.IsClosed: true } ? Visibility.Visible : Visibility.Collapsed;
+        if (_arrowButton is not null) _arrowButton.Visibility = shape is { Geometry.IsClosed: false } ? Visibility.Visible : Visibility.Collapsed;
         if (_convertButton is not null)
             _convertButton.Visibility = Surface.SelectedInk.Any(s => !s.IsShape) ? Visibility.Visible : Visibility.Collapsed;
         _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
