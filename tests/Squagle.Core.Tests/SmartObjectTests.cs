@@ -274,7 +274,7 @@ public sealed class SmartObjectTests(ITestOutputHelper output) : IDisposable
             db.Open();
             using var cmd = db.CreateCommand();
             cmd.CommandText = "PRAGMA user_version";
-            Assert.Equal(4L, (long)cmd.ExecuteScalar()!);
+            Assert.Equal((long)NotebookStore.SchemaVersion, (long)cmd.ExecuteScalar()!);
             cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name = 'variables'";
             Assert.Equal(1L, (long)cmd.ExecuteScalar()!);
         }

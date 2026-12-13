@@ -265,6 +265,8 @@ public sealed partial class InkSurface
     private List<Vector2> HandlesOf(Stroke s, ShapeFit fit)
     {
         if (s.Smart?.Curve is not null && (_handleCurve ?? Curves.Reframe(s.Smart)) is { } c) return Curves.Handles(c);
+        // Merged outlines and grouped parts move with the selection frame, not by their vertices.
+        if (s.Smart?.Kind == SmartObject.MergedKind || s.GroupId is not null) return [];
         return ShapeTools.Handles(fit);
     }
 

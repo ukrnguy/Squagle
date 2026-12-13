@@ -180,7 +180,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        var props = ShapeProperties.Of(shape.Geometry);
+        bool merged = shape.Kind == SmartObject.MergedKind;
+        var props = merged ? new List<ShapeProp>() : ShapeProperties.Of(shape.Geometry);
         if (props.Count > 0) body.Children.Add(Heading(1, "Geometry"));
         foreach (var p in props) body.Children.Add(ValueRow(p, shape.Locks.Contains(p.Key)));
 
@@ -225,6 +226,31 @@ public sealed partial class MainWindow
                 row.Children.Add(remove);
                 body.Children.Add(row);
             }
+        }
+        if (merged)
+        {
+            // 04 Section: what a merged outline is usually made for (cross-sections), read straight off it.
+            body.Children.Add(Heading(4, "Section"));
+            var (area, centroid) = Booleans.Section(shape.Geometry);
+            double mm = PageGeometry.DipsPerMm;
+            foreach (var (label, value) in new[]
+            {
+                ("Area", Curves.Sig3(area / (mm * mm)) + " mm²"),
+                ("Centroid X", Curves.Sig3(centroid.X / mm) + " mm"),
+                ("Centroid Y", Curves.Sig3(centroid.Y / mm) + " mm"),
+            })
+            {
+                var row = new Grid { Height = 26 };
+                row.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = value, FontFamily = MonoFont, FontSize = 12, Foreground = B(TextColor), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center });
+                body.Children.Add(row);
+            }
+            body.Children.Add(new TextBlock
+            {
+                Text = "A merged outline keeps its holes. Move, turn or scale it with the selection frame; Ctrl Z undoes the merge.",
+                FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+            });
+            return;
         }
         body.Children.Add(new TextBlock
         {

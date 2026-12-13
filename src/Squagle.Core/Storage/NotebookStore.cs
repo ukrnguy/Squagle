@@ -19,7 +19,7 @@ public sealed record PageRecord(string Id, string Title, PageSettings Settings, 
 /// </summary>
 public sealed partial class NotebookStore : IDisposable, IAssetStore
 {
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
     public const int BatchDelayMs = 250;
 
     private const int ElementStroke = 1;
@@ -144,6 +144,12 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                     source_id TEXT, PRIMARY KEY(page_id, name));
                 """);
         }
+        if (version < 5)
+        {
+            // v0.15: groups. Strokes that share a group id move and select as one.
+            if (Convert.ToInt32(Scalar(db, tx, "SELECT COUNT(*) FROM pragma_table_info('elements') WHERE name = 'grp'") ?? 0) == 0)
+                Exec(db, tx, "ALTER TABLE elements ADD COLUMN grp TEXT");
+        }
         Exec(db, tx, $"PRAGMA user_version = {SchemaVersion}");
         tx.Commit();
     }
@@ -228,7 +234,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
             PurgeUnreferenced(null, pageId);
             var all = new Dictionary<string, (Stroke Stroke, bool Deleted)>();
             using (var cmd = Command(_db, null,
-                "SELECT id, z, color, width, flags, body, deleted, type, content FROM elements WHERE page_id = $p",
+                "SELECT id, z, color, width, flags, body, deleted, type, content, grp FROM elements WHERE page_id = $p",
                 ("$p", pageId)))
             using (var r = cmd.ExecuteReader())
             {
@@ -249,6 +255,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                             (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0, block);
                         if ((flags & FlagSmart) != 0 && type == ElementStroke && !r.IsDBNull(8))
                             s.Smart = SmartCodec.Decode((byte[])r.GetValue(8));
+                        if (!r.IsDBNull(9) && Guid.TryParse(r.GetString(9), out var grp)) s.GroupId = grp;
                         s.AddRange(StrokeCodec.Decode((byte[])r.GetValue(5)));
                         if (s.Points.Count == 0) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
@@ -348,7 +355,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
         {
             case StrokeChangeKind.Added:
             {
-                var inserts = new List<(string Id, long Z, uint Color, float Width, int Flags, RectF B, byte[] Body, int Type, byte[]? Content)>();
+                var inserts = new List<(string Id, long Z, uint Color, float Width, int Flags, RectF B, byte[] Body, int Type, byte[]? Content, string? Group)>();
                 var restores = new List<(string Id, long Z)>();
                 foreach (var s in change.Strokes)
                 {
@@ -357,7 +364,8 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                             (s.IsHighlighter ? FlagHighlighter : 0) | (s.IsShape ? FlagShape : 0) | (s.Smart is not null && s.Block is null ? FlagSmart : 0),
                             s.Bounds, StrokeCodec.Encode(s.Points),
                             s.Block is { } b ? 1 + (int)b.Kind : ElementStroke,
-                            s.Block is { } c ? BlockCodec.Encode(c) : s.Smart is { } so ? SmartCodec.Encode(so) : null));
+                            s.Block is { } c ? BlockCodec.Encode(c) : s.Smart is { } so ? SmartCodec.Encode(so) : null,
+                            s.GroupId is { } g ? Key(g) : null));
                     else
                         restores.Add((Key(s.Id), s.Seq));
                 }
@@ -366,18 +374,19 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                     if (inserts.Count > 0)
                     {
                         using var cmd = Command(_db, tx, """
-                            INSERT INTO elements(id, page_id, type, z, color, width, flags, min_x, min_y, max_x, max_y, body, deleted, content)
-                            VALUES ($id, $p, $t, $z, $c, $w, $f, $x0, $y0, $x1, $y1, $b, 0, $ct)
+                            INSERT INTO elements(id, page_id, type, z, color, width, flags, min_x, min_y, max_x, max_y, body, deleted, content, grp)
+                            VALUES ($id, $p, $t, $z, $c, $w, $f, $x0, $y0, $x1, $y1, $b, 0, $ct, $g)
                             ON CONFLICT(id) DO UPDATE SET deleted = 0, z = excluded.z, body = excluded.body,
                                 min_x = excluded.min_x, min_y = excluded.min_y, max_x = excluded.max_x, max_y = excluded.max_y
                             """);
                         var pid = Param(cmd, "$id"); var pz = Param(cmd, "$z"); var pc = Param(cmd, "$c"); var pw = Param(cmd, "$w");
                         var pf = Param(cmd, "$f"); var x0 = Param(cmd, "$x0"); var y0 = Param(cmd, "$y0"); var x1 = Param(cmd, "$x1");
                         var y1 = Param(cmd, "$y1"); var pb = Param(cmd, "$b"); var pt = Param(cmd, "$t"); var pct = Param(cmd, "$ct");
+                        var pg = Param(cmd, "$g");
                         cmd.Parameters.AddWithValue("$p", page);
                         foreach (var e in inserts)
                         {
-                            pt.Value = e.Type; pct.Value = (object?)e.Content ?? DBNull.Value;
+                            pt.Value = e.Type; pct.Value = (object?)e.Content ?? DBNull.Value; pg.Value = (object?)e.Group ?? DBNull.Value;
                             pid.Value = e.Id; pz.Value = e.Z; pc.Value = (long)e.Color; pw.Value = e.Width; pf.Value = e.Flags;
                             x0.Value = e.B.X; y0.Value = e.B.Y; x1.Value = e.B.Right; y1.Value = e.B.Bottom; pb.Value = e.Body;
                             cmd.ExecuteNonQuery();

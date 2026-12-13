@@ -62,6 +62,13 @@ public sealed partial class InkSurface
     private void Select(IEnumerable<Stroke> strokes)
     {
         _selection = strokes.ToList();
+        // A group selects as a whole: touching one part selects every part.
+        var groups = _selection.Where(x => x.GroupId is not null).Select(x => x.GroupId).ToHashSet();
+        if (groups.Count > 0)
+        {
+            var have = new HashSet<Stroke>(_selection);
+            _selection.AddRange(Document.Strokes.Where(x => x.GroupId is not null && groups.Contains(x.GroupId) && !have.Contains(x)));
+        }
         _selectionSet = new HashSet<Stroke>(_selection);
         Render();
         SelectionChanged?.Invoke();
@@ -278,6 +285,7 @@ public sealed partial class InkSurface
             else ds.DrawLine(g.Start, g.At, g.End, g.At, Yellow, px, Dashed);
         }
         if (!transforming) DrawShapeHandles(ds);
+        if (!transforming) DrawMergeTrace(ds);
     }
 
     /// <summary>Angle while rotating a selection, drawn in screen space.</summary>
@@ -346,9 +354,14 @@ public sealed partial class InkSurface
 
     private List<Stroke> PlaceCopies(IReadOnlyList<Stroke> source, Vector2 offset)
     {
+        // Copies of a group form a new group of their own.
+        var regroup = source.Where(s => s.GroupId is not null).Select(s => s.GroupId!.Value).Distinct().ToDictionary(g => g, _ => Guid.NewGuid());
         var placed = source.Select(s =>
         {
-            var c = new Stroke(Guid.NewGuid(), 0, s.Color, s.Width, s.IsHighlighter, s.IsShape, s.Block);
+            var c = new Stroke(Guid.NewGuid(), 0, s.Color, s.Width, s.IsHighlighter, s.IsShape, s.Block)
+            {
+                GroupId = s.GroupId is { } g ? regroup[g] : null,
+            };
             c.AddRange(s.Points.Select(p => p with { X = p.X + offset.X, Y = p.Y + offset.Y }));
             c.Smart = s.Smart?.Copy().Transformed(Matrix3x2.CreateTranslation(offset));
             return c;

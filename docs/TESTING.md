@@ -22,6 +22,21 @@ About 3 minutes. Done when:
 7. **Selection**: orange square grips at the corners, and yellow W and H dimension lines above and left of the
    selection that update while you drag a corner.
 
+# Groups, merge, mirror (v0.15 part E): device test
+
+1. **Group**: lasso a few shapes and some ink. The chip shows Group first; tap it (or Ctrl G). Tap any one part
+   later: the whole group selects, moves, turns and scales as one. Undo ungroups in one step.
+2. **Ungroup**: select the group: the chip shows Ungroup first (or Ctrl Shift G). Parts select one by one again.
+3. **Copy a group**: Ctrl D or copy/paste a group: the copy is its own group (moving it doesn't take the original).
+4. **Merge**: draw a rectangle and a circle overlapping it, lasso both. Chip Merge offers Union, Subtract,
+   Intersect. Subtract with the circle inside the rectangle leaves a hole (fill shows it). An orange trace runs
+   round the outline once, a note gives the area, and the Inspector shows 04 SECTION: area and centroid in mm.
+   Undo brings both shapes back.
+5. **Mirror**: select a shape (or a group), tap Mirror, then tap a drawn line: a mirrored copy appears on the
+   other side of it. Tap empty paper instead: the copy is mirrored across a vertical line there.
+6. **Save**: close and reopen: groups and merged outlines (with holes) come back. Notebooks from v0.14 still
+   open (the file format moves to version 5 on first open).
+
 # True curves (v0.15 part D): device test
 
 1. **Snap**: insert a four-quadrant graph (Graph button). Inside it, draw a rough straight line, a parabola, an

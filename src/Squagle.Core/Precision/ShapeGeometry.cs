@@ -72,7 +72,12 @@ public static class ShapeGeometry
             {
                 var v = f.Vertices;
                 if (v.Count == 0) return [];
-                return [new PathFigure(v[0], v.Skip(1).Select(PathSegment.Line).ToList(), f.IsClosed)];
+                var figs = new List<PathFigure> { new(v[0], v.Skip(1).Select(PathSegment.Line).ToList(), f.IsClosed) };
+                // Merged outlines (v0.15): holes are more closed figures, wound the other way.
+                if (f.Holes is { } holes)
+                    foreach (var h in holes.Where(h => h.Count > 2))
+                        figs.Add(new PathFigure(h[0], h.Skip(1).Select(PathSegment.Line).ToList(), true));
+                return figs;
             }
         }
     }
@@ -182,7 +187,8 @@ public static class ShapeGeometry
                 var v = f.Vertices.Select(p => Vector2.Transform(p, m)).ToList();
                 var kind = f.Kind;
                 if (kind == ShapeKind.Rectangle && !RightAngles(v)) kind = ShapeKind.Polygon;
-                return f with { Kind = kind, Vertices = v };
+                var holes = f.Holes?.Select(h => (IReadOnlyList<Vector2>)h.Select(p => Vector2.Transform(p, m)).ToList()).ToList();
+                return f with { Kind = kind, Vertices = v, Holes = holes };
             }
         }
     }

@@ -33,13 +33,16 @@ public sealed record SmartLink(LinkKind Kind, string Port, Guid Other, string Ot
 public sealed record SmartObject(Guid Id, string Kind, ShapeFit Geometry, SmartStyle Style, IReadOnlyList<SmartLink> Links,
     IReadOnlyList<string> Locks, string? Role = null, GraphSpec? Graph = null, CurveSpec? Curve = null)
 {
+    /// <summary>Kind of a merged outline (union, subtract, intersect): no vertex handles, area in the Inspector.</summary>
+    public const string MergedKind = "region.merged";
+
     public static SmartObject For(ShapeFit geometry) =>
         new(Guid.NewGuid(), Registry.KindOf(geometry.Kind), geometry, SmartStyle.Default, [], []);
 
     /// <summary>The same object (same id and constraints) with new geometry.</summary>
     public SmartObject WithGeometry(ShapeFit g)
     {
-        var o = this with { Geometry = g, Kind = Graph is not null || Curve is not null ? Kind : Registry.KindOf(g.Kind) };
+        var o = this with { Geometry = g, Kind = Graph is not null || Curve is not null || Kind == MergedKind ? Kind : Registry.KindOf(g.Kind) };
         // A curve moved or scaled as a whole keeps its function; its frame follows the new geometry.
         return Curve is not null && g.Kind == ShapeKind.Curve ? o with { Curve = Curves.Reframe(o) } : o;
     }
@@ -81,6 +84,17 @@ public static class SmartCodec
                 w.WriteNumber("rx", g.RadiusX); w.WriteNumber("ry", g.RadiusY);
                 if (g.Rotation != 0) w.WriteNumber("rot", g.Rotation);
                 if (g.Kind == ShapeKind.Arc) { w.WriteNumber("start", g.StartAngle); w.WriteNumber("sweep", g.Sweep); }
+            }
+            if (g.Holes is { Count: > 0 } holes)
+            {
+                w.WriteStartArray("holes");
+                foreach (var h in holes)
+                {
+                    w.WriteStartArray();
+                    foreach (var p in h) { w.WriteNumberValue(p.X); w.WriteNumberValue(p.Y); }
+                    w.WriteEndArray();
+                }
+                w.WriteEndArray();
             }
             w.WriteEndObject();
             var s = o.Style;
@@ -157,7 +171,19 @@ public static class SmartCodec
                 for (int i = 0; i + 1 < nums.Length; i += 2) pts.Add(new Vector2(nums[i], nums[i + 1]));
             }
             float F(string name) => geo.TryGetProperty(name, out var e) ? e.GetSingle() : 0;
-            var fit = new ShapeFit(kind, pts, new Vector2(F("cx"), F("cy")), F("rx"), F("ry"), F("rot"), F("start"), F("sweep"));
+            List<IReadOnlyList<Vector2>>? holes = null;
+            if (geo.TryGetProperty("holes", out var ha))
+            {
+                holes = [];
+                foreach (var h in ha.EnumerateArray())
+                {
+                    var n = h.EnumerateArray().Select(e => e.GetSingle()).ToArray();
+                    var ring = new List<Vector2>();
+                    for (int i = 0; i + 1 < n.Length; i += 2) ring.Add(new Vector2(n[i], n[i + 1]));
+                    holes.Add(ring);
+                }
+            }
+            var fit = new ShapeFit(kind, pts, new Vector2(F("cx"), F("cy")), F("rx"), F("ry"), F("rot"), F("start"), F("sweep"), holes);
             if (!Valid(fit)) return null;
 
             var style = SmartStyle.Default;
