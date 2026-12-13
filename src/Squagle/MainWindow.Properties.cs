@@ -205,8 +205,7 @@ public sealed partial class MainWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock { Text = p.Label, FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
 
-        var box = ValueBox(ShapeProperties.Format(p));
-        if (locked) Hatch(box);
+        var box = ValueBox(ShapeProperties.Format(p), locked ? HatchBrush() : null);
         void Apply()
         {
             if (ShapeProperties.Parse(p, box.Text) is { } v)
@@ -326,7 +325,7 @@ public sealed partial class MainWindow
 
     /// <summary>A number field: inset, monospace, right-aligned, as values read in CAD tools.</summary>
     /// <summary>v2: a held (locked) value's well shows 45° hatching, the drafting sign for fixed.</summary>
-    private static void Hatch(TextBox box)
+    private static Brush HatchBrush()
     {
         var brush = new LinearGradientBrush
         {
@@ -339,19 +338,17 @@ public sealed partial class MainWindow
         brush.GradientStops.Add(new GradientStop { Color = InsetColor, Offset = 0.7 });
         brush.GradientStops.Add(new GradientStop { Color = C(0xFF2A2724), Offset = 0.7 });
         brush.GradientStops.Add(new GradientStop { Color = C(0xFF2A2724), Offset = 1 });
-        foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
-            box.Resources[key] = brush;
-        box.Background = brush;
+        return brush;
     }
 
-    private static TextBox ValueBox(string text)
+    private static TextBox ValueBox(string text, Brush? background = null)
     {
         var box = new TextBox
         {
             Text = text, FontSize = 11.5, FontFamily = MonoFont, MinWidth = 0, MinHeight = 30, TextAlignment = TextAlignment.Right,
             Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
         };
-        var inset = B(InsetColor);
+        Brush inset = background ?? B(InsetColor);
         foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
             box.Resources[key] = inset;
         foreach (var key in new[] { "TextControlBorderBrush", "TextControlBorderBrushPointerOver" })
