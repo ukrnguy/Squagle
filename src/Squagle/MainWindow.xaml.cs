@@ -459,6 +459,23 @@ public sealed partial class MainWindow : Window
         return Ring(button, onClick is null ? label + " (later milestone)" : label);
     }
 
+    /// <summary>
+    /// Graph (placement audit): inserts a vector graph; the menu opens above-left, nearest first: the common
+    /// four-quadrant axes, first quadrant, 3D, then a plot of y = f(x).
+    /// </summary>
+    private Border GraphButton()
+    {
+        var button = ChromeButton(Icon("plot", TextColor), true);
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        AddMenu(menu, "Axes, four quadrants", () => Surface.PlaceFromMenu(Squagle.Objects.Graphs.Kind2D));
+        AddMenu(menu, "Axes, first quadrant", () => Surface.PlaceFromMenu(Squagle.Objects.Graphs.KindFirst));
+        AddMenu(menu, "Axes, 3D (x, y, z)", () => Surface.PlaceFromMenu(Squagle.Objects.Graphs.Kind3D));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        AddMenu(menu, "Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
+        button.Flyout = menu;
+        return Ring(button, "Graph: vector axes or a plot");
+    }
+
     private static Border Divider() => new()
     {
         Width = 1,
@@ -494,7 +511,7 @@ public sealed partial class MainWindow : Window
         right.Children.Add(BuildRulerButton());
         right.Children.Add(ToolButton(WritingTools.First(t => t.Key == "latex")));
         right.Children.Add(ToolButton(WritingTools.First(t => t.Key == "text")));
-        right.Children.Add(ActionButton("plot", "Graph: plot y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot)));
+        right.Children.Add(GraphButton());
         right.Children.Add(ToolButton(WritingTools.First(t => t.Key == "shapes")));
         right.Children.Add(Divider());
         right.Children.Add(ToolButton(WritingTools.First(t => t.Key == "lasso")));
@@ -1106,7 +1123,7 @@ public sealed partial class MainWindow : Window
 
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
-    private Button? _dashButton, _fillButton, _arrowButton;
+    private Button? _dashButton, _fillButton, _arrowButton, _ticksButton, _gridButton;
 
     private void CycleShapeStyle(Func<Squagle.Objects.SmartStyle, Squagle.Objects.SmartStyle> next, string what)
     {
@@ -1163,6 +1180,22 @@ public sealed partial class MainWindow : Window
         _dashButton = IconButton("dash", "Line: solid, dashed, dotted, centre line", () => CycleShapeStyle(s => s with { Dash = (Squagle.Objects.DashStyle)(((int)s.Dash + 1) % 4) }, "Line"));
         _fillButton = IconButton("fill", "Fill: none, shade, hatch", () => CycleShapeStyle(s => s with { Fill = (Squagle.Objects.FillStyle)(((int)s.Fill + 1) % 3) }, "Fill"));
         _arrowButton = IconButton("arrow", "Arrowheads: none, end, both ends", () => CycleShapeStyle(Squagle.Precision.Arrowheads.Cycle, "Arrows"));
+        // Graph chip: tick step and grid, in place of line style.
+        _ticksButton = IconButton("measure", "Ticks: 5, 10, 20 mm", () =>
+        {
+            if (Surface.SelectedShape?.Graph is not { } g) return;
+            var next = g with { Tick = Squagle.Objects.Graphs.NextTick(g.Tick) };
+            Surface.SetGraph(next);
+            ShowNotice("Ticks: " + Squagle.Objects.Graphs.TickLabel(next.Tick));
+            _propsBuiltFor = null; UpdateInspector();
+        });
+        _gridButton = IconButton("grid", "Grid lines on or off", () =>
+        {
+            if (Surface.SelectedShape?.Graph is not { } g) return;
+            Surface.SetGraph(g with { Grid = !g.Grid });
+            ShowNotice(g.Grid ? "Grid: off" : "Grid: on");
+            _propsBuiltFor = null; UpdateInspector();
+        });
         IconButton("duplicate", "Duplicate (Ctrl D)", () => Surface.DuplicateSelection());
         var colour = IconButton("colour", "Colour", () => { });
         var flyout = new Flyout();
@@ -1215,9 +1248,14 @@ public sealed partial class MainWindow : Window
         if (_runButton is not null)
             _runButton.Visibility = Surface.SelectedPythonBlock is not null ? Visibility.Visible : Visibility.Collapsed;
         var shape = Surface.SelectedShape;
-        if (_dashButton is not null) _dashButton.Visibility = shape is not null ? Visibility.Visible : Visibility.Collapsed;
-        if (_fillButton is not null) _fillButton.Visibility = shape is { Geometry.IsClosed: true } ? Visibility.Visible : Visibility.Collapsed;
-        if (_arrowButton is not null) _arrowButton.Visibility = shape is { Geometry.IsClosed: false } ? Visibility.Visible : Visibility.Collapsed;
+        var graph = shape?.Graph;
+        if (graph is not null) shape = null;
+        static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        if (_dashButton is not null) _dashButton.Visibility = Show(shape is not null);
+        if (_fillButton is not null) _fillButton.Visibility = Show(shape is { Geometry.IsClosed: true });
+        if (_arrowButton is not null) _arrowButton.Visibility = Show(shape is { Geometry.IsClosed: false });
+        if (_ticksButton is not null) _ticksButton.Visibility = Show(graph is not null);
+        if (_gridButton is not null) _gridButton.Visibility = Show(graph is { Axes: not Squagle.Objects.GraphAxes.ThreeAxis });
         if (_convertButton is not null)
             _convertButton.Visibility = Surface.SelectedInk.Any(s => !s.IsShape) ? Visibility.Visible : Visibility.Collapsed;
         _selectionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

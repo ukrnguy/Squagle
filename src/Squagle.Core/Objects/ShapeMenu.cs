@@ -27,17 +27,17 @@ public static class ShapeMenu
             new("Supports", ["symbol.pin", "symbol.roller", "symbol.fixed", "symbol.ground"]),
             new("Loads", ["shape.arrow", "symbol.moment"]),
             new("Members", ["shape.line", "shape.rectangle", "symbol.hinge"]),
-            new("Axes", ["symbol.axes"]),
+            new("Axes", [Graphs.Kind2D, Graphs.Kind3D]),
         ]),
         new("Physics",
         [
             new("Bodies", ["symbol.mass", "shape.circle"]),
             new("Elements", ["symbol.spring", "symbol.damper", "symbol.pulley"]),
-            new("Vectors", ["shape.arrow", "symbol.axes"]),
+            new("Vectors", ["shape.arrow", Graphs.Kind3D]),
         ]),
         new("Calculus and graphs",
         [
-            new("Graphs", ["symbol.axes", "shape.curve", "shape.line", "shape.arc"]),
+            new("Graphs", [Graphs.Kind2D, Graphs.KindFirst, Graphs.Kind3D, "shape.curve", "shape.line"]),
         ]),
         new(Registry.Basic,
         [

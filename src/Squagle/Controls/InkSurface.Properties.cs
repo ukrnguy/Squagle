@@ -23,6 +23,8 @@ public sealed partial class InkSurface
     public void SetShapeValue(string key, float value) =>
         ChangeSelectedShape(o => o.WithGeometry(ShapeProperties.Set(o.Geometry, key, value)), $"Set {key}");
 
+    public void SetGraph(GraphSpec spec) => ChangeSelectedShape(o => o.Graph is null ? o : o with { Graph = spec }, "Changed graph");
+
     public void SetShapeStyle(SmartStyle style) => ChangeSelectedShape(o => o with { Style = style }, "Changed shape style");
 
     public void SetShapeLock(string key, bool locked) => ChangeSelectedShape(o => o with

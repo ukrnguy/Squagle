@@ -22,6 +22,21 @@ About 3 minutes. Done when:
 7. **Selection**: orange square grips at the corners, and yellow W and H dimension lines above and left of the
    selection that update while you drag a corner.
 
+# Vector graphs (v0.15 part C): device test
+
+1. **Insert**: tap Graph on the top bar. The menu offers four-quadrant axes, first quadrant, 3D and Plot. Each
+   axes option drops a graph in the middle of the view, in your pen colour, already selected.
+   The shape menu's Graphs group places the same three.
+2. **Constant width**: drag an arrow tip outward to about three times its length. The line stays the same
+   thickness; ticks keep their spacing (more ticks appear, they don't stretch). The arm never changes
+   direction and never goes shorter than one square.
+3. **Move**: drag the origin handle: the whole graph moves.
+4. **Chip**: with a graph selected the chip shows Ticks and Grid (not Dash/Fill/Arrows). Ticks cycles 5, 10,
+   20 mm; Grid draws faint lines over the area the arms reach (not on 3D).
+5. **Inspector**: 01 GRAPH has Ticks and Grid choices, 02 STYLE colour and width.
+6. **Undo and save**: undo/redo each change; close and reopen: graphs come back identical. Export a PDF:
+   axes, ticks, grid and heads appear (the x/y/z labels don't, in this version).
+
 # Style and drawing frame (v0.15 part B): device test
 
 1. **Chip**: select a line or open curve: the chip shows Dash and Arrows. Tap Dash: solid, dashed, dotted,

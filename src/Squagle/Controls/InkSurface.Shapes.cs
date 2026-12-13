@@ -263,6 +263,12 @@ public sealed partial class InkSurface
     {
         if (_handleBase is null) return;
         var to = SnapToGrid ? Snapping.ToGrid(world, _settings, GridStep) : world;
+        if (_handleStroke?.Smart?.Graph is not null)
+        {
+            // Graph arms slide along their own axis; no binding, no settling.
+            _handleFit = Graphs.MoveHandle(_handleBase, _handleIndex, to);
+            return;
+        }
         var fit = ShapeTools.MoveHandle(_handleBase, _handleIndex, to);
         int? only = fit.Kind switch
         {
@@ -348,6 +354,11 @@ public sealed partial class InkSurface
     {
         if (_handleFit is null || _handleStroke is null) return;
         var color = _handleStroke.Color.ToColor();
+        if (_handleStroke.Smart?.Graph is { } spec)
+        {
+            InkRenderer.DrawGraph(ds, Graphs.Build(_handleFit, spec, _handleStroke.Width), (_handleStroke.Color | 0xFF000000).ToColor(), _handleStroke.Width);
+            return;
+        }
         if (_handleStroke.IsHighlighter)
             using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
                 InkRenderer.DrawShape(ds, _handleFit, color, _handleStroke.Width);

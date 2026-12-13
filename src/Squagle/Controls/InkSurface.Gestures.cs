@@ -187,7 +187,20 @@ public sealed partial class InkSurface
         HideChips();
         if (kind.SymbolId is { } sym) { InsertSymbol(sym, screen); return; }
         var at = _view.ToWorld(screen ?? new Vector2((float)ActualWidth / 2, (float)ActualHeight / 2));
+        if (Graphs.AxesFor(kindId) is { } axes) { InsertGraph(axes, at); return; }
         if (ShapeMenu.Geometry(kind, at, 4 * PageGeometry.GridSpacing) is { } fit) InsertShape(fit);
+    }
+
+    /// <summary>A vector graph centred on <paramref name="at"/>, arms four grid squares long, in the pen's colour.</summary>
+    public void InsertGraph(GraphAxes axes, Vector2 at)
+    {
+        CommitEdit();
+        if (SnapToGrid) at = Snapping.ToGrid(at, _settings, GridStep);
+        var shape = Stroke.ForSmart(Graphs.New(axes, at, 4 * PageGeometry.GridSpacing), Pen.Color, Pen.Width);
+        Document.Add(shape);
+        Document.Commit(new AddOp(new[] { shape }));
+        Select(new[] { shape });
+        Diagnostics.Log($"Inserted graph ({axes})");
     }
 
     private void InsertShape(ShapeFit fit)

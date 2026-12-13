@@ -26,6 +26,17 @@ public static class InkExport
             n++;
             uint c = colour(s.Color) | 0xFF000000;
             var pts = s.IsShape ? s.Points : InkSmoothing.Densify(s.Points);
+            if (s.Smart is { Graph: { } spec } graph)
+            {
+                // PDF has no text, so labels are left out; lines and heads match the screen.
+                var d = Squagle.Objects.Graphs.Build(graph.Geometry, spec, s.Width);
+                uint faint = (c & 0x00FFFFFF) | 0x48000000;
+                foreach (var (p0, p1) in d.Grid) page.Line(p0, p1, MathF.Max(0.5f, s.Width * 0.4f), faint);
+                foreach (var (p0, p1) in d.Ticks) page.Line(p0, p1, MathF.Max(0.6f, s.Width * 0.6f), c);
+                foreach (var (p0, p1) in d.Axes) page.Line(p0, p1, s.Width, c);
+                foreach (var head in d.Heads) page.Polygon(head, c);
+                continue;
+            }
             if (ShapeGeometry.Of(s) is { } shape)
             {
                 uint? fill = s.Smart?.Style.FillColor is uint fc and not 0 ? colour(fc) | 0xFF000000 : null;

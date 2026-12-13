@@ -31,13 +31,13 @@ public sealed record SmartLink(LinkKind Kind, string Port, Guid Other, string Ot
 /// that name it keep working through edits and undo.
 /// </summary>
 public sealed record SmartObject(Guid Id, string Kind, ShapeFit Geometry, SmartStyle Style, IReadOnlyList<SmartLink> Links,
-    IReadOnlyList<string> Locks, string? Role = null)
+    IReadOnlyList<string> Locks, string? Role = null, GraphSpec? Graph = null)
 {
     public static SmartObject For(ShapeFit geometry) =>
         new(Guid.NewGuid(), Registry.KindOf(geometry.Kind), geometry, SmartStyle.Default, [], []);
 
     /// <summary>The same object (same id and constraints) with new geometry.</summary>
-    public SmartObject WithGeometry(ShapeFit g) => this with { Geometry = g, Kind = Registry.KindOf(g.Kind) };
+    public SmartObject WithGeometry(ShapeFit g) => this with { Geometry = g, Kind = Graph is not null ? Kind : Registry.KindOf(g.Kind) };
 
     /// <summary>A copy for pasting: a new id and no constraints (they named the original's neighbours).</summary>
     public SmartObject Copy() => this with { Id = Guid.NewGuid(), Links = [] };
@@ -110,6 +110,14 @@ public static class SmartCodec
                 w.WriteEndArray();
             }
             if (o.Role is not null) w.WriteString("role", o.Role);
+            if (o.Graph is { } gs)
+            {
+                w.WriteStartObject("graph");
+                w.WriteString("axes", gs.Axes.ToString());
+                w.WriteNumber("tick", gs.Tick);
+                if (gs.Grid) w.WriteBoolean("grid", true);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         return ms.ToArray();
@@ -158,8 +166,16 @@ public static class SmartCodec
                 }
             }
             var locks = r.TryGetProperty("locks", out var lo) ? lo.EnumerateArray().Select(e => e.GetString() ?? "").ToList() : new List<string>();
+            GraphSpec? graph = null;
+            if (r.TryGetProperty("graph", out var gr))
+            {
+                graph = new GraphSpec(
+                    gr.TryGetProperty("axes", out var ax) && Enum.TryParse<GraphAxes>(ax.GetString(), out var axes) ? axes : GraphAxes.FourQuadrants,
+                    gr.TryGetProperty("tick", out var tk) ? tk.GetSingle() : 2 * Squagle.Pages.PageGeometry.GridSpacing,
+                    gr.TryGetProperty("grid", out var gd) && gd.GetBoolean());
+            }
             return new SmartObject(r.GetProperty("id").GetGuid(), r.GetProperty("kind").GetString() ?? Registry.KindOf(kind), fit, style, links,
-                locks, r.TryGetProperty("role", out var role) ? role.GetString() : null);
+                locks, r.TryGetProperty("role", out var role) ? role.GetString() : null, graph);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {

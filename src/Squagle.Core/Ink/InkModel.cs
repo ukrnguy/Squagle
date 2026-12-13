@@ -123,7 +123,11 @@ public sealed class Stroke
     public static Stroke ForSmart(SmartObject smart, uint color, float width, bool isHighlighter = false)
     {
         var s = new Stroke(color, width, isHighlighter, isShape: true) { Smart = smart };
-        foreach (var p in smart.Geometry.Outline()) s.Add(new InkPoint(p.X, p.Y, 0.5f));
+        // A graph's points run out and back along each arm (a star), so hit tests touch the axes, not the gaps.
+        var pts = smart.Graph is not null && smart.Geometry.Vertices.Count > 1
+            ? smart.Geometry.Vertices.Skip(1).SelectMany(t => new[] { smart.Geometry.Vertices[0], t }).Append(smart.Geometry.Vertices[0])
+            : smart.Geometry.Outline();
+        foreach (var p in pts) s.Add(new InkPoint(p.X, p.Y, 0.5f));
         return s;
     }
 
