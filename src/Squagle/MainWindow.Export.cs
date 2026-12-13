@@ -460,6 +460,31 @@ public sealed partial class MainWindow
             if (await picker.PickSingleFolderAsync() is { } f) backupFolder = f.Path;
         }));
         panel.Children.Add(backupButtons);
+
+        // File safety (v0.14): the copy made before each update, with a restore that runs at the next start.
+        var copies = plan.UpdateCopies();
+        panel.Children.Add(Note(copies.Count == 0
+            ? "Before each update, Squagle copies all notebooks to Backups\\Before updates. No copy yet."
+            : $"Copy before the latest update: {copies[0].Name}. Restoring replaces your notebooks with it when Squagle restarts; the current files are kept in Backups\\Replaced."));
+        if (copies.Count > 0)
+        {
+            var restoreButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var status = Note(plan.PendingRestore is { } p0 ? $"A restore from {System.IO.Path.GetFileName(p0)} runs at the next start." : "");
+            bool armed = false;
+            Button? restore = null;
+            restore = PanelButton("Restore this copy...", () =>
+            {
+                if (!armed) { armed = true; restore!.Content = "Tap again to confirm"; return; }
+                plan.ScheduleRestore(copies[0].Path);
+                restore!.Content = "Restore scheduled";
+                status.Text = $"Restores {copies[0].Name} when you restart Squagle.";
+            });
+            restoreButtons.Children.Add(restore);
+            restoreButtons.Children.Add(PanelButton("Cancel restore", () => { plan.CancelRestore(); armed = false; restore!.Content = "Restore this copy..."; status.Text = "No restore scheduled."; }));
+            restoreButtons.Children.Add(PanelButton("Open folder", () => OpenFolder(plan.UpdatesFolder)));
+            panel.Children.Add(restoreButtons);
+            panel.Children.Add(status);
+        }
         panel.Children.Add(Note("To restore: open the backups folder, pick a day, and use File Explorer to copy the notebook into the Notebooks folder while Squagle is closed."));
 
         panel.Children.Add(Heading("Updates"));

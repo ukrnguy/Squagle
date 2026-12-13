@@ -50,6 +50,25 @@ About 5 minutes. Done when:
    25 mm long. Try "3 cm", "-15" in the angle field, and "L/2" (half the current length). A misread shows in red
    with what it saw. With the mouse, clicking the field still lets you type.
 
+# History, file safety, performance (v0.14 part C): device test
+
+About 5 minutes. Done when:
+
+1. **Copy before the update**: after installing this version, Documents\Squagle\Backups\Before updates has a
+   folder named like "2026-12-13 before 0.14.120" with all your notebooks. It happens once per new version.
+2. **History**: write a few words, draw a shape, erase something, move something. Long-press Undo (or right-click
+   it, or "history" in the command palette, or Ctrl Shift H): the steps are listed newest first by name
+   (Ink, Snap to shape, Erase, Move). Tap an older step: the page goes back to just after it, and Ctrl Y brings
+   the rest back.
+3. **Page snapshots**: keep working on a page for 10+ minutes, close Squagle, reopen it. The History panel shows
+   "Page as it was" rows (one per 5 minutes, last hour). Tapping one returns the page to that time.
+4. **Restore**: Settings > Backups > Restore this copy (tap twice to confirm), then restart Squagle. Your
+   notebooks are back as they were before the update, and a notice says the replaced files are in
+   Backups\Replaced. (Try it on purpose only if you're happy to lose today's changes; they stay in Replaced.)
+5. **Performance budget**: open the test panel (F12) on an empty page, tap "Heavy test page" (300 shapes,
+   10 graphs, 2,000 strokes), paste 5 pictures. Panning with two fingers stays smooth (the panel's Rate line
+   should show about 60 frames/s), and tapping a shape opens the Inspector without a visible delay.
+
 Earlier checklists: [v0.13](TESTING-v0.13.md), [polish](TESTING-polish.md), [flashcards](TESTING-study.md),
 [symbols](TESTING-symbols.md), [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
 [handwriting](TESTING-handwriting.md), [smart shapes v0.6](TESTING-shapes.md), [M5 export](TESTING-M5-export.md),

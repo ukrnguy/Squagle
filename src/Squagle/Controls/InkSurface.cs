@@ -273,6 +273,15 @@ public sealed partial class InkSurface : Grid
         Document.Commit(new EraseOp(removed));
     }
 
+    /// <summary>The performance budget's page: 300 shapes, 10 graphs and 2,000 strokes in one undoable step.</summary>
+    public void AddHeavyPage()
+    {
+        var added = HeavyPage.Build(Environment.TickCount);
+        Document.Add(added);
+        Document.Commit(new AddOp(added));
+        Diagnostics.Log($"Added the heavy test page: {added.Count} items ({Document.Strokes.Count} total). Paste 5 pictures to complete it.");
+    }
+
     /// <summary>Adds many random strokes in view, to check that writing and panning stay smooth on a busy page.</summary>
     public void AddStressStrokes(int count)
     {

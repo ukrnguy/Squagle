@@ -45,6 +45,9 @@ public sealed record AppSettings
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
 
+    /// <summary>The app version that last ran; a different one means an update, so the library is copied first.</summary>
+    public string? LastRunVersion { get; init; }
+
     /// <summary>The version whose first-run tour was seen or skipped ("0.14"); the tour shows after each major update.</summary>
     public string? TourSeen { get; init; }
 
