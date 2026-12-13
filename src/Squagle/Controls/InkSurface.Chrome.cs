@@ -1,6 +1,7 @@
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
+using Squagle.Ink;
 using Squagle.Pages;
 using Squagle.Precision;
 using Windows.UI;
