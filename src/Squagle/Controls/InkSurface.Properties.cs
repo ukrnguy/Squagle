@@ -1,3 +1,4 @@
+using System.Numerics;
 using Squagle.Ink;
 using Squagle.Objects;
 using Squagle.Precision;
@@ -24,6 +25,40 @@ public sealed partial class InkSurface
         ChangeSelectedShape(o => o.WithGeometry(ShapeProperties.Set(o.Geometry, key, value)), $"Set {key}");
 
     public void SetGraph(GraphSpec spec) => ChangeSelectedShape(o => o.Graph is null ? o : o with { Graph = spec }, "Changed graph");
+
+    /// <summary>The selected curve in its current frame, or null.</summary>
+    public CurveSpec? SelectedCurve => _selection.Count == 1 && _selection[0].Smart is { Curve: not null } o ? Curves.Reframe(o) : null;
+
+    public void SetCurve(CurveSpec spec) => ChangeSelectedShape(o => o.Curve is null ? o
+        : o with { Curve = spec, Geometry = Curves.Geometry(spec), Kind = Curves.KindFor(spec.Family) }, "Changed curve");
+
+    /// <summary>Adds a tangent to the selected curve at the x of <paramref name="world"/>; the curve stays selected.</summary>
+    public bool AddTangent(Vector2 world)
+    {
+        if (SelectedCurve is not { } c) return false;
+        var curve = _selection[0];
+        var line = Stroke.ForSmart(SmartObject.For(Curves.Tangent(c, c.ToGraph(world).X)), curve.Color, MathF.Max(1f, curve.Width * 0.8f));
+        Document.Add(line);
+        Document.Commit(new AddOp(new[] { line }));
+        Diagnostics.Log("Added a tangent line");
+        Select(new[] { curve });
+        return true;
+    }
+
+    /// <summary>Shades the region between the selected curve and the x axis between two x positions; returns its area.</summary>
+    public double? AddAreaUnder(Vector2 from, Vector2 to)
+    {
+        if (SelectedCurve is not { } c) return null;
+        var curve = _selection[0];
+        var (region, area) = Curves.AreaUnder(c, c.ToGraph(from).X, c.ToGraph(to).X);
+        var o = SmartObject.For(region) with { Style = SmartStyle.Default with { Fill = FillStyle.Hatch } };
+        var shade = Stroke.ForSmart(o, curve.Color, 0.8f);
+        Document.Add(shade);
+        Document.Commit(new AddOp(new[] { shade }));
+        Diagnostics.Log($"Shaded area under a curve: {area:0.###}");
+        Select(new[] { curve });
+        return area;
+    }
 
     public void SetShapeStyle(SmartStyle style) => ChangeSelectedShape(o => o with { Style = style }, "Changed shape style");
 

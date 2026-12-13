@@ -31,13 +31,18 @@ public sealed record SmartLink(LinkKind Kind, string Port, Guid Other, string Ot
 /// that name it keep working through edits and undo.
 /// </summary>
 public sealed record SmartObject(Guid Id, string Kind, ShapeFit Geometry, SmartStyle Style, IReadOnlyList<SmartLink> Links,
-    IReadOnlyList<string> Locks, string? Role = null, GraphSpec? Graph = null)
+    IReadOnlyList<string> Locks, string? Role = null, GraphSpec? Graph = null, CurveSpec? Curve = null)
 {
     public static SmartObject For(ShapeFit geometry) =>
         new(Guid.NewGuid(), Registry.KindOf(geometry.Kind), geometry, SmartStyle.Default, [], []);
 
     /// <summary>The same object (same id and constraints) with new geometry.</summary>
-    public SmartObject WithGeometry(ShapeFit g) => this with { Geometry = g, Kind = Graph is not null ? Kind : Registry.KindOf(g.Kind) };
+    public SmartObject WithGeometry(ShapeFit g)
+    {
+        var o = this with { Geometry = g, Kind = Graph is not null || Curve is not null ? Kind : Registry.KindOf(g.Kind) };
+        // A curve moved or scaled as a whole keeps its function; its frame follows the new geometry.
+        return Curve is not null && g.Kind == ShapeKind.Curve ? o with { Curve = Curves.Reframe(o) } : o;
+    }
 
     /// <summary>A copy for pasting: a new id and no constraints (they named the original's neighbours).</summary>
     public SmartObject Copy() => this with { Id = Guid.NewGuid(), Links = [] };
@@ -118,6 +123,18 @@ public static class SmartCodec
                 if (gs.Grid) w.WriteBoolean("grid", true);
                 w.WriteEndObject();
             }
+            if (o.Curve is { } cs)
+            {
+                w.WriteStartObject("curve");
+                w.WriteString("family", cs.Family.ToString());
+                w.WriteStartArray("c");
+                foreach (var c in cs.C) w.WriteNumberValue(c);
+                w.WriteEndArray();
+                w.WriteNumber("x0", cs.X0); w.WriteNumber("x1", cs.X1);
+                w.WriteNumber("ox", cs.Origin.X); w.WriteNumber("oy", cs.Origin.Y);
+                w.WriteNumber("unit", cs.Unit);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         return ms.ToArray();
@@ -174,8 +191,16 @@ public static class SmartCodec
                     gr.TryGetProperty("tick", out var tk) ? tk.GetSingle() : 2 * Squagle.Pages.PageGeometry.GridSpacing,
                     gr.TryGetProperty("grid", out var gd) && gd.GetBoolean());
             }
+            CurveSpec? curve = null;
+            if (r.TryGetProperty("curve", out var cv) && Enum.TryParse<CurveFamily>(cv.GetProperty("family").GetString(), out var fam))
+            {
+                var cs = cv.GetProperty("c").EnumerateArray().Select(e => e.GetDouble()).ToArray();
+                if (cs.Length == 4)
+                    curve = new CurveSpec(fam, cs, cv.GetProperty("x0").GetDouble(), cv.GetProperty("x1").GetDouble(),
+                        new Vector2(cv.GetProperty("ox").GetSingle(), cv.GetProperty("oy").GetSingle()), cv.GetProperty("unit").GetSingle());
+            }
             return new SmartObject(r.GetProperty("id").GetGuid(), r.GetProperty("kind").GetString() ?? Registry.KindOf(kind), fit, style, links,
-                locks, r.TryGetProperty("role", out var role) ? role.GetString() : null, graph);
+                locks, r.TryGetProperty("role", out var role) ? role.GetString() : null, graph, curve);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {

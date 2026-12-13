@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Squagle.Ink;
+using Squagle.Objects;
 using Squagle.Pages;
 using Squagle.Rendering;
 using Windows.Foundation;
@@ -1130,7 +1131,10 @@ public sealed partial class InkSurface : Grid
                 {
                     // Two undo steps: the first undo brings back the hand-drawn stroke.
                     var shape = BuildShape(stroke, snapped);
-                    AttachConstraints(shape);
+                    if (_snapCurve is { } curve)
+                        shape = Stroke.ForSmart(Curves.New(curve), shape.Color, shape.Width, shape.IsHighlighter);
+                    else
+                        AttachConstraints(shape);
                     Diagnostics.Log($"Snapped {snapped.Kind.ToString().ToLowerInvariant()} placed after {_snapMoves} sizing move(s)");
                     Document.Remove(stroke);
                     Document.Add(shape);
@@ -1159,6 +1163,7 @@ public sealed partial class InkSurface : Grid
 
         _wet = null;
         _snapped = null;
+        _snapCurve = null;
         _scratch = null;
         _pendingRing = null;
         _constraint = Constraint.None;
