@@ -30,6 +30,26 @@ route. About 5 minutes, at your normal 150% scaling. Done when:
 10. **Numbers font**: digits in the status bar, rail and Inspector use JetBrains Mono (a slashed zero, a 1 with
     a flag). If they look like Consolas instead, copy the test panel report (F12) and send it.
 
+# Sharp ink, pen paste, written numbers (v0.14 part B): device test
+
+About 5 minutes. Done when:
+
+1. **Smooth fast strokes**: write quickly (a fast "s", "e" and a circle), then zoom to 400% and 800%. Curves
+   are round, with no straight pieces or corners. A highlighter swipe is smooth too, and so is a PDF export.
+   If any stroke still looks soft or blocky, open the test panel (F12) and copy the "Sharp" line with the report:
+   it shows the tile zoom and DPI against the view's, and should say "exact" when you stop zooming.
+2. **Pen paste**: press Win+Shift+S (or Insert > Snip screen) and snip something. Back in Squagle, a
+   "Paste picture" chip with a thumbnail appears at the top centre for 8 seconds. Tap it with the pen, then tap
+   on the page: the picture lands there. Copying the same picture again doesn't bring the chip back; Esc cancels.
+3. **Paper for this page, section or notebook**: Paper > Apply changes to > This section, then pick a pattern
+   or a template (Cornell). The open page changes at once and so do the other pages in the section; a notice
+   says how many. "This page" (the default) changes only the open page. On an infinite-canvas page, a template
+   now shows at the origin, the size of one sheet.
+4. **Written numbers**: select a line, then tap its Length field in the Inspector with the pen. A small ink box
+   opens; the on-screen keyboard does not. Write 25: after a moment it shows "25"; tap the tick and the line is
+   25 mm long. Try "3 cm", "-15" in the angle field, and "L/2" (half the current length). A misread shows in red
+   with what it saw. With the mouse, clicking the field still lets you type.
+
 Earlier checklists: [v0.13](TESTING-v0.13.md), [polish](TESTING-polish.md), [flashcards](TESTING-study.md),
 [symbols](TESTING-symbols.md), [code](TESTING-code.md), [calculations and plots](TESTING-calc.md),
 [handwriting](TESTING-handwriting.md), [smart shapes v0.6](TESTING-shapes.md), [M5 export](TESTING-M5-export.md),

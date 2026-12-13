@@ -33,6 +33,24 @@ public sealed class LibraryTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void Paper_change_applies_to_a_section_and_keeps_each_pages_other_settings()
+    {
+        using var store = NotebookStore.Open(File);
+        var first = store.OpenLastPage();
+        var s = store.CreateSection("Statics");
+        var a = store.CreatePage(s.Id, "A", PageSettings.Default with { Template = PageTemplate.Cornell });
+        var b = store.CreatePage(s.Id, "B", PageSettings.Default with { Pattern = PaperPattern.Dots });
+        int n = store.ApplySettings(s.Id, p => p with { Size = PaperSize.A4 });
+        store.Flush();
+        Assert.Equal(2, n);
+        Assert.Equal(PaperSize.A4, store.GetPage(a.Id)!.Settings.Size);
+        Assert.Equal(PageTemplate.Cornell, store.GetPage(a.Id)!.Settings.Template);
+        Assert.Equal(PaperPattern.Dots, store.GetPage(b.Id)!.Settings.Pattern);
+        Assert.NotEqual(PaperSize.A4, store.GetPage(first.Id)!.Settings.Size); // other section untouched
+        Assert.Equal(3, store.ApplySettings(null, p => p with { Template = PageTemplate.ProblemSet }));
+    }
+
+    [Fact]
     public void Sections_and_pages_can_be_made_renamed_moved_and_deleted()
     {
         using var store = NotebookStore.Open(File);

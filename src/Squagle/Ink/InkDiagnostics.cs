@@ -83,6 +83,8 @@ public sealed class InkDiagnostics
 
     public int TilesDrawn { get; set; }
     public int TilesInMemory { get; set; }
+    /// <summary>Tile zoom and DPI against the view's: "exact" means ink is drawn 1:1, never stretched.</summary>
+    public string Sharpness { get; set; } = "";
 
     public void Log(string message)
     {

@@ -25,7 +25,7 @@ public static class InkExport
             if (s.IsBlock || !s.Bounds.Intersects(area) || s.Points.Count == 0) continue;
             n++;
             uint c = colour(s.Color) | 0xFF000000;
-            var pts = s.Points;
+            var pts = s.IsShape ? s.Points : InkSmoothing.Densify(s.Points);
             if (ShapeGeometry.Of(s) is { } shape)
             {
                 uint? fill = s.Smart?.Style.FillColor is uint fc and not 0 ? colour(fc) | 0xFF000000 : null;
