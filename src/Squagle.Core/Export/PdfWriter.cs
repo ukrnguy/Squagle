@@ -302,6 +302,19 @@ public sealed class PdfPage
         });
     }
 
+    /// <summary>A filled polygon (arrowheads).</summary>
+    public void Polygon(IReadOnlyList<Vector2> points, uint argb, float? alpha = null)
+    {
+        if (points.Count < 3) return;
+        WithAlpha(alpha ?? (argb >> 24) / 255f, () =>
+        {
+            Colour(argb, false);
+            Content.Append($"{F(points[0].X)} {F(points[0].Y)} m");
+            for (int i = 1; i < points.Count; i++) Content.Append($" {F(points[i].X)} {F(points[i].Y)} l");
+            Content.Append(" h f\n");
+        });
+    }
+
     public void Dot(Vector2 c, float radius, uint argb) => Line(c, c, radius * 2, argb);
 
     /// <summary>Starts clipping to a rectangle until <see cref="EndClip"/>.</summary>

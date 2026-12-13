@@ -24,6 +24,29 @@ public static class PaperRenderer
     private static readonly Color TemplateLine = Color.FromArgb(255, 0x45, 0x42, 0x3D);
     private static readonly Color TemplateLabel = Color.FromArgb(255, 0x76, 0x72, 0x6C);
     private static readonly CanvasTextFormat LabelFormat = new() { FontFamily = "Segoe UI", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+    /// <summary>ISO 3098 drafting lettering (osifont, LGPL with font exception), only on the sheet.</summary>
+    /// <remarks>The app is unpackaged, so the font is named by its file path; Segoe UI stands in if it can't load.</remarks>
+    public static readonly string IsoFont =
+        Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "osifont-lgpl3fe.ttf") + "#osifont";
+    private static CanvasTextFormat ZoneFormat = new()
+    {
+        FontFamily = IsoFont, FontSize = 11,
+        HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
+    };
+
+    private static void DrawZoneLabel(CanvasDrawingSession ds, string text, Vector2 at)
+    {
+        try { ds.DrawText(text, at.X, at.Y, TemplateLabel, ZoneFormat); }
+        catch (Exception) when (ZoneFormat.FontFamily != "Segoe UI")
+        {
+            ZoneFormat = new CanvasTextFormat
+            {
+                FontFamily = "Segoe UI", FontSize = 11,
+                HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
+            };
+            ds.DrawText(text, at.X, at.Y, TemplateLabel, ZoneFormat);
+        }
+    }
     private static readonly string[] Days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
     /// <param name="visible">World-space bounding box of the screen.</param>
@@ -261,6 +284,28 @@ public static class PaperRenderer
                 Label("Topic", l + 2 * third, t);
                 ds.DrawLine(l + third, t, l + third, y, TemplateLine, w);
                 ds.DrawLine(l + 2 * third, t, l + 2 * third, y, TemplateLine, w);
+                break;
+            }
+            case PageTemplate.DrawingFrame:
+            {
+                var f = DrawingFrame.For(page);
+                var bd = f.Border;
+                ds.DrawRectangle(bd.X, bd.Y, bd.Width, bd.Height, TemplateLine, 1.6f * px);
+                float z = DrawingFrame.ZoneBand;
+                var inner = RectF.FromEdges(bd.X + z, bd.Y + z, bd.Right - z, bd.Bottom - z);
+                ds.DrawRectangle(inner.X, inner.Y, inner.Width, inner.Height, TemplateLine, 0.8f * px);
+                foreach (var x in f.ColumnLines)
+                {
+                    ds.DrawLine(x, bd.Y, x, inner.Y, TemplateLine, w);
+                    ds.DrawLine(x, inner.Bottom, x, bd.Bottom, TemplateLine, w);
+                }
+                foreach (var y in f.RowLines)
+                {
+                    ds.DrawLine(bd.X, y, inner.X, y, TemplateLine, w);
+                    ds.DrawLine(inner.Right, y, bd.Right, y, TemplateLine, w);
+                }
+                foreach (var (label, at) in f.Labels) DrawZoneLabel(ds, label, at);
+                foreach (var (a, b2) in f.CentringMarks) ds.DrawLine(a, b2, TemplateLine, 1.6f * px);
                 break;
             }
             case PageTemplate.WeeklyPlanner:

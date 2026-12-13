@@ -5,6 +5,38 @@ Squagle saves its test report to **Documents\Squagle\Test reports** on its own (
 (F12 shows it). After a test, just tell Claude which items passed or failed; Claude reads the reports from that
 folder on your PC.
 
+# Engineering look v2 (v0.15 part A): device test
+
+About 3 minutes. Done when:
+
+1. **Quieter orange**: the active tool is a solid orange tile (RAL 2010, darker than before) with a black icon.
+   Yellow, blue, green and red in the app chrome are calmer too. Your pen colours are unchanged.
+2. **Status bar**: X, Y and L sit in small dark wells with labels. GRID/SNAP/ORTHO/MEAS light as yellow keys
+   with black text and a dot; off keys are plain.
+3. **Inspector**: select a shape. Sections read 01 GEOMETRY, 02 STYLE, 03 CONSTRAINTS on a slightly lighter band
+   with a line running to the edge. A locked value's box shows diagonal hatching.
+4. **Sheets**: the page rail shows S-01, S-02; the current sheet number is an orange tile.
+5. **Rulers**: thin rulers on the top and left canvas edges, numbers in mm every 5 squares, an orange mark
+   following the pen. Zoom in and out: ticks stay readable.
+6. **Crosshair**: hover the pen (don't touch): a thin crosshair with an X, Y tag above-left of the tip.
+7. **Selection**: orange square grips at the corners, and yellow W and H dimension lines above and left of the
+   selection that update while you drag a corner.
+
+# Style and drawing frame (v0.15 part B): device test
+
+1. **Chip**: select a line or open curve: the chip shows Dash and Arrows. Tap Dash: solid, dashed, dotted,
+   centre line in turn (a short note names each). Tap Arrows: none, end, both. Select a closed shape: Fill
+   cycles none, shade, hatch.
+2. **Inspector 02 Style** has the same choices (Arrows: None, Start, End, Both on open shapes).
+3. **Pen opacity**: right-click or long-press a pen, set Opacity to 40%, Save. Write over other ink: it shows
+   through, and one stroke crossing itself doesn't get darker where it overlaps.
+4. **Eyedropper**: in the same pen editor tap "Pick a colour from the page", then tap a stroke: the pen takes
+   that colour.
+5. **Drawing frame**: Paper > Layout > Drawing frame. The sheet gets a border (wider on the left), zones A to F
+   down the sides and 1 to 8 along the top and bottom in drafting lettering, and centring marks.
+6. **PDF**: export a page with a dashed arrow and a hatched shape: both look the same in the PDF, still sharp
+   when zoomed in.
+
 # CAD shell (v0.14 part A): device test
 
 Goal: the new shell looks the same every time, every region has one job, and every new command has a pen

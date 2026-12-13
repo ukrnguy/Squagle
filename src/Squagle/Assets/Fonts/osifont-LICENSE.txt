@@ -1,0 +1,4 @@
+osifont (ISO 3098 lettering), https://github.com/hikikomori82/osifont
+File: osifont-lgpl3fe.ttf, licensed under the GNU Lesser General Public License version 3
+with the GPL font exception: embedding this font in a document does not by itself cause the
+document to be covered by the license. Full license text: https://www.gnu.org/licenses/lgpl-3.0.txt

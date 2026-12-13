@@ -478,6 +478,11 @@ public sealed partial class InkSurface : Grid
                         using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
                             InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, true, predicted, smooth: true);
                     }
+                    else if (color.A is > 0 and < 255)
+                    {
+                        using (ds.CreateLayer(MathF.Max(0.1f, color.A / 255f)))
+                            InkRenderer.DrawPoints(ds, _wet.Points, Windows.UI.Color.FromArgb(255, color.R, color.G, color.B), _wet.Width, false, predicted, smooth: true);
+                    }
                     else
                     {
                         InkRenderer.DrawPoints(ds, _wet.Points, color, _wet.Width, false, predicted, smooth: true);
