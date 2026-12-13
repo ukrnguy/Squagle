@@ -122,7 +122,7 @@ public sealed partial class MainWindow
         var title = new Grid { Height = 32 };
         title.Children.Add(new TextBlock
         {
-            Text = Registry.Find(shape.Kind)?.Name ?? "Shape", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor),
+            Text = shape.Curve is { } tc ? Curves.Name(tc.Family) : Registry.Find(shape.Kind)?.Name ?? "Shape", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var close = ChromeButton(new Viewbox { Width = 10, Height = 10, Child = Icon("close", MutedColor) });
@@ -132,23 +132,50 @@ public sealed partial class MainWindow
         title.Children.Add(close);
         body.Children.Add(title);
 
-        if (shape.Graph is { } graph)
+        if (shape.Graph is not null || shape.Curve is not null)
         {
-            // A graph has no outline geometry to type in: its arms are dragged; here go ticks, grid and style.
-            body.Children.Add(Heading(1, "Graph"));
-            var step = (TickStep)Math.Clamp((int)MathF.Round(MathF.Log2(graph.Tick / PageGeometry.GridSpacing)), 0, 2);
-            body.Children.Add(Choices("Ticks", Enum.GetValues<TickStep>(), step, t => t switch { TickStep.Mm5 => "5 mm", TickStep.Mm10 => "10 mm", _ => "20 mm" },
-                t => Surface.SetGraph(graph with { Tick = PageGeometry.GridSpacing * (1 << (int)t) })));
-            if (graph.Axes != GraphAxes.ThreeAxis)
-                body.Children.Add(Choices("Grid", Enum.GetValues<GridLines>(), graph.Grid ? GridLines.On : GridLines.Off, g => g.ToString(),
-                    g => Surface.SetGraph(graph with { Grid = g == GridLines.On })));
+            // Graphs and curves have no outline to type in: 02 Style, then their own 05 section (fixed order).
             body.Children.Add(Heading(2, "Style"));
             body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdateInspector(); }, Surface.SelectedShapeColor));
             body.Children.Add(WidthRow());
+            string help;
+            if (shape.Graph is { } graph)
+            {
+                body.Children.Add(Heading(5, "Graph"));
+                var step = (TickStep)Math.Clamp((int)MathF.Round(MathF.Log2(graph.Tick / PageGeometry.GridSpacing)), 0, 2);
+                body.Children.Add(Choices("Ticks", Enum.GetValues<TickStep>(), step, t => t switch { TickStep.Mm5 => "5 mm", TickStep.Mm10 => "10 mm", _ => "20 mm" },
+                    t => Surface.SetGraph(graph with { Tick = PageGeometry.GridSpacing * (1 << (int)t) })));
+                if (graph.Axes != GraphAxes.ThreeAxis)
+                    body.Children.Add(Choices("Grid", Enum.GetValues<GridLines>(), graph.Grid ? GridLines.On : GridLines.Off, g => g.ToString(),
+                        g => Surface.SetGraph(graph with { Grid = g == GridLines.On })));
+                help = "Drag an arrow tip to lengthen or shorten its axis; drag the origin to move the graph. Line width stays the same at any size. Draw a curve inside it and hold to snap it to a function.";
+            }
+            else
+            {
+                var curve = Surface.SelectedCurve!;
+                body.Children.Add(Choices("Line", Enum.GetValues<DashStyle>(), shape.Style.Dash, d => d == DashStyle.CentreLine ? "Centre" : d.ToString(),
+                    d => Surface.SetShapeStyle(shape.Style with { Dash = d })));
+                body.Children.Add(Heading(5, "Curve"));
+                body.Children.Add(Choices("Family", Enum.GetValues<CurveFamily>(), curve.Family, f => f switch
+                {
+                    CurveFamily.Quadratic => "x²", CurveFamily.Cubic => "x³", CurveFamily.Exponential => "eˣ", CurveFamily.Sine => "sin", _ => "Line",
+                }, f => Surface.SetCurve(Curves.Refit(curve, f))));
+                body.Children.Add(new TextBlock
+                {
+                    Text = Curves.Equation(curve), FontFamily = MonoFont, FontSize = 12, Foreground = B(YellowColor),
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 2), IsTextSelectionEnabled = true,
+                });
+                var (gradeName, gradeValue) = Curves.Grade(curve);
+                body.Children.Add(new TextBlock
+                {
+                    Text = $"{gradeName}: {Curves.Sig3(gradeValue)}   x from {Curves.Sig3(curve.X0)} to {Curves.Sig3(curve.X1)}",
+                    FontFamily = MonoFont, FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap,
+                });
+                help = "Drag the middle handle to change the grade; drag the end handles to change the span. Units are graph ticks. Tangent and Area are on the chip.";
+            }
             body.Children.Add(new TextBlock
             {
-                Text = "Drag an arrow tip to lengthen or shorten its axis; drag the origin to move the graph. Line width stays the same at any size.",
-                FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                Text = help, FontSize = 11, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
             });
             return;
         }

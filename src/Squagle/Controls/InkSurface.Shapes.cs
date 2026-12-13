@@ -28,6 +28,8 @@ public sealed partial class InkSurface
     // handle editing
     private int _handleIndex = -1;
     private ShapeFit? _handleBase, _handleFit;
+    /// <summary>The curve a held stroke on a graph snapped to, and the curve being edited by a handle.</summary>
+    private CurveSpec? _snapCurve, _handleCurve, _handleCurveBase;
     private Stroke? _handleStroke;
 
     /// <summary>
@@ -75,6 +77,8 @@ public sealed partial class InkSurface
     private void SnapHeldStroke()
     {
         if (_gesture != Gesture.Ink || _wet is null || _snapped is not null || _wet.Points.Count < 2) return;
+        _snapCurve = null;
+        if (TrySnapCurve()) return;
         var fit = ShapeRecognizer.Recognize(_wet.Points.Select(p => p.Position).ToList());
         if (fit is null) return;
         fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid, GridStep);
@@ -86,6 +90,27 @@ public sealed partial class InkSurface
         _predicted = null;
         Diagnostics.Log($"Held still: snapped to {fit.Kind.ToString().ToLowerInvariant()}{(_hints.Count > 0 ? ", bound: " + string.Join(", ", _hints.Select(h => h.Kind)) : "")}");
         Render();
+    }
+
+    /// <summary>
+    /// A stroke held still inside a graph snaps to the closest function family (line, quadratic, cubic,
+    /// exponential, sine) in that graph's units. It isn't sized by moving the pen: the grade handle shapes it after.
+    /// </summary>
+    private bool TrySnapCurve()
+    {
+        var pts = _wet!.Points.Select(p => p.Position).ToList();
+        var graph = Document.Strokes.Select(s => s.Smart).LastOrDefault(o => o is { Graph: not null } && Curves.Inside(o, pts));
+        if (graph is null) return false;
+        var (origin, unit) = Curves.Frame(graph);
+        if (Curves.Fit(pts, origin, unit) is not { } spec) return false;
+        _snapCurve = spec;
+        _snapBase = null;
+        _snapped = Curves.Geometry(spec);
+        _predicted = null;
+        _hints.Clear();
+        Diagnostics.Log($"Held still on a graph: snapped to {spec.Family.ToString().ToLowerInvariant()}, {Curves.Equation(spec)}");
+        Render();
+        return true;
     }
 
     /// <summary>
@@ -227,7 +252,7 @@ public sealed partial class InkSurface
             foreach (var l in smart.Links)
                 if (ports.TryGetValue(l.Port, out var at)) ds.FillCircle(at, 3.5f * px, Orange);
         }
-        foreach (var p in ShapeTools.Handles(fit))
+        foreach (var p in HandlesOf(_selection[0], fit))
         {
             ds.FillCircle(p, 6f * px, PaperRenderer.Paper);
             ds.DrawCircle(p, 6f * px, Yellow, 1.6f * px);
@@ -236,11 +261,18 @@ public sealed partial class InkSurface
 
     // ------------------------------------------------------------------ editing a finished shape
 
+    /// <summary>A curve's handles are start, grade and end, not its Bezier points; a graph's are its origin and tips.</summary>
+    private List<Vector2> HandlesOf(Stroke s, ShapeFit fit)
+    {
+        if (s.Smart?.Curve is not null && (_handleCurve ?? Curves.Reframe(s.Smart)) is { } c) return Curves.Handles(c);
+        return ShapeTools.Handles(fit);
+    }
+
     /// <summary>Pen down on a handle of the one selected shape: drag it to reshape.</summary>
     private bool TryBeginHandle(Vector2 screen)
     {
         if (_selection.Count != 1 || ShapeOf(_selection[0]) is not { } fit) return false;
-        var handles = ShapeTools.Handles(fit);
+        var handles = HandlesOf(_selection[0], fit);
         for (int i = 0; i < handles.Count; i++)
         {
             if (Vector2.Distance(_view.ToScreen(handles[i]), screen) >= HandleHit) continue;
@@ -248,6 +280,7 @@ public sealed partial class InkSurface
             _handleBase = fit;
             _handleFit = fit;
             _handleStroke = _selection[0];
+            _handleCurve = _handleCurveBase = _handleStroke.Smart?.Curve is not null ? Curves.Reframe(_handleStroke.Smart) : null;
             _selMode = SelectMode.Handle;
             _selMatrix = Matrix3x2.Identity;
             _gesture = Gesture.MoveSelection;
@@ -263,6 +296,12 @@ public sealed partial class InkSurface
     {
         if (_handleBase is null) return;
         var to = SnapToGrid ? Snapping.ToGrid(world, _settings, GridStep) : world;
+        if (_handleCurveBase is not null)
+        {
+            _handleCurve = Curves.MoveHandle(_handleCurveBase, _handleIndex, world);
+            _handleFit = Curves.Geometry(_handleCurve);
+            return;
+        }
         if (_handleStroke?.Smart?.Graph is not null)
         {
             // Graph arms slide along their own axis; no binding, no settling.
@@ -287,6 +326,8 @@ public sealed partial class InkSurface
     {
         var old = _handleStroke;
         var fit = _handleFit;
+        var curve = _handleCurve;
+        _handleCurve = _handleCurveBase = null;
         _handleStroke = null;
         _handleFit = null;
         _handleBase = null;
@@ -294,7 +335,9 @@ public sealed partial class InkSurface
         _hints.Clear();
         ShowHidden();
         if (old is null || fit is null || fit == ShapeOf(old)) return;
-        var shape = BuildShape(old, fit, keepWidth: true);
+        var shape = curve is not null && old.Smart is { } co
+            ? Stroke.ForSmart(co with { Curve = curve, Geometry = fit, Kind = Curves.KindFor(curve.Family) }, old.Color, old.Width, old.IsHighlighter)
+            : BuildShape(old, fit, keepWidth: true);
         var removed = new List<Stroke> { old };
         var added = new List<Stroke> { shape };
         // Lines bound to this shape follow it, in the same undo step.

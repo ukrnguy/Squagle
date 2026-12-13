@@ -59,6 +59,8 @@ public sealed partial class MainWindow : Window
         ["ruler"] = ["M2.5,13.5 L13.5,2.5 L17.5,6.5 L6.5,17.5 Z M6,10 L7.5,11.5 M8.5,7.5 L10,9 M11,5 L12.5,6.5"],
         ["image"] = ["M3,4 H17 V16 H3 Z M8.8,8.5 A1.3,1.3 0 1 1 6.2,8.5 A1.3,1.3 0 1 1 8.8,8.5 Z M4,15 L8,11 L11,14 L13,12 L16,15"],
         ["plot"] = ["M3,3 V17 H17 M5,14 C7.5,7 10.5,6 16,10"],
+        ["tangent"] = ["M3,15 C7,15 11,11 17,4 M3,10.5 L14.5,6.5 M8.9,8.5 A1.1,1.1 0 1 1 8.9,8.49"],
+        ["area"] = ["M3,3 V17 H17 M5,13 C8,7 11,6 16,8 M7,17 V10.5 M10,17 V8.2 M13,17 V7.2"],
         ["calc"] = ["M6.5,2.5 H13.5 A2,2 0 0 1 15.5,4.5 V15.5 A2,2 0 0 1 13.5,17.5 H6.5 A2,2 0 0 1 4.5,15.5 V4.5 A2,2 0 0 1 6.5,2.5 Z M7.5,6 H12.5 M7.5,10 H8.5 M11.5,10 H12.5 M7.5,13.5 H8.5 M11.5,13.5 H12.5"],
         ["latex"] = ["M15,4 H5.5 L11,10 L5.5,16 H15"],
         ["text"] = ["M4.5,5 H15.5 M10,5 V16 M8,16 H12"],
@@ -1123,7 +1125,7 @@ public sealed partial class MainWindow : Window
 
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
-    private Button? _dashButton, _fillButton, _arrowButton, _ticksButton, _gridButton;
+    private Button? _dashButton, _fillButton, _arrowButton, _ticksButton, _gridButton, _tangentButton, _areaButton;
 
     private void CycleShapeStyle(Func<Squagle.Objects.SmartStyle, Squagle.Objects.SmartStyle> next, string what)
     {
@@ -1180,6 +1182,25 @@ public sealed partial class MainWindow : Window
         _dashButton = IconButton("dash", "Line: solid, dashed, dotted, centre line", () => CycleShapeStyle(s => s with { Dash = (Squagle.Objects.DashStyle)(((int)s.Dash + 1) % 4) }, "Line"));
         _fillButton = IconButton("fill", "Fill: none, shade, hatch", () => CycleShapeStyle(s => s with { Fill = (Squagle.Objects.FillStyle)(((int)s.Fill + 1) % 3) }, "Fill"));
         _arrowButton = IconButton("arrow", "Arrowheads: none, end, both ends", () => CycleShapeStyle(Squagle.Precision.Arrowheads.Cycle, "Arrows"));
+        // Curve chip: tangent and area come first (the grade is the handle on the curve itself).
+        _tangentButton = IconButton("tangent", "Tangent: tap a point on the curve", () =>
+        {
+            ShowNotice("Tap the point on the curve for the tangent");
+            Surface.PlaceNextTap = world => { if (!Surface.AddTangent(world)) ShowNotice("Select a curve first"); };
+        });
+        _areaButton = IconButton("area", "Area under the curve: tap the two limits", () =>
+        {
+            ShowNotice("Tap the first limit on the curve");
+            Surface.PlaceNextTap = a =>
+            {
+                ShowNotice("Tap the second limit");
+                Surface.PlaceNextTap = b =>
+                {
+                    if (Surface.AddAreaUnder(a, b) is { } area)
+                        ShowNotice("Area = " + Squagle.Objects.Curves.Sig3(area) + " square units (one unit = one tick)");
+                };
+            };
+        });
         // Graph chip: tick step and grid, in place of line style.
         _ticksButton = IconButton("measure", "Ticks: 5, 10, 20 mm", () =>
         {
@@ -1250,10 +1271,13 @@ public sealed partial class MainWindow : Window
         var shape = Surface.SelectedShape;
         var graph = shape?.Graph;
         if (graph is not null) shape = null;
+        bool curve = shape?.Curve is not null;
+        if (_tangentButton is not null) _tangentButton.Visibility = curve ? Visibility.Visible : Visibility.Collapsed;
+        if (_areaButton is not null) _areaButton.Visibility = curve ? Visibility.Visible : Visibility.Collapsed;
         static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
         if (_dashButton is not null) _dashButton.Visibility = Show(shape is not null);
         if (_fillButton is not null) _fillButton.Visibility = Show(shape is { Geometry.IsClosed: true });
-        if (_arrowButton is not null) _arrowButton.Visibility = Show(shape is { Geometry.IsClosed: false });
+        if (_arrowButton is not null) _arrowButton.Visibility = Show(shape is { Geometry.IsClosed: false, Curve: null });
         if (_ticksButton is not null) _ticksButton.Visibility = Show(graph is not null);
         if (_gridButton is not null) _gridButton.Visibility = Show(graph is { Axes: not Squagle.Objects.GraphAxes.ThreeAxis });
         if (_convertButton is not null)

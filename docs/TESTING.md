@@ -22,6 +22,21 @@ About 3 minutes. Done when:
 7. **Selection**: orange square grips at the corners, and yellow W and H dimension lines above and left of the
    selection that update while you drag a corner.
 
+# True curves (v0.15 part D): device test
+
+1. **Snap**: insert a four-quadrant graph (Graph button). Inside it, draw a rough straight line, a parabola, an
+   S-shaped cubic, a rising exponential and a wave, holding the pen still at the end of each. Each snaps to a
+   smooth curve of the right family (the Inspector title says which). The same strokes drawn off the graph snap
+   as ordinary shapes, as before.
+2. **Grade**: select a curve: three handles (start, middle-right, end). Drag the middle one up and down: the curve
+   bends through the pen while its start stays put. Drag an end handle: the span grows or shrinks.
+3. **Inspector**: 02 STYLE (colour, width, line), 05 CURVE: Family (Line, x², x³, eˣ, sin) refits the curve,
+   the equation in yellow (3 significant figures, units = graph ticks) and the grade value.
+4. **Tangent**: chip Tangent, then tap a point on the curve: a short tangent line appears there.
+5. **Area**: chip Area, tap two limits: the region down to the x axis is hatched and a note shows its area.
+6. **Move and save**: drag the curve elsewhere, then drag its grade handle: it edits in place (no jump). Undo,
+   close and reopen: curves come back identical. PDF export draws them smooth.
+
 # Vector graphs (v0.15 part C): device test
 
 1. **Insert**: tap Graph on the top bar. The menu offers four-quadrant axes, first quadrant, 3D and Plot. Each
