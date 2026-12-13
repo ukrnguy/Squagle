@@ -32,14 +32,18 @@ public sealed partial class MainWindow : Window
         Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
     private static readonly Color WindowColor = C(0xFF111010);
-    private static readonly Color BarColor = C(0xFF191816);
+    private static readonly Color BarColor = C(0xFF161513);
     private static readonly Color RaisedColor = C(0xFF211F1D);
     private static readonly Color LineColor = C(0xFF2C2A27);
     private static readonly Color TextColor = C(0xFFE8E6E1);
     private static readonly Color MutedColor = C(0xFF9C9890);
     private static readonly Color DisabledColor = C(0xFF5C5853);
-    private static readonly Color OrangeColor = C(0xFFFF7A1A);
-    private static readonly Color YellowColor = C(0xFFFFC83D);
+    private static readonly Color OrangeColor = C(0xFFD05D28);
+    private static readonly Color YellowColor = C(0xFFE0A82E);
+    /// <summary>Icons and text on an orange tile or a lit yellow key (v2): near-black.</summary>
+    private static readonly Color OnAccentColor = C(0xFF111010);
+    /// <summary>Panel section headers (v2), one step above the chrome.</summary>
+    private static readonly Color HeaderColor = C(0xFF1E1C1A);
 
     private static SolidColorBrush B(Color c) => new(c);
 
@@ -368,10 +372,11 @@ public sealed partial class MainWindow : Window
         var ring = new Border
         {
             Child = child,
-            Width = 40,
-            Height = 40,
-            BorderThickness = new Thickness(0, 0, 0, 2), // the active tool's orange bar
-            BorderBrush = B(C(0x00000000)),
+            Width = 36,
+            Height = 36,
+            // v2: the active tool is a solid orange tile with a black icon, like an engaged switch.
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(0),
             Margin = new Thickness(1, 0, 1, 0),
         };
         if (child is FrameworkElement fe)
@@ -545,14 +550,13 @@ public sealed partial class MainWindow : Window
 
     private void UpdateToolVisuals()
     {
-        // Active = 2 px orange bar under the icon and an orange icon; no filled background.
+        // v2: active = solid orange tile, black icon. Pens keep their ink colour on the tile.
         foreach (var (ring, key) in _toolRings)
         {
             bool active = key == _activeTool;
-            ring.BorderBrush = B(active ? OrangeColor : C(0x00000000));
-            ring.Background = B(C(0x00000000));
+            ring.Background = B(active ? OrangeColor : C(0x00000000));
             if (ring.Child is Button { Content: FrameworkElement icon } && !key.StartsWith("pen-", StringComparison.Ordinal))
-                SetIconColor(icon, active ? OrangeColor : TextColor);
+                SetIconColor(icon, active ? OnAccentColor : TextColor);
         }
         foreach (var (button, key) in _wheelButtons)
         {
@@ -1224,8 +1228,10 @@ public sealed partial class MainWindow : Window
         TopBar.Height = _tablet ? 48 : 44;
         foreach (var ring in _sizedRings)
         {
-            ring.Width = _tablet ? 44 : 40;
-            ring.Height = _tablet ? 44 : 40;
+            // v2: 36 px tiles on a 40 px pitch (44 in tablet mode for touch).
+            ring.Width = _tablet ? 44 : 36;
+            ring.Height = _tablet ? 44 : 36;
+            ring.Margin = new Thickness(_tablet ? 1 : 2, 0, _tablet ? 1 : 2, 0);
         }
         if (_commandLabel is not null) FitCentre();
         ApplyRailWidth();

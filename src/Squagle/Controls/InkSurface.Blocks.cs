@@ -29,7 +29,7 @@ public sealed partial class InkSurface
     private const float MaxPictureHeight = 600f;
     private const int MaxPicturePixels = 4096;
 
-    private static readonly Color EditFrame = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
+    private static readonly Color EditFrame = Color.FromArgb(255, 0xD0, 0x5D, 0x28);
     private const string InkClipboardFormat = "Squagle.Ink";
 
     // Placing a block with the Text or LaTeX tool: tap, or drag to set the width.
@@ -195,7 +195,7 @@ public sealed partial class InkSurface
         foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused",
                                     "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
             box.Resources[key] = clear;
-        box.Resources["TextControlSelectionHighlightColor"] = new SolidColorBrush(Color.FromArgb(0xFF, 0xB8, 0x56, 0x10));
+        box.Resources["TextControlSelectionHighlightColor"] = new SolidColorBrush(Color.FromArgb(0xFF, 0x8A, 0x3E, 0x1B));
         box.Resources["TextControlButtonForeground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         return box;
     }
@@ -461,7 +461,7 @@ public sealed partial class InkSurface
         if (_mathStatus is not null)
         {
             _mathStatus.Text = status;
-            _mathStatus.Foreground = new SolidColorBrush(ok ? Color.FromArgb(255, 0x9C, 0x98, 0x90) : Color.FromArgb(255, 0xFF, 0x4D, 0x5E));
+            _mathStatus.Foreground = new SolidColorBrush(ok ? Color.FromArgb(255, 0x9C, 0x98, 0x90) : Color.FromArgb(255, 0xCC, 0x3A, 0x30));
         }
         PositionEditor();
         Render();

@@ -87,7 +87,7 @@ public sealed partial class MainWindow
             {
                 result = null;
                 preview.Text = $"\"{clean}\"? Write it again";
-                preview.Foreground = B(C(0xFFFF4D5E));
+                preview.Foreground = B(C(0xFFCC3A30));
             }
             Surface.Diagnostics.Log($"Ink number: read \"{raw}\" as {result ?? "nothing"}");
         }

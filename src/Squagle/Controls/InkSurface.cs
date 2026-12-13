@@ -30,7 +30,7 @@ namespace Squagle.Controls;
 /// </summary>
 public sealed partial class InkSurface : Grid
 {
-    private static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
+    private static readonly Color Orange = Color.FromArgb(255, 0xD0, 0x5D, 0x28);
     private static readonly Color Muted = Color.FromArgb(255, 0x9C, 0x98, 0x90);
 
     private const int MaxTiles = 240;         // about 100 MB at 125% display scale
@@ -505,7 +505,10 @@ public sealed partial class InkSurface : Grid
                 DrawRuler(ds);
                 DrawGestureOverlay(ds);
                 DrawSelectionLabel(ds);
+                DrawSelectionDims(ds);
                 DrawConstraintLabel(ds, _lastPenScreen);
+                DrawCrosshair(ds);
+                DrawRulers(ds);
             }
 
             _swap.Present(syncInterval);
@@ -733,7 +736,7 @@ public sealed partial class InkSurface : Grid
                 {
                     _hoverScreen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
                     _hoverEffectiveTool = EffectiveTool(pt.Properties);
-                    if (ShowsEraserRing() || _hoverRingShown) Render();
+                    if (ShowsEraserRing() || _hoverRingShown || ShowsCrosshair() || _crosshairShown || ShowRulers) Render();
                 }
                 break;
             }
@@ -745,6 +748,7 @@ public sealed partial class InkSurface : Grid
                 var mp = e.GetCurrentPoint(this).Position;
                 _readout = new Vector2((float)mp.X, (float)mp.Y);
                 MouseMoved(e);
+                if (ShowRulers && _gesture == Gesture.None) Render();
                 break;
             }
         }
@@ -829,7 +833,7 @@ public sealed partial class InkSurface : Grid
             _penInRange = false;
             _penLastSeen = Now;
             _hoverScreen = null;
-            if (_hoverRingShown) Render();
+            if (_hoverRingShown || _crosshairShown || ShowRulers) Render();
         }
     }
 

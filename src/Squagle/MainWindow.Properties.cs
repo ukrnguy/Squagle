@@ -96,11 +96,25 @@ public sealed partial class MainWindow
     {
         var body = _propsBody!;
         body.Children.Clear();
-        FrameworkElement Heading(string text)
+        // v2: numbered callouts in a fixed order (01 Geometry, 02 Style, 03 Constraints), with a leader line
+        // running to the panel edge, on a header band one step above the chrome.
+        FrameworkElement Heading(int number, string text)
         {
-            var h = SmallCaps(text);
-            h.Margin = new Thickness(0, 10, 0, 2);
-            return new StackPanel { Children = { new Border { Height = 1, Background = B(LineColor), Margin = new Thickness(0, 6, 0, 0) }, h } };
+            var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 5, 0, 5) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(new TextBlock { Text = number.ToString("00", System.Globalization.CultureInfo.InvariantCulture), FontFamily = MonoFont, FontSize = 11, Foreground = B(OrangeColor), VerticalAlignment = VerticalAlignment.Center });
+            var caps = SmallCaps(text);
+            caps.Margin = new Thickness(0);
+            caps.Foreground = B(TextColor);
+            caps.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(caps, 1);
+            row.Children.Add(caps);
+            var leader = new Border { Height = 1, Background = B(LineColor), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(leader, 2);
+            row.Children.Add(leader);
+            return new Border { Background = B(HeaderColor), Margin = new Thickness(-12, 10, -12, 4), Padding = new Thickness(12, 0, 0, 0), Child = row };
         }
 
         var title = new Grid { Height = 32 };
@@ -117,10 +131,10 @@ public sealed partial class MainWindow
         body.Children.Add(title);
 
         var props = ShapeProperties.Of(shape.Geometry);
-        if (props.Count > 0) body.Children.Add(Heading("Size"));
+        if (props.Count > 0) body.Children.Add(Heading(1, "Geometry"));
         foreach (var p in props) body.Children.Add(ValueRow(p, shape.Locks.Contains(p.Key)));
 
-        body.Children.Add(Heading("Style"));
+        body.Children.Add(Heading(2, "Style"));
         body.Children.Add(ColourGrid(c => { Surface.RecolorSelection(c); _propsBuiltFor = null; UpdateInspector(); }, Surface.SelectedShapeColor));
         body.Children.Add(WidthRow());
         body.Children.Add(Choices("Line", Enum.GetValues<DashStyle>(), shape.Style.Dash, d => d switch
@@ -134,7 +148,7 @@ public sealed partial class MainWindow
 
         if (shape.Links.Count > 0)
         {
-            body.Children.Add(Heading("Constraints"));
+            body.Children.Add(Heading(3, "Constraints"));
             for (int i = 0; i < shape.Links.Count; i++)
             {
                 var l = shape.Links[i];
@@ -147,7 +161,7 @@ public sealed partial class MainWindow
                 var row = new Grid { ColumnSpacing = 6 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = B(C(0xFF4DA3FF)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = B(C(0xFF3B83BD)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
                 var remove = ChromeButton(new Viewbox { Width = 9, Height = 9, Child = Icon("close", MutedColor) });
                 remove.Width = 28; remove.Height = 28;
                 int index = i;
@@ -193,7 +207,7 @@ public sealed partial class MainWindow
                 box.ClearValue(Control.BorderBrushProperty);
                 if (MathF.Abs(v - p.Value) > 1e-3f) Surface.SetShapeValue(p.Key, v);
             }
-            else box.BorderBrush = B(C(0xFFFF4D5E));
+            else box.BorderBrush = B(C(0xFFCC3A30));
         }
         box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Apply(); } };
         box.LostFocus += (_, _) => Apply();
@@ -252,7 +266,7 @@ public sealed partial class MainWindow
                 float w = mm * PenPreset.DipsPerMm;
                 if (MathF.Abs(w - p.Value) > 1e-3f) Surface.SetShapeWidth(w);
             }
-            else box.BorderBrush = B(C(0xFFFF4D5E));
+            else box.BorderBrush = B(C(0xFFCC3A30));
         }
         box.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Apply(); } };
         box.LostFocus += (_, _) => Apply();

@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private static readonly FontFamily MonoFont = new("ms-appx:///Assets/Fonts/JetBrainsMono-Regular.ttf#JetBrains Mono, Cascadia Mono, Consolas");
 
     private static readonly Color InsetColor = C(0xFF0E0D0C);
-    private static readonly Color GreenColor = C(0xFF5FD38D);
+    private static readonly Color GreenColor = C(0xFF3E9A57);
 
     /// <summary>
     /// A floating surface: Raised fill, 1 px hairline border, 6 px corners and a 1 px top highlight at 6% white,
@@ -246,7 +246,25 @@ public sealed partial class MainWindow
     // ---------------------------------------------------------------- status bar
 
     private ToggleButton _orthoToggle = null!;
-    private TextBlock _scaleText = null!, _readoutText = null!, _zoomPercent = null!;
+    private TextBlock _scaleText = null!, _readoutText = null!, _zoomPercent = null!, _xText = null!, _yText = null!;
+
+    private static Border Well(string label, double width, out TextBlock value)
+    {
+        value = new TextBlock { FontFamily = MonoFont, FontSize = 11.5, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, HorizontalAlignment = HorizontalAlignment.Right };
+        var row = new Grid { Width = width };
+        row.Children.Add(new TextBlock { Text = label, FontSize = 9.5, Foreground = B(DisabledColor), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 0) });
+        row.Children.Add(value);
+        return new Border
+        {
+            Background = B(InsetColor),
+            BorderBrush = B(LineColor),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(6, 1, 6, 1),
+            Height = 20,
+            Child = row,
+        };
+    }
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
 
     /// <summary>
@@ -264,9 +282,13 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(_scaleText, "Page scale and units. A per-page drawing scale (1 square = 0.5 m) comes with the precision update.");
         grid.Children.Add(_scaleText);
 
-        _readoutText = new TextBlock { FontFamily = MonoFont, FontSize = 11.5, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center, MinWidth = 300, TextAlignment = TextAlignment.Center };
-        Grid.SetColumn(_readoutText, 1);
-        grid.Children.Add(_readoutText);
+        // v2: readouts sit in inset wells with small labels, like a digital caliper.
+        var wells = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        wells.Children.Add(Well("X", 64, out _xText));
+        wells.Children.Add(Well("Y", 64, out _yText));
+        wells.Children.Add(Well("L", 150, out _readoutText));
+        Grid.SetColumn(wells, 1);
+        grid.Children.Add(wells);
 
         var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 2 };
         keys.Children.Add(StatusKey("GRID", "Grid (G)", true, SetGrid, out _gridToggle));
@@ -306,13 +328,28 @@ public sealed partial class MainWindow
             IsChecked = initial,
             Padding = new Thickness(7, 0, 7, 0),
             MinWidth = 0,
-            Height = 26,
-            CornerRadius = new CornerRadius(3),
+            Height = 20,
+            CornerRadius = new CornerRadius(2),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
         Neutralize(t);
-        void Paint(bool on) => label.Foreground = B(!t.IsEnabled ? DisabledColor : on ? YellowColor : MutedColor);
+        t.Resources["ToggleButtonBackgroundChecked"] = B(YellowColor);
+        t.Resources["ToggleButtonBackgroundCheckedPointerOver"] = B(C(0xFFEAB948));
+        t.Resources["ToggleButtonBackgroundCheckedPressed"] = B(C(0xFFC9952A));
+        t.Resources["ToggleButtonBackgroundCheckedDisabled"] = B(C(0x00000000));
+        // v2: a lit key is a yellow fill with black text and a dark LED dot, like a panel toggle.
+        var led = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, VerticalAlignment = VerticalAlignment.Center };
+        var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        face.Children.Add(led);
+        face.Children.Add(label);
+        t.Content = face;
+        void Paint(bool on)
+        {
+            bool lit = on && t.IsEnabled;
+            label.Foreground = B(!t.IsEnabled ? DisabledColor : lit ? OnAccentColor : MutedColor);
+            led.Fill = B(lit ? OnAccentColor : C(0xFF3A3733));
+        }
         Paint(initial);
         t.Checked += (_, _) => { Paint(true); changed(true); };
         t.Unchecked += (_, _) => { Paint(false); changed(false); };
@@ -331,12 +368,15 @@ public sealed partial class MainWindow
         string scale = Measurement.HasSquares(pattern) ? "1 sq = 5 mm" : "1:1  mm";
         if (scale != _lastScale) _scaleText.Text = _lastScale = scale;
 
-        string readout = "";
+        string x = "", y = "", readout = "";
         if (Surface.PointerPage is { } p)
         {
-            readout = $"X {NumberFormat.Sig3(p.X / PageGeometry.DipsPerMm),6}  Y {NumberFormat.Sig3(p.Y / PageGeometry.DipsPerMm),6}";
-            if (Surface.LiveShapeLabel is { } live) readout += "    L " + live;
+            x = NumberFormat.Sig3(p.X / PageGeometry.DipsPerMm);
+            y = NumberFormat.Sig3(p.Y / PageGeometry.DipsPerMm);
+            readout = Surface.LiveShapeLabel ?? "";
         }
+        if (x != _xText.Text) _xText.Text = x;
+        if (y != _yText.Text) _yText.Text = y;
         if (readout != _lastReadout) _readoutText.Text = _lastReadout = readout;
 
         string zoom = (Surface.Zoom * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
@@ -346,7 +386,7 @@ public sealed partial class MainWindow
 
     // ---------------------------------------------------------------- first-run tour
 
-    private const string TourVersion = "0.14";
+    private const string TourVersion = "0.15";
     private Grid? _tour;
     private int _tourStep;
 
