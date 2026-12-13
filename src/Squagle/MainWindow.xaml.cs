@@ -59,6 +59,10 @@ public sealed partial class MainWindow : Window
         ["ruler"] = ["M2.5,13.5 L13.5,2.5 L17.5,6.5 L6.5,17.5 Z M6,10 L7.5,11.5 M8.5,7.5 L10,9 M11,5 L12.5,6.5"],
         ["image"] = ["M3,4 H17 V16 H3 Z M8.8,8.5 A1.3,1.3 0 1 1 6.2,8.5 A1.3,1.3 0 1 1 8.8,8.5 Z M4,15 L8,11 L11,14 L13,12 L16,15"],
         ["plot"] = ["M3,3 V17 H17 M5,14 C7.5,7 10.5,6 16,10"],
+        ["group"] = ["M4,4 H9 V9 H4 Z M11,11 H16 V16 H11 Z", "~M1.5,1.5 H18.5 V18.5 H1.5 Z"],
+        ["ungroup"] = ["M3,3 H8 V8 H3 Z M12,12 H17 V17 H12 Z M10,3 L17,10 M17,3 L10,10"],
+        ["merge"] = ["M3,6 H11 V9 H14 V17 H6 V14 H3 Z"],
+        ["mirror"] = ["M8,4 L3,16 H8 Z M12,4 L17,16 H12 Z", "~M10,2 V18"],
         ["tangent"] = ["M3,15 C7,15 11,11 17,4 M3,10.5 L14.5,6.5 M8.9,8.5 A1.1,1.1 0 1 1 8.9,8.49"],
         ["area"] = ["M3,3 V17 H17 M5,13 C8,7 11,6 16,8 M7,17 V10.5 M10,17 V8.2 M13,17 V7.2"],
         ["calc"] = ["M6.5,2.5 H13.5 A2,2 0 0 1 15.5,4.5 V15.5 A2,2 0 0 1 13.5,17.5 H6.5 A2,2 0 0 1 4.5,15.5 V4.5 A2,2 0 0 1 6.5,2.5 Z M7.5,6 H12.5 M7.5,10 H8.5 M11.5,10 H12.5 M7.5,13.5 H8.5 M11.5,13.5 H12.5"],
@@ -1125,7 +1129,8 @@ public sealed partial class MainWindow : Window
 
     // The selection bar floats above a lasso selection.
     private Border? _selectionBar;
-    private Button? _dashButton, _fillButton, _arrowButton, _ticksButton, _gridButton, _tangentButton, _areaButton;
+    private Button? _dashButton, _fillButton, _arrowButton, _ticksButton, _gridButton, _tangentButton, _areaButton,
+        _groupButton, _ungroupButton, _mergeButton, _mirrorButton;
 
     private void CycleShapeStyle(Func<Squagle.Objects.SmartStyle, Squagle.Objects.SmartStyle> next, string what)
     {
@@ -1178,10 +1183,28 @@ public sealed partial class MainWindow : Window
         convertMenu.Items.Add(toLatex);
         convert.Flyout = convertMenu;
         _convertButton = convert;
+        // Several objects: Group first (the reason you lasso several parts), then Merge. A group: Ungroup first.
+        _groupButton = IconButton("group", "Group (Ctrl G)", () => Surface.GroupSelection());
+        _ungroupButton = IconButton("ungroup", "Ungroup (Ctrl Shift G)", () => Surface.UngroupSelection());
+        _mergeButton = IconButton("merge", "Merge outlines: union, subtract, intersect", () => { });
+        var mergeMenu = new MenuFlyout();
+        foreach (var (label, op) in new[] { ("Union (join)", Squagle.Precision.MergeOp.Union), ("Subtract the others from the lowest", Squagle.Precision.MergeOp.Subtract), ("Intersect (common area)", Squagle.Precision.MergeOp.Intersect) })
+            AddMenu(mergeMenu, label, () =>
+            {
+                if (Surface.MergeSelection(op) is { } area) ShowNotice($"Merged: area {Squagle.Objects.Curves.Sig3(area)} mm²");
+                else ShowNotice("Nothing left after the merge");
+                _propsBuiltFor = null; UpdateInspector();
+            });
+        _mergeButton.Flyout = mergeMenu;
         // Shape chip (placement audit): style changes come first, since they happen right after drawing.
         _dashButton = IconButton("dash", "Line: solid, dashed, dotted, centre line", () => CycleShapeStyle(s => s with { Dash = (Squagle.Objects.DashStyle)(((int)s.Dash + 1) % 4) }, "Line"));
         _fillButton = IconButton("fill", "Fill: none, shade, hatch", () => CycleShapeStyle(s => s with { Fill = (Squagle.Objects.FillStyle)(((int)s.Fill + 1) % 3) }, "Fill"));
         _arrowButton = IconButton("arrow", "Arrowheads: none, end, both ends", () => CycleShapeStyle(Squagle.Precision.Arrowheads.Cycle, "Arrows"));
+        _mirrorButton = IconButton("mirror", "Mirror copy: tap a line to mirror across it, or anywhere for a vertical mirror", () =>
+        {
+            ShowNotice("Tap the mirror line, or anywhere for a vertical mirror there");
+            Surface.PlaceNextTap = world => Surface.MirrorSelectionAt(world);
+        });
         // Curve chip: tangent and area come first (the grade is the handle on the curve itself).
         _tangentButton = IconButton("tangent", "Tangent: tap a point on the curve", () =>
         {
@@ -1272,6 +1295,11 @@ public sealed partial class MainWindow : Window
         var graph = shape?.Graph;
         if (graph is not null) shape = null;
         bool curve = shape?.Curve is not null;
+        bool many = Surface.CanGroup, isGroup = Surface.SelectionIsGroup;
+        if (_groupButton is not null) _groupButton.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
+        if (_ungroupButton is not null) _ungroupButton.Visibility = isGroup ? Visibility.Visible : Visibility.Collapsed;
+        if (_mergeButton is not null) _mergeButton.Visibility = Surface.CanMerge ? Visibility.Visible : Visibility.Collapsed;
+        if (_mirrorButton is not null) _mirrorButton.Visibility = (shape is not null && graph is null) || isGroup ? Visibility.Visible : Visibility.Collapsed;
         if (_tangentButton is not null) _tangentButton.Visibility = curve ? Visibility.Visible : Visibility.Collapsed;
         if (_areaButton is not null) _areaButton.Visibility = curve ? Visibility.Visible : Visibility.Collapsed;
         static Visibility Show(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
@@ -1473,6 +1501,8 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.X, VirtualKeyModifiers.Control, () => Surface.CutSelection());
         Accel(VirtualKey.V, VirtualKeyModifiers.Control, () => _ = Surface.PasteAsync());
         Accel(VirtualKey.D, VirtualKeyModifiers.Control, () => Surface.DuplicateSelection());
+        Accel(VirtualKey.G, VirtualKeyModifiers.Control, () => Surface.GroupSelection());
+        Accel(VirtualKey.G, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => Surface.UngroupSelection());
         Accel(VirtualKey.A, VirtualKeyModifiers.Control, () => Surface.SelectAll());
         Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);

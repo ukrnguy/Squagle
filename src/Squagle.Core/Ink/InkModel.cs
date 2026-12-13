@@ -84,7 +84,7 @@ public sealed class Stroke
         var (o, x, y) = (Points[0].Position, Points[1].Position, Points[2].Position);
         float sx = old.Width > 0 ? content.Width / old.Width : 1;
         float sy = old.Height > 0 ? content.Height / old.Height : 1;
-        var c = new Stroke(Guid.NewGuid(), Seq, Color, Width, false, false, content);
+        var c = new Stroke(Guid.NewGuid(), Seq, Color, Width, false, false, content) { GroupId = GroupId };
         c.Add(new InkPoint(o.X, o.Y, 0.5f));
         var nx = o + (x - o) * sx;
         var ny = o + (y - o) * sy;
@@ -96,7 +96,7 @@ public sealed class Stroke
     /// <summary>A copy with a new id, for copy and paste. Not yet on any page. A smart object gets a new id and no constraints.</summary>
     public Stroke Clone()
     {
-        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart?.Copy() };
+        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart?.Copy(), GroupId = GroupId };
         c.AddRange(Points);
         return c;
     }
@@ -107,7 +107,7 @@ public sealed class Stroke
     /// </summary>
     public Stroke TransformedCopy(Matrix3x2 m)
     {
-        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart };
+        var c = new Stroke(Guid.NewGuid(), 0, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart, GroupId = GroupId };
         c.AddRange(Points);
         c.Transform(m);
         return c;
@@ -136,7 +136,22 @@ public sealed class Stroke
     {
         var s = ForSmart(smart, Color, Width, IsHighlighter);
         s.Seq = Seq;
+        s.GroupId = GroupId;
         return s;
+    }
+
+    /// <summary>
+    /// Strokes with the same group id select, move, turn and scale as one (v0.15, schema 5). Null when ungrouped.
+    /// Set only on a stroke that isn't on a page yet: grouping replaces strokes with grouped copies (one undo step).
+    /// </summary>
+    public Guid? GroupId { get; set; }
+
+    /// <summary>The same stroke (new id, same place in the stack) in group <paramref name="group"/>, or ungrouped.</summary>
+    public Stroke WithGroup(Guid? group)
+    {
+        var c = new Stroke(Guid.NewGuid(), Seq, Color, Width, IsHighlighter, IsShape, Block) { Smart = Smart, GroupId = group };
+        c.AddRange(Points);
+        return c;
     }
 
     /// <summary>Text, formula or picture; null for ink.</summary>

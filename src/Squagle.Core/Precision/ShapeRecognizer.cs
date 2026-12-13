@@ -13,7 +13,8 @@ public enum ShapeKind { Line, Polyline, Arc, Triangle, Rectangle, Polygon, Circl
 /// (polygons without repeating the first vertex); circles, ellipses and arcs use the centre and radii.
 /// </summary>
 public sealed record ShapeFit(ShapeKind Kind, IReadOnlyList<Vector2> Vertices, Vector2 Center = default,
-    float RadiusX = 0, float RadiusY = 0, float Rotation = 0, float StartAngle = 0, float Sweep = 0)
+    float RadiusX = 0, float RadiusY = 0, float Rotation = 0, float StartAngle = 0, float Sweep = 0,
+    IReadOnlyList<IReadOnlyList<Vector2>>? Holes = null)
 {
     public bool IsClosed => Kind is ShapeKind.Triangle or ShapeKind.Rectangle or ShapeKind.Polygon or ShapeKind.Circle or ShapeKind.Ellipse;
 
