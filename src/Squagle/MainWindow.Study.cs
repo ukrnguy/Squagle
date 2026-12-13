@@ -63,7 +63,7 @@ public sealed partial class MainWindow
         var counter = new TextBlock { FontSize = 12, Foreground = B(MutedColor) };
         var front = new TextBlock { FontSize = 22, TextWrapping = TextWrapping.Wrap, Foreground = B(TextColor) };
         var frontImage = new Image { MaxHeight = 120, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
-        var back = new TextBlock { FontSize = 18, TextWrapping = TextWrapping.Wrap, Foreground = B(C(0xFFFFC83D)) };
+        var back = new TextBlock { FontSize = 18, TextWrapping = TextWrapping.Wrap, Foreground = B(C(0xFFE0A82E)) };
         var backImage = new Image { MaxHeight = 160, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
         var panel = new StackPanel { Spacing = 12, MinWidth = 420, MinHeight = 200 };
         panel.Children.Add(counter);

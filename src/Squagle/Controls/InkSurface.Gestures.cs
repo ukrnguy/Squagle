@@ -42,7 +42,7 @@ public sealed partial class InkSurface
     /// <summary>The ring's "More" item: the app opens the shape menu at this screen point.</summary>
     public event Action<Vector2>? MoreShapesRequested;
 
-    private static readonly Color Red = Color.FromArgb(255, 0xF0, 0x4A, 0x3A);
+    private static readonly Color Red = Color.FromArgb(255, 0xCC, 0x3A, 0x30);
     private static readonly Color ChipFill = Color.FromArgb(0xF0, 0x21, 0x1F, 0x1D);
     private static readonly Color ChipEdge = Color.FromArgb(255, 0x2C, 0x2A, 0x27);
     private static readonly Color ChipText = Color.FromArgb(255, 0xE8, 0xE6, 0xE1);

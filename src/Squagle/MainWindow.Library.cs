@@ -392,22 +392,29 @@ public sealed partial class MainWindow
         bool active = tab == _active;
         var grid = new Grid { Height = narrow ? 40 : 48 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(30) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         grid.Children.Add(new Border { Background = B(spine), Margin = new Thickness(0, 8, 0, 8), Opacity = active ? 1 : 0.55 });
 
-        var number = new TextBlock
+        // v2: drawing-set numbering (S-01), and the current sheet is an orange tile like the active tool.
+        var number = new Border
         {
-            Text = sheet.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
-            FontFamily = MonoFont,
-            FontSize = 11.5,
-            Foreground = B(active ? TextColor : MutedColor),
+            Background = B(active ? OrangeColor : C(0x00000000)),
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(4, 2, 4, 2),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Right,
             Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 8, 0),
+            Child = new TextBlock
+            {
+                Text = "S-" + sheet.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+                FontFamily = MonoFont,
+                FontSize = 11,
+                Foreground = B(active ? OnAccentColor : MutedColor),
+            },
         };
         Grid.SetColumn(number, 1);
         grid.Children.Add(number);

@@ -19,7 +19,7 @@ public enum RulerKind { None, Ruler, Protractor }
 /// </summary>
 public sealed partial class InkSurface
 {
-    private static readonly Color Yellow = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
+    private static readonly Color Yellow = Color.FromArgb(255, 0xE0, 0xA8, 0x2E);
     private static readonly Color RulerBody = Color.FromArgb(0xE6, 0x21, 0x1F, 0x1D);
     private static readonly Color RulerEdge = Color.FromArgb(255, 0x9C, 0x98, 0x90);
     private static readonly Color RulerTick = Color.FromArgb(255, 0xB8, 0xB4, 0xAD);
@@ -263,8 +263,8 @@ public sealed partial class InkSurface
         float hs = 9 * px;
         foreach (var p in c)
         {
-            ds.FillRectangle(p.X - hs / 2, p.Y - hs / 2, hs, hs, PaperRenderer.Paper);
-            ds.DrawRectangle(p.X - hs / 2, p.Y - hs / 2, hs, hs, Orange, 1.2f * px);
+            // v2: solid orange square grips.
+            ds.FillRectangle(p.X - hs / 2, p.Y - hs / 2, hs, hs, Orange);
         }
         var top = Vector2.Transform(new Vector2(frame.X + frame.Width / 2, frame.Y), m);
         var handle = Vector2.Transform(RotateHandle(frame), m);
