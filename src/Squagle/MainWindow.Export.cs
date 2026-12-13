@@ -38,7 +38,7 @@ public sealed partial class MainWindow
     {
         _settings = AppSettings.Load(AppSettings.DefaultPath());
         ApplyEffects(_settings.UiEffects);
-        _diagToggle.IsChecked = _settings.ShowTestPanel;
+        _diagToggle.IsChecked = _settings.TestPanelAtStart;
         ApplyGestureSettings();
         RefreshPens();
         _backupTimer.Tick += (_, _) => _ = RunBackupsAsync(force: false, quiet: true);
@@ -515,9 +515,10 @@ public sealed partial class MainWindow
 
         panel.Children.Add(Heading("Window"));
         var effectsBox = Check("Motion: panels slide and chips fade", s.UiEffects);
-        var testBox = Check("Show the test panel at start (F12)", s.ShowTestPanel);
+        var testBox = Check("Show the test panel at start (F12)", s.TestPanelAtStart);
         panel.Children.Add(effectsBox);
         panel.Children.Add(testBox);
+        panel.Children.Add(Note("Test reports save themselves to Documents\\Squagle\\Test reports every 2 minutes and when Squagle closes. Nothing to copy or paste."));
 
         panel.Children.Add(Heading("Help"));
         panel.Children.Add(PanelButton("Show the tour", () => { dialogRef?.Hide(); ShowTour(); }));
@@ -556,7 +557,7 @@ public sealed partial class MainWindow
             CheckForUpdates = updatesBox.IsChecked == true,
             UpdateToken = newToken,
             UiEffects = effectsBox.IsChecked == true,
-            ShowTestPanel = testBox.IsChecked == true,
+            TestPanelAtStart = testBox.IsChecked == true,
             HoldMs = double.IsNaN(holdBox.Value) ? s.HoldMs : Math.Clamp((int)holdBox.Value, 250, 700),
             ScratchOut = scratchBox.IsChecked == true,
             ScratchOutCap = double.IsNaN(capBox.Value) ? s.ScratchOutCap : Math.Max(1, (int)capBox.Value),
