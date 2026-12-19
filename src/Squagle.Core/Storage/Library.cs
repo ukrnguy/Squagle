@@ -154,7 +154,10 @@ public sealed class Library : IDisposable
         string dir = ShelfPath(shelf);
         if (!Directory.Exists(dir)) return map;
         foreach (var f in Directory.GetFiles(dir, "*" + NotebookPaths.Extension))
+        {
+            Close(f); // an open notebook keeps its file locked on Windows
             map[Path.GetFullPath(f)] = MoveFile(f, Folder);
+        }
         try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (IOException) { }
         SaveShelfMeta(Shelves());
         return map;
