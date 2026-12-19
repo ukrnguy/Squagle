@@ -11,6 +11,7 @@ public static class StartupTrace
     public static void Mark(string step)
     {
         lock (Steps) Steps.Add((step, (DateTime.Now - Started).TotalMilliseconds));
+        SessionMarker.Note("step: " + step);
     }
 
     public static string Summary()

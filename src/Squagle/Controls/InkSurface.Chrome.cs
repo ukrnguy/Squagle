@@ -9,7 +9,7 @@ using Windows.UI;
 namespace Squagle.Controls;
 
 // Engineering look v2 on the canvas: 18 px rulers on the top and left edges with an orange marker that follows
-// the pen, a thin CAD crosshair with a coordinate tag while the pen hovers, and live W and H dimension lines
+// the pen, a thin CAD crosshair when the pen hovers still or a precision mode is on (X and Y in the status bar), and live W and H dimension lines
 // along a selection. All of it is drawn in screen space over the page and never touches ink.
 public sealed partial class InkSurface
 {
@@ -26,11 +26,53 @@ public sealed partial class InkSurface
     public bool ShowRulers { get; set; } = true;
 
     private bool _crosshairShown;
+    private readonly CrosshairPolicy _cross = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _crossTimer;
 
-    /// <summary>The CAD crosshair shows while the pen hovers with a drawing tool (not the eraser, not mid-stroke).</summary>
+    /// <summary>Settings: Off, Precision only (default) or Always.</summary>
+    public CrosshairMode CrosshairMode
+    {
+        get => _cross.Mode;
+        set { _cross.Mode = value; Render(); }
+    }
+
+    /// <summary>Precise work where the crosshair helps at once: MEAS on, a ruler or protractor out, or a box tool.</summary>
+    private bool PrecisionContext => Measure || _ruler != RulerKind.None || _tool is InkTool.Text or InkTool.Math;
+
+    /// <summary>
+    /// The CAD crosshair shows while the pen hovers with a drawing tool (not the eraser, not mid-stroke), and only
+    /// when <see cref="CrosshairPolicy"/> agrees: never in the gaps while writing, after a still hover otherwise.
+    /// </summary>
     private bool ShowsCrosshair() =>
-        _gesture == Gesture.None && _penInRange && _hoverScreen is not null && _hoverEffectiveTool != InkTool.Eraser;
+        _gesture == Gesture.None && _penInRange && _hoverScreen is not null && _hoverEffectiveTool != InkTool.Eraser
+        && _cross.Visible(PrecisionContext, ClockMs);
 
+    /// <summary>Pen hover moved: track stillness and wake up when the crosshair is due.</summary>
+    private void CrosshairHover(Vector2 screen)
+    {
+        double now = ClockMs;
+        _cross.Hover(screen, now);
+        if (_cross.WaitMs(PrecisionContext, now) is not { } wait) return;
+        if (_crossTimer is null)
+        {
+            _crossTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _crossTimer.IsRepeating = false;
+            _crossTimer.Tick += (_, _) => { if (ShowsCrosshair() && !_crosshairShown) Render(); };
+        }
+        _crossTimer.Stop();
+        _crossTimer.Interval = TimeSpan.FromMilliseconds(wait + 10);
+        _crossTimer.Start();
+    }
+
+    private void CrosshairLifted() => _cross.Lifted(ClockMs);
+
+    private void CrosshairAway()
+    {
+        _cross.Away();
+        _crossTimer?.Stop();
+    }
+
+    /// <summary>Thin arms only. X and Y are in the status bar, so no tag sits over what was just written.</summary>
     private void DrawCrosshair(CanvasDrawingSession ds)
     {
         _crosshairShown = false;
@@ -40,15 +82,6 @@ public sealed partial class InkSurface
         ds.DrawLine(p.X + gap, p.Y, p.X + arm, p.Y, Crosshair, 1);
         ds.DrawLine(p.X, p.Y - arm, p.X, p.Y - gap, Crosshair, 1);
         ds.DrawLine(p.X, p.Y + gap, p.X, p.Y + arm, Crosshair, 1);
-        var w = _view.ToWorld(p);
-        string text = $"{NumberFormat.Sig3(w.X / PageGeometry.DipsPerMm)}, {NumberFormat.Sig3(w.Y / PageGeometry.DipsPerMm)}";
-        using var layout = new CanvasTextLayout(ds, text, TagText, 200, 20);
-        var b = layout.LayoutBounds;
-        // Above-left of the tip: a right hand covers below-right.
-        float tw = (float)b.Width + 8, th = (float)b.Height + 4;
-        float x = p.X - arm - tw, y = p.Y - arm - th;
-        ds.FillRectangle(x, y, tw, th, Color.FromArgb(0xE6, 0x0E, 0x0D, 0x0C));
-        ds.DrawTextLayout(layout, x + 4, y + 2, RulerMajor);
         _crosshairShown = true;
     }
 

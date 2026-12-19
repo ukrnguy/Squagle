@@ -31,6 +31,8 @@ public sealed record AppSettings
     public bool LoopSelect { get; init; } = true;
     /// <summary>A hold that finds no clean shape offers likely shapes in a ring.</summary>
     public bool SuggestionRing { get; init; } = true;
+    /// <summary>When the canvas crosshair shows (v0.16): never while writing; by default only for precise work.</summary>
+    public Squagle.Precision.CrosshairMode Crosshair { get; init; } = Squagle.Precision.CrosshairMode.PrecisionOnly;
 
     /// <summary>The 8 favourite pens: the first 3 sit in the writing ribbon, all 8 on the tool wheel.</summary>
     public List<PenPreset>? Favorites { get; init; }
