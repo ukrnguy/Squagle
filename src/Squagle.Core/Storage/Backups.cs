@@ -90,16 +90,21 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
     public string? CopyBeforeUpdate(string libraryFolder, string version, DateTime local)
     {
         if (!Directory.Exists(libraryFolder)) return null;
-        var files = Directory.GetFiles(libraryFolder, "*.sqn");
+        // Shelves (v0.16) are subfolders; the copy keeps them.
+        var files = Directory.GetFiles(libraryFolder, "*.sqn", SearchOption.AllDirectories);
         if (files.Length == 0) return null;
         string target = Path.Combine(UpdatesFolder, $"{DayName(local)} before {version}");
         Directory.CreateDirectory(target);
         foreach (var f in files)
         {
-            File.Copy(f, Path.Combine(target, Path.GetFileName(f)), overwrite: true);
+            string dest = Path.Combine(target, Path.GetRelativePath(libraryFolder, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, overwrite: true);
             foreach (var side in new[] { "-wal", "-shm" })
-                if (File.Exists(f + side)) File.Copy(f + side, Path.Combine(target, Path.GetFileName(f) + side), overwrite: true);
+                if (File.Exists(f + side)) File.Copy(f + side, dest + side, overwrite: true);
         }
+        var shelves = Path.Combine(libraryFolder, "shelves.json");
+        if (File.Exists(shelves)) File.Copy(shelves, Path.Combine(target, "shelves.json"), overwrite: true);
         Prune(UpdatesFolder, 5);
         return target;
     }
@@ -135,15 +140,23 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
         if (PendingRestore is not { } source) return 0;
         CancelRestore();
         if (!Directory.Exists(source)) return 0;
-        var backups = Directory.GetFiles(source, "*.sqn");
+        var backups = Directory.GetFiles(source, "*.sqn", SearchOption.AllDirectories);
         if (backups.Length == 0) return 0;
         Directory.CreateDirectory(libraryFolder);
         string replaced = Path.Combine(Folder, "Replaced", local.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(replaced);
-        foreach (var f in Directory.GetFiles(libraryFolder, "*.sqn*"))
-            File.Move(f, Path.Combine(replaced, Path.GetFileName(f)));
-        foreach (var f in Directory.GetFiles(source, "*.sqn*"))
-            File.Copy(f, Path.Combine(libraryFolder, Path.GetFileName(f)), overwrite: true);
+        foreach (var f in Directory.GetFiles(libraryFolder, "*.sqn*", SearchOption.AllDirectories))
+        {
+            string dest = Path.Combine(replaced, Path.GetRelativePath(libraryFolder, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Move(f, dest);
+        }
+        foreach (var f in Directory.GetFiles(source, "*.sqn*", SearchOption.AllDirectories).Append(Path.Combine(source, "shelves.json")).Where(File.Exists))
+        {
+            string dest = Path.Combine(libraryFolder, Path.GetRelativePath(source, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, overwrite: true);
+        }
         return backups.Length;
     }
 }
