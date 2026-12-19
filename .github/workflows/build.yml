@@ -107,6 +107,7 @@ jobs:
           New-Item -ItemType Directory -Force screenshots | Out-Null
           $bmp.Save("screenshots/startup.png")
           Stop-Process -Id $p.Id
+          Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
 
           # The first run created the notebook; it was just killed, like a force-quit. It must reopen.
           $nb = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks\My notebook.sqn'
@@ -129,6 +130,7 @@ jobs:
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "SCREENSHOT-BASE64-END"
           Stop-Process -Id $p2.Id
+          Wait-Process -Id $p2.Id -Timeout 15 -ErrorAction SilentlyContinue
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 
@@ -152,6 +154,8 @@ jobs:
           if (-not (Test-Path $log)) {
             $crash = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
             if (Test-Path $crash) { Get-Content $crash }
+            $trail = Join-Path $env:LOCALAPPDATA 'Squagle\session.run'
+            if (Test-Path $trail) { "Session trail:"; Get-Content $trail }
             Get-WinEvent -LogName Application -MaxEvents 30 | Where-Object { $_.ProviderName -match '.NET Runtime|Application Error|Windows Error Reporting' } | Format-List TimeCreated, ProviderName, Message
             throw "The recognition self-test wrote no result"
           }

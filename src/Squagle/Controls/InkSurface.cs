@@ -526,7 +526,16 @@ public sealed partial class InkSurface : Grid
         {
             RecreateDevice();
         }
+        catch (Exception ex)
+        {
+            // A frame that throws inside CompositionTarget.Rendering would end the app with a XAML fail-fast.
+            // Skip the frame instead; the next one usually draws, and the first error is kept in crash.log.
+            if (!_frameErrorLogged) { _frameErrorLogged = true; App.LogCrash("drawing a frame", ex); }
+            Diagnostics.Log("A frame failed to draw and was skipped: " + ex.Message);
+        }
     }
+
+    private bool _frameErrorLogged;
 
     /// <summary>Paper, then cached ink tiles, into the screen-sized bitmap.</summary>
     private void Compose()
@@ -742,6 +751,7 @@ public sealed partial class InkSurface : Grid
                 {
                     _hoverScreen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
                     _hoverEffectiveTool = EffectiveTool(pt.Properties);
+                    CrosshairHover(_hoverScreen.Value);
                     if (ShowsEraserRing() || _hoverRingShown || ShowsCrosshair() || _crosshairShown || ShowRulers) Render();
                 }
                 break;
@@ -839,6 +849,7 @@ public sealed partial class InkSurface : Grid
             _penInRange = false;
             _penLastSeen = Now;
             _hoverScreen = null;
+            CrosshairAway();
             if (_hoverRingShown || _crosshairShown || ShowRulers) Render();
         }
     }
@@ -1112,6 +1123,7 @@ public sealed partial class InkSurface : Grid
         var gesture = _gesture;
         _gesture = Gesture.None;
         StopHold();
+        CrosshairLifted();
         switch (gesture)
         {
             case Gesture.Ink when _wet is not null:

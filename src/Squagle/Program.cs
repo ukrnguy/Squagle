@@ -27,6 +27,7 @@ public static class Program
             App.LogCrash("installer hooks", ex);
         }
 
+        Platform.SessionMarker.Begin(typeof(Program).Assembly.GetName().Version?.ToString() ?? "?");
         Platform.StartupTrace.Mark("installer check");
         XamlCheckProcessRequirements();
         WinRT.ComWrappersSupport.InitializeComWrappers();

@@ -513,6 +513,14 @@ public sealed partial class MainWindow
         panel.Children.Add(capBox);
         panel.Children.Add(loopBox);
         panel.Children.Add(ringBox);
+        var crossModes = new (string, CrosshairMode)[]
+        {
+            ("Precision only: when the pen is held still, MEAS is on or a ruler is out", CrosshairMode.PrecisionOnly),
+            ("Always while the pen hovers (never mid-word)", CrosshairMode.Always),
+            ("Off", CrosshairMode.Off),
+        };
+        var crossBox = Combo("Crosshair", crossModes, s.Crosshair);
+        panel.Children.Add(crossBox);
 
         panel.Children.Add(Heading("Window"));
         var effectsBox = Check("Motion: panels slide and chips fade", s.UiEffects);
@@ -564,6 +572,7 @@ public sealed partial class MainWindow
             ScratchOutCap = double.IsNaN(capBox.Value) ? s.ScratchOutCap : Math.Max(1, (int)capBox.Value),
             LoopSelect = loopBox.IsChecked == true,
             SuggestionRing = ringBox.IsChecked == true,
+            Crosshair = crossModes[Math.Max(0, crossBox.SelectedIndex)].Item2,
         };
         SaveSettings(updated);
         ApplyGestureSettings();
@@ -578,6 +587,7 @@ public sealed partial class MainWindow
         Surface.ScratchOutCap = _settings.ScratchOutCap;
         Surface.LoopSelectEnabled = _settings.LoopSelect;
         Surface.SuggestionRing = _settings.SuggestionRing;
+        Surface.CrosshairMode = _settings.Crosshair;
     }
 
     // ---------------------------------------------------------------- updates
@@ -627,6 +637,7 @@ public sealed partial class MainWindow
             if (await ConfirmAsync("Update ready", $"Squagle {version} is downloaded. Restart now to use it? Your notes are saved first.", "Restart"))
             {
                 ShutdownLibrary();
+                Platform.SessionMarker.End();
                 manager.ApplyUpdatesAndRestart(info.TargetFullRelease);
             }
             else
