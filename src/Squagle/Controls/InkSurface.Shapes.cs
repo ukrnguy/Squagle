@@ -266,7 +266,7 @@ public sealed partial class InkSurface
     {
         if (s.Smart?.Curve is not null && (_handleCurve ?? Curves.Reframe(s.Smart)) is { } c) return Curves.Handles(c);
         // Merged outlines and grouped parts move with the selection frame, not by their vertices.
-        if (s.Smart?.Kind == SmartObject.MergedKind || s.GroupId is not null) return [];
+        if (s.Smart?.Kind == SmartObject.MergedKind || (s.GroupId is not null && s.GroupId != _groupEdit)) return [];
         return ShapeTools.Handles(fit);
     }
 
@@ -345,6 +345,7 @@ public sealed partial class InkSurface
         // Lines bound to this shape follow it, in the same undo step.
         var fix = SolveConstraints(added);
         if (fix.Remove(shape, out var adjusted)) added[0] = shape = adjusted;
+        shape.GroupId = old.GroupId;
         foreach (var (o, n) in fix) { removed.Add(o); added.Add(n); }
         Document.Remove(removed);
         Document.Add(added);
@@ -435,7 +436,7 @@ public sealed partial class InkSurface
         if (old.Count == 0) return;
         var replaced = old.Select(s =>
         {
-            var copy = new Stroke(s.Color, width, s.IsHighlighter, s.IsShape) { Smart = s.Smart };
+            var copy = new Stroke(s.Color, width, s.IsHighlighter, s.IsShape) { Smart = s.Smart, GroupId = s.GroupId };
             copy.AddRange(s.Points);
             return copy;
         }).ToList();

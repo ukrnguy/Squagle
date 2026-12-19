@@ -84,6 +84,7 @@ public sealed partial class InkSurface
         var added = new List<Stroke> { shape };
         var fix = SolveConstraints(added);
         if (fix.Remove(shape, out var adjusted)) added[0] = shape = adjusted;
+        shape.GroupId = old.GroupId; // an edit inside a group keeps the part in its group
         foreach (var (o, n) in fix) { removed.Add(o); added.Add(n); }
         Document.Remove(removed);
         Document.Add(added);

@@ -62,8 +62,10 @@ public sealed partial class InkSurface
     private void Select(IEnumerable<Stroke> strokes)
     {
         _selection = strokes.ToList();
+        // Editing inside a group (tap a part of a selected group): parts of that group select on their own.
+        if (_groupEdit is { } inside && !(_selection.Count > 0 && _selection.All(x => x.GroupId == inside))) _groupEdit = null;
         // A group selects as a whole: touching one part selects every part.
-        var groups = _selection.Where(x => x.GroupId is not null).Select(x => x.GroupId).ToHashSet();
+        var groups = _selection.Where(x => x.GroupId is not null && x.GroupId != _groupEdit).Select(x => x.GroupId).ToHashSet();
         if (groups.Count > 0)
         {
             var have = new HashSet<Stroke>(_selection);
@@ -205,6 +207,7 @@ public sealed partial class InkSurface
         _guides.Clear();
         _selAngle = float.NaN;
         ShowHidden();
+        if (m.IsIdentity && _selMode == SelectMode.Move && TryEnterGroup(_selStart)) return;
         if (!m.IsIdentity)
         {
             var moved = _selection.ToList();
@@ -478,7 +481,7 @@ public sealed partial class InkSurface
             foreach (var piece in pieces)
             {
                 // Pieces keep the original's place in the stacking order.
-                var p = new Stroke(Guid.NewGuid(), s.Seq, s.Color, s.Width, s.IsHighlighter, s.IsShape);
+                var p = new Stroke(Guid.NewGuid(), s.Seq, s.Color, s.Width, s.IsHighlighter, s.IsShape) { GroupId = s.GroupId };
                 p.AddRange(piece);
                 added.Add(p);
             }
