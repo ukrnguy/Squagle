@@ -165,6 +165,7 @@ public sealed partial class MainWindow : Window
         Surface = new InkSurface();
         Platform.StartupTrace.Mark("ink surface");
         BuildLayout();
+        InitTitleRename();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleStrip);

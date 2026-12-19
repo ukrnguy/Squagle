@@ -172,6 +172,8 @@ public sealed partial class MainWindow
         var tab = _active;
         Surface.CommitEdit();
         store.SaveView(pageId, Surface.View);
+        try { await MaybeAutoTitleAsync(leaving: true); }
+        catch (Exception ex) { Surface.Diagnostics.Log("Page name failed: " + ex.Message); }
         try
         {
             if (await Surface.RenderThumbnailAsync() is { } png)
@@ -279,6 +281,7 @@ public sealed partial class MainWindow
         _thumbBusy = true;
         try
         {
+            await MaybeAutoTitleAsync(leaving: false);
             var store = _store; var page = _page; var tab = _active;
             if (await Surface.RenderThumbnailAsync() is { } png && store == _store && page == _page && tab is not null)
             {
@@ -667,8 +670,18 @@ public sealed partial class MainWindow
     {
         if (_library is null || _libraryPanel?.Visibility != Visibility.Visible) return;
         _libraryList.Children.Clear();
+        string? lastShelf = null;
         foreach (var nb in _library.Notebooks())
         {
+            // Shelves (v0.16) show as small headings; notebooks off every shelf come first.
+            var shelfName = _library.ShelfOf(nb.FilePath);
+            if (shelfName is not null && shelfName != lastShelf)
+                _libraryList.Children.Add(new TextBlock
+                {
+                    Text = shelfName.ToUpperInvariant(), FontSize = 11, CharacterSpacing = 60, Foreground = B(MutedColor),
+                    Margin = new Thickness(18, 16, 0, 0), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                });
+            lastShelf = shelfName;
             var spine = NotebookSpine(nb);
             var nbMenu = new MenuFlyout();
             AddMenu(nbMenu, "New section", () => _ = NewSectionAsync(nb));
@@ -683,6 +696,7 @@ public sealed partial class MainWindow
                 colours.Items.Add(item);
             }
             nbMenu.Items.Add(colours);
+            nbMenu.Items.Add(ShelfMenu(nb));
             _libraryList.Children.Add(LibraryRow(nb.NotebookTitle, null, 0, spine, true, false, null, nbMenu));
 
             var sections = nb.Sections();
@@ -696,7 +710,11 @@ public sealed partial class MainWindow
                 AddMenu(secMenu, "Move down", () => { nb.MoveSection(section.Id, 1); RebuildLibrary(); }, si < sections.Count - 1);
                 secMenu.Items.Add(new MenuFlyoutSeparator());
                 AddMenu(secMenu, "Delete section...", () => _ = DeleteSectionAsync(nb, section), sections.Count > 1);
-                _libraryList.Children.Add(LibraryRow(section.Title, null, 1, spine, false, false, () => _ = NewPageInAsync(nb, section.Id), secMenu));
+                var secRow = LibraryRow(section.Title, null, 1, spine, false, false, () => _ = NewPageInAsync(nb, section.Id), secMenu);
+                // Drag a section onto another to take its place; drop a page on a section to put it first there.
+                MakeDraggable(secRow, SectionDragPrefix + nb.FilePath + "|" + section.Id);
+                AcceptReorderDrop(secRow, nb, section.Id, null);
+                _libraryList.Children.Add(secRow);
 
                 var pages = nb.Pages(section.Id);
                 for (int pi = 0; pi < pages.Count; pi++)
@@ -728,6 +746,8 @@ public sealed partial class MainWindow
                         bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
                         _ = ShowPageAsync(nb, page.Id, newTab: ctrl);
                     };
+                    MakeDraggable(row, PageDragPrefix + nb.FilePath + "|" + page.Id);
+                    AcceptReorderDrop(row, nb, section.Id, page.Id);
                     _libraryList.Children.Add(row);
                 }
             }
@@ -791,19 +811,7 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private async Task NewNotebookAsync()
-    {
-        if (_library is null) return;
-        var title = await PromptAsync("New notebook", "", "Course or subject, for example ECE 240");
-        if (string.IsNullOrEmpty(title)) return;
-        var nb = _library.CreateNotebook(title);
-        nb.NotebookColor = NotebookColors[_library.NotebookFiles().Count % NotebookColors.Length].Color;
-        var page = nb.OpenLastPage();
-        nb.SaveSettings(page.Id, _settings.NewPage);
-        nb.Flush();
-        await ShowPageAsync(nb, page.Id, newTab: true);
-        RebuildLibrary();
-    }
+    private Task NewNotebookAsync() => NewNotebookAsync(shelf: null);
 
     private async Task RenameNotebookAsync(NotebookStore nb)
     {
