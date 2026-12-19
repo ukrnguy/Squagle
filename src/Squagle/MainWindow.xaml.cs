@@ -1092,6 +1092,10 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(ruler);
         menu.Items.Add(protractor);
         menu.Items.Add(none);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var table = new MenuFlyoutItem { Text = "Periodic table (Ctrl E)" };
+        table.Click += (_, _) => TogglePeriodicTable();
+        menu.Items.Add(table);
         menu.Opening += (_, _) =>
         {
             ruler.IsChecked = Surface.Ruler == RulerKind.Ruler;
@@ -1101,7 +1105,7 @@ public sealed partial class MainWindow : Window
         _rulerIcon = Icon("ruler", TextColor);
         var button = ChromeButton(_rulerIcon);
         button.Flyout = menu;
-        return Ring(button, "Ruler and protractor (R)");
+        return Ring(button, "Instruments: ruler (R), protractor, periodic table (Ctrl E)");
     }
 
     private void SetRuler(RulerKind kind)
@@ -1519,6 +1523,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (_active is not null) _ = CloseTabAsync(_active); });
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => _ = CycleTabAsync(1));
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
+        Accel(VirtualKey.E, VirtualKeyModifiers.Control, TogglePeriodicTable);
         Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control, ToggleHome);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => OpenHistory());
