@@ -239,6 +239,7 @@ public sealed partial class MainWindow
         Surface.CommitEdit();
         try
         {
+            if (!await PreviewExportAsync()) return;
             var file = await PickSaveFileAsync(_page.Title, "PDF", ".pdf");
             if (file is null) return;
             var (bytes, sheets) = await BuildPdfAsync();
@@ -250,6 +251,85 @@ public sealed partial class MainWindow
             App.LogCrash("export pdf", ex);
             ShowNotice("Export failed: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Before a PDF is saved: the sheet in view as it will print, with white paper and paper pattern switches that
+    /// redraw it at once (and are remembered). Returns true to go on and pick a file.
+    /// </summary>
+    private async Task<bool> PreviewExportAsync()
+    {
+        var areas = ExportAreas();
+        var area = CurrentArea();
+        int index = Math.Max(0, areas.FindIndex(a => a.Equals(area)));
+        var image = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, MaxHeight = 460, MaxWidth = 520 };
+        var frame = new Border
+        {
+            Child = image, BorderBrush = B(LineColor), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 120,
+        };
+        var info = new TextBlock { FontSize = 12, Foreground = B(MutedColor), HorizontalAlignment = HorizontalAlignment.Center };
+        var white = new ToggleSwitch { Header = "White paper (print colours)", IsOn = _settings.ExportPrintColours };
+        var pattern = new ToggleSwitch { Header = "Paper pattern", IsOn = _settings.ExportPaperPattern };
+        var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, HorizontalAlignment = HorizontalAlignment.Center };
+        switches.Children.Add(white);
+        switches.Children.Add(pattern);
+        var prev = new Button { Content = "‹ Sheet", IsEnabled = areas.Count > 1 };
+        var next = new Button { Content = "Sheet ›", IsEnabled = areas.Count > 1 };
+        var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        nav.Children.Add(prev);
+        nav.Children.Add(info);
+        nav.Children.Add(next);
+        info.VerticalAlignment = VerticalAlignment.Center;
+        var panel = new StackPanel { Spacing = 10, MinWidth = 420 };
+        panel.Children.Add(frame);
+        panel.Children.Add(nav);
+        panel.Children.Add(switches);
+
+        int version = 0;
+        async Task Redraw()
+        {
+            int mine = ++version;
+            var a = areas[index];
+            info.Text = $"Sheet {index + 1} of {areas.Count}";
+            try
+            {
+                float scale = MathF.Min(1f, 900f / MathF.Max(a.Width, a.Height));
+                using var sheet = await RenderSheetAsync(a, scale, white.IsOn, pattern.IsOn, withInk: true);
+                if (mine != version) return;
+                var px = sheet.SizeInPixels;
+                var source = new Microsoft.Graphics.Canvas.UI.Xaml.CanvasImageSource(CanvasDevice.GetSharedDevice(), (float)px.Width, (float)px.Height, 96);
+                using (var ds = source.CreateDrawingSession(Microsoft.UI.Colors.Transparent)) ds.DrawImage(sheet);
+                image.Source = source;
+            }
+            catch (Exception ex)
+            {
+                App.LogCrash("export preview", ex);
+                info.Text = "Preview failed; the export still works";
+            }
+        }
+        white.Toggled += (_, _) => _ = Redraw();
+        pattern.Toggled += (_, _) => _ = Redraw();
+        prev.Click += (_, _) => { index = (index + areas.Count - 1) % areas.Count; _ = Redraw(); };
+        next.Click += (_, _) => { index = (index + 1) % areas.Count; _ = Redraw(); };
+        await Redraw();
+
+        var dialog = new ContentDialog
+        {
+            Title = "Export PDF",
+            Content = panel,
+            PrimaryButtonText = "Save PDF...",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Root.XamlRoot,
+            RequestedTheme = ElementTheme.Dark,
+        };
+        ContentDialogResult result;
+        try { result = await dialog.ShowAsync(); }
+        catch (Exception) { return true; } // another dialog is open: export without the preview
+        if (white.IsOn != _settings.ExportPrintColours || pattern.IsOn != _settings.ExportPaperPattern)
+            SaveSettings(_settings with { ExportPrintColours = white.IsOn, ExportPaperPattern = pattern.IsOn });
+        return result == ContentDialogResult.Primary;
     }
 
     /// <summary>The page as a PDF: each sheet's paper and blocks as a picture, the ink on top as vectors.</summary>

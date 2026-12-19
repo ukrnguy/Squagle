@@ -124,4 +124,69 @@ public sealed partial class InkSurface
         }
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Render);
     }
+
+    // ------------------------------------------------------------------ rough axes (v0.16)
+
+    private (Stroke Line, long At)? _lastAxisLine;
+
+    /// <summary>
+    /// A held line right after another held line (within 10 s) that together read as axes becomes a vector Graph:
+    /// a cross gives four quadrants, an L the first quadrant. One undo brings the two lines back.
+    /// </summary>
+    private bool TryRoughAxes(Stroke shape)
+    {
+        if (ShapeOf(shape) is not { Kind: ShapeKind.Line or ShapeKind.Arrow } line) { _lastAxisLine = null; return false; }
+        var previous = _lastAxisLine;
+        _lastAxisLine = (shape, Environment.TickCount64);
+        if (previous is not { } p || Environment.TickCount64 - p.At > 10_000 || !Document.Strokes.Contains(p.Line)) return false;
+        if (ShapeOf(p.Line) is not { } first || Graphs.FromRoughAxes(first, line) is not { } axes) return false;
+        var o = Graphs.New(axes.Axes, axes.Fit.Vertices[0], GraphSpec.MinArm) with { Geometry = axes.Fit };
+        var graph = Stroke.ForSmart(o, p.Line.Color, p.Line.Width);
+        var removed = new[] { p.Line, shape };
+        Document.Remove(removed);
+        Document.Add(graph);
+        Document.Commit(new ReplaceOp(removed, new[] { graph }));
+        _lastAxisLine = null;
+        Diagnostics.Log($"Two held lines read as axes: {axes.Axes} graph");
+        Notice?.Invoke(axes.Axes == GraphAxes.FirstQuadrant ? "Axes: first-quadrant graph (undo for two lines)" : "Axes: four-quadrant graph (undo for two lines)");
+        Render();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ editing inside a group (v0.16)
+
+    /// <summary>The group being edited part by part, or null. Its other parts show in a dashed frame.</summary>
+    private Guid? _groupEdit;
+
+    /// <summary>True while one part of a group is selected on its own.</summary>
+    public bool EditingInsideGroup => _groupEdit is not null;
+
+    /// <summary>
+    /// A tap on a selected group (the second tap of "tap, tap") selects just the part under the pen, with its
+    /// handles, chip and Inspector. Moving or editing it keeps it in the group. Tap outside to leave.
+    /// </summary>
+    private bool TryEnterGroup(Vector2 world)
+    {
+        if (!SelectionIsGroup) return false;
+        float r = 8 / _view.Scale;
+        var part = Enumerable.Reverse(_selection).FirstOrDefault(s =>
+            s.IsBlock ? InkGeometry.HitBlock(s, world, r) : InkGeometry.HitStroke(s, world, r));
+        if (part is null) return false;
+        _groupEdit = part.GroupId;
+        Select(new[] { part });
+        Diagnostics.Log("Editing one part inside a group");
+        Notice?.Invoke("Editing inside the group. Tap outside it to leave.");
+        return true;
+    }
+
+    /// <summary>While editing inside a group, the whole group's frame shows dashed, so you can see where it ends.</summary>
+    private void DrawGroupEditFrame(Microsoft.Graphics.Canvas.CanvasDrawingSession ds)
+    {
+        if (_groupEdit is not { } g) return;
+        var b = InkDocument.Union(Document.Strokes.Where(s => s.GroupId == g).ToList());
+        if (b.IsEmpty) return;
+        float px = 1f / _view.Scale;
+        b = b.Inflate(10 * px);
+        ds.DrawRectangle(b.X, b.Y, b.Width, b.Height, Yellow, 1f * px, Dashed);
+    }
 }

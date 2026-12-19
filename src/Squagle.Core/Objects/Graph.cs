@@ -59,6 +59,64 @@ public static class Graphs
         new(Guid.NewGuid(), KindFor(axes), Create(axes, origin, arm), SmartStyle.Default, [], [], Graph: new GraphSpec(axes));
 
     /// <summary>
+    /// Two held lines drawn as rough axes (v0.16): one near horizontal, one near vertical (within 15°), crossing.
+    /// Crossing near both middles gives four quadrants; meeting near the left end and the bottom end gives the first
+    /// quadrant. Each arm keeps its drawn length (at least one square). Null when they don't read as axes.
+    /// </summary>
+    public static (GraphAxes Axes, ShapeFit Fit)? FromRoughAxes(ShapeFit a, ShapeFit b)
+    {
+        if (a.Vertices.Count != 2 || b.Vertices.Count != 2) return null;
+        if (a.Kind is not (ShapeKind.Line or ShapeKind.Arrow) || b.Kind is not (ShapeKind.Line or ShapeKind.Arrow)) return null;
+        var (h, v) = IsHorizontal(a) ? (a, b) : (b, a);
+        if (!IsHorizontal(h) || !IsVertical(v)) return null;
+        // Left to right, and top to bottom (screen y grows down).
+        var (h0, h1) = h.Vertices[0].X <= h.Vertices[1].X ? (h.Vertices[0], h.Vertices[1]) : (h.Vertices[1], h.Vertices[0]);
+        var (v0, v1) = v.Vertices[0].Y <= v.Vertices[1].Y ? (v.Vertices[0], v.Vertices[1]) : (v.Vertices[1], v.Vertices[0]);
+        float hLen = h1.X - h0.X, vLen = v1.Y - v0.Y;
+        if (hLen < 2 * GraphSpec.MinArm || vLen < 2 * GraphSpec.MinArm) return null;
+        // Where they cross: the vertical's x on the horizontal, the horizontal's y on the vertical.
+        float ox = (v0.X + v1.X) / 2, oy = (h0.Y + h1.Y) / 2;
+        float tx = (ox - h0.X) / hLen, ty = (oy - v0.Y) / vLen; // 0 = left / top, 1 = right / bottom
+        const float slack = 0.12f;
+        if (tx < -slack || tx > 1 + slack || ty < -slack || ty > 1 + slack) return null;
+        var origin = new Vector2(ox, oy);
+        float Arm(float len) => MathF.Max(GraphSpec.MinArm, len);
+        if (tx is > 0.2f and < 0.8f && ty is > 0.2f and < 0.8f)
+        {
+            var fit = new ShapeFit(ShapeKind.Polyline, new List<Vector2>
+            {
+                origin,
+                origin + new Vector2(Arm(h1.X - ox), 0),
+                origin - new Vector2(0, Arm(oy - v0.Y)),
+                origin - new Vector2(Arm(ox - h0.X), 0),
+                origin + new Vector2(0, Arm(v1.Y - oy)),
+            });
+            return (GraphAxes.FourQuadrants, fit);
+        }
+        if (tx < 0.15f && ty > 0.85f)
+        {
+            var fit = new ShapeFit(ShapeKind.Polyline, new List<Vector2>
+            {
+                origin, origin + new Vector2(Arm(h1.X - ox), 0), origin - new Vector2(0, Arm(oy - v0.Y)),
+            });
+            return (GraphAxes.FirstQuadrant, fit);
+        }
+        return null;
+    }
+
+    private static bool IsHorizontal(ShapeFit f)
+    {
+        var d = f.Vertices[1] - f.Vertices[0];
+        return MathF.Abs(d.Y) <= MathF.Tan(15 * MathF.PI / 180) * MathF.Abs(d.X);
+    }
+
+    private static bool IsVertical(ShapeFit f)
+    {
+        var d = f.Vertices[1] - f.Vertices[0];
+        return MathF.Abs(d.X) <= MathF.Tan(15 * MathF.PI / 180) * MathF.Abs(d.Y);
+    }
+
+    /// <summary>
     /// Dragging handle <paramref name="index"/>: the origin (0) moves the whole graph; a tip slides along its own
     /// arm, never shorter than one grid square, so the axis direction never changes.
     /// </summary>

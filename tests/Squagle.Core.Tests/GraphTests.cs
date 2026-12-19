@@ -55,3 +55,40 @@ public class GraphTests
         Assert.NotEmpty(IconPaths.For(Registry.Find(Graphs.Kind2D)!));
     }
 }
+
+public class RoughAxesTests
+{
+    private static Squagle.Precision.ShapeFit L(float x0, float y0, float x1, float y1) =>
+        new(Squagle.Precision.ShapeKind.Line, [new System.Numerics.Vector2(x0, y0), new System.Numerics.Vector2(x1, y1)]);
+
+    [Fact]
+    public void A_cross_becomes_four_quadrants_with_drawn_arm_lengths()
+    {
+        var r = Squagle.Objects.Graphs.FromRoughAxes(L(0, 100, 200, 104), L(98, 0, 102, 220));
+        Assert.NotNull(r);
+        Assert.Equal(Squagle.Objects.GraphAxes.FourQuadrants, r!.Value.Axes);
+        var v = r.Value.Fit.Vertices;
+        Assert.Equal(5, v.Count);
+        Assert.Equal(100, v[0].X, 1);
+        Assert.Equal(102, v[0].Y, 1);
+        Assert.True(v[4].Y > v[2].Y);
+    }
+
+    [Fact]
+    public void An_L_becomes_the_first_quadrant()
+    {
+        var r = Squagle.Objects.Graphs.FromRoughAxes(L(10, 0, 10, 200), L(8, 198, 250, 202));
+        Assert.Equal(Squagle.Objects.GraphAxes.FirstQuadrant, r!.Value.Axes);
+        Assert.Equal(3, r.Value.Fit.Vertices.Count);
+    }
+
+    [Fact]
+    public void Parallel_slanted_or_apart_lines_are_not_axes()
+    {
+        Assert.Null(Squagle.Objects.Graphs.FromRoughAxes(L(0, 0, 200, 0), L(0, 50, 200, 50)));
+        Assert.Null(Squagle.Objects.Graphs.FromRoughAxes(L(0, 0, 200, 100), L(100, 0, 100, 200)));
+        Assert.Null(Squagle.Objects.Graphs.FromRoughAxes(L(0, 100, 200, 100), L(500, 0, 500, 200)));
+        // A T (vertical hangs from the top line's middle) is neither.
+        Assert.Null(Squagle.Objects.Graphs.FromRoughAxes(L(0, 0, 200, 0), L(100, 0, 100, 200)));
+    }
+}

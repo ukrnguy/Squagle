@@ -258,6 +258,7 @@ public sealed partial class InkSurface : Grid
 
     public void ClearSelection()
     {
+        _groupEdit = null;
         if (_selection.Count == 0) return;
         _selection = new List<Stroke>();
         _selectionSet = new HashSet<Stroke>();
@@ -497,6 +498,7 @@ public sealed partial class InkSurface : Grid
                         ds.DrawLine(_lasso[i - 1], _lasso[i], Orange, 1.5f * px, Dashed);
                 }
 
+                DrawGroupEditFrame(ds);
                 DrawSelection(ds);
                 DrawEditing(ds);
                 DrawScratchPreview(ds);
@@ -1151,7 +1153,7 @@ public sealed partial class InkSurface : Grid
                     Document.Remove(stroke);
                     Document.Add(shape);
                     Document.Commit(new ReplaceOp(new[] { stroke }, new[] { shape }));
-                    OfferSecondChance(stroke, shape, snapped.Kind);
+                    if (!TryRoughAxes(shape)) OfferSecondChance(stroke, shape, snapped.Kind);
                 }
                 break;
             }
