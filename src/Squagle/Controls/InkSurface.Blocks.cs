@@ -817,6 +817,13 @@ public sealed partial class InkSurface
         }
     }
 
+    /// <summary>A text block in the middle of the view (periodic table, molar mass), selected so it can be moved.</summary>
+    public void InsertTextBlock(string text)
+    {
+        CommitEdit();
+        InsertText(text);
+    }
+
     /// <summary>Pasted text becomes a text block in the middle of the view.</summary>
     private void InsertText(string text)
     {

@@ -162,6 +162,7 @@ public sealed partial class MainWindow
         new("Code block (Python, MATLAB, C)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Code), "python run"),
         new("Ruler", "R", () => SetRuler(Surface.Ruler == RulerKind.Ruler ? RulerKind.None : RulerKind.Ruler), "instrument straight edge"),
         new("Protractor", "", () => SetRuler(Surface.Ruler == RulerKind.Protractor ? RulerKind.None : RulerKind.Protractor), "instrument angle"),
+        new("Periodic table", "Ctrl E", TogglePeriodicTable, "chemistry elements molar mass atomic electron configuration electronegativity"),
         new("Grid on or off", "G", () => _gridToggle.IsChecked = _gridToggle.IsChecked != true, "paper squares"),
         new("Snap to grid on or off", "S", () => _snapToggle.IsChecked = _snapToggle.IsChecked != true, "snapping"),
         new("Ortho: rotate in 15° steps", "F8", () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true, "angle rotation"),

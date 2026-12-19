@@ -5,6 +5,43 @@ Squagle saves its test report to **Documents\Squagle\Test reports** on its own (
 (F12 shows it). After a test, just tell Claude which items passed or failed; Claude reads the reports from that
 folder on your PC.
 
+# v0.16: device test
+
+About 10 minutes. Done when:
+
+1. **Crosshair**: write a few words. No crosshair appears between letters or right after lifting the pen. Hold
+   the pen still above the page for a moment: a thin crosshair shows, with no tag; X and Y are in the status bar.
+   Turn on MEAS (D) or take out the ruler: the crosshair shows at once while hovering. Settings > Pen gestures >
+   Crosshair: try Always and Off.
+2. **Still owed from v0.13: hold to resize.** Draw a line, hold still until it snaps, then keep the pen down and
+   move it: the line follows. Same for a circle and a rectangle. This was never confirmed on the HP pen.
+3. **Rough axes**: draw a horizontal line and hold until it snaps; within 10 s draw a vertical line through its
+   middle and hold. Both turn into a four-quadrant graph. Undo: the two lines come back. Draw an L (vertical,
+   then horizontal from its bottom): a first-quadrant graph.
+4. **Inside a group**: group a few shapes. Tap the group, then tap one shape in it: only that shape is selected
+   with its handles, and a dashed yellow frame shows the group. Drag a handle, change its dash or width. Tap the
+   empty paper, then the group again: it is still one group with the edited shape in it.
+5. **Export preview**: Ctrl P. The sheet shows as it will print. Turn White paper off and on, and Paper pattern:
+   the preview redraws. Save PDF... then picks a file.
+6. **Shelves**: Home (Ctrl H) > New shelf "Fall 2026". Drag a notebook cover onto it (or the cover's menu >
+   Move to shelf). It moves; File Explorer shows Documents\Squagle\Notebooks\Fall 2026 with the .sqn inside.
+   Fold the shelf (▾), change its colour, rename it, then remove it: the notebook is back under Not on a shelf.
+   Pin a notebook: it shows under Pinned at the top. Moving the notebook you have open keeps you on that page.
+7. **Drag to reorder**: Ctrl L. Drag a page onto another page: it moves below it. Drag a section onto another
+   section: they swap places.
+8. **Names**: New page (Ctrl T). Write a heading on the first line, then start a second line: within a few
+   seconds the tab and title bar show the heading as the page name. A page you leave with unreadable ink gets
+   "Notes, Dec 19". Tap the page name in the title bar: rename it. On Home, tap a notebook's title or a section
+   heading to rename it.
+9. **Home search**: type part of a page title or a word from a text box: matching pages show as thumbnails.
+10. **Periodic table**: Ctrl E (or the ruler button > Periodic table). Tap Fe: the card shows 55.845 g/mol,
+    [Ar] 3d⁶ 4s², EN 1.83, ox. +3, +2. Colour by electronegativity: the table shades dark to yellow. Tap
+    Halogen in the legend: the other elements fade. Type CuSO4·5H2O in Molar mass: 249.685 g/mol with each
+    element's share. Insert on page: a text box lands in the middle of the page. Keep writing on the right while
+    the table is open.
+11. **Crash trail**: if Squagle ever closes by itself, %LOCALAPPDATA%\Squagle\crash.log now names what it was
+    doing (the next start copies the trail in). Tell Claude and it can read it.
+
 # Engineering look v2 (v0.15 part A): device test
 
 About 3 minutes. Done when:
@@ -18,7 +55,7 @@ About 3 minutes. Done when:
 4. **Sheets**: the page rail shows S-01, S-02; the current sheet number is an orange tile.
 5. **Rulers**: thin rulers on the top and left canvas edges, numbers in mm every 5 squares, an orange mark
    following the pen. Zoom in and out: ticks stay readable.
-6. **Crosshair**: hover the pen (don't touch): a thin crosshair with an X, Y tag above-left of the tip.
+6. **Crosshair**: changed in v0.16 (see above).
 7. **Selection**: orange square grips at the corners, and yellow W and H dimension lines above and left of the
    selection that update while you drag a corner.
 
