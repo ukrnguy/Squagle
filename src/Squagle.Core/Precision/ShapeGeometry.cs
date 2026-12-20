@@ -56,7 +56,8 @@ public static class ShapeGeometry
                 var v = f.Vertices;
                 var segs = new List<PathSegment>();
                 for (int i = 0; i + 3 < v.Count; i += 3) segs.Add(PathSegment.Cubic(v[i + 1], v[i + 2], v[i + 3]));
-                return [new PathFigure(v[0], segs, false)];
+                // Lines and arcs joined end to end (v0.17) can close: a slot or a rounded rectangle.
+                return [new PathFigure(v[0], segs, f.IsClosed)];
             }
             case ShapeKind.Arrow:
             {

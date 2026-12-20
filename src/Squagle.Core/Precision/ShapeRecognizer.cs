@@ -16,7 +16,8 @@ public sealed record ShapeFit(ShapeKind Kind, IReadOnlyList<Vector2> Vertices, V
     float RadiusX = 0, float RadiusY = 0, float Rotation = 0, float StartAngle = 0, float Sweep = 0,
     IReadOnlyList<IReadOnlyList<Vector2>>? Holes = null)
 {
-    public bool IsClosed => Kind is ShapeKind.Triangle or ShapeKind.Rectangle or ShapeKind.Polygon or ShapeKind.Circle or ShapeKind.Ellipse;
+    public bool IsClosed => Kind is ShapeKind.Triangle or ShapeKind.Rectangle or ShapeKind.Polygon or ShapeKind.Circle or ShapeKind.Ellipse
+        || Kind == ShapeKind.Curve && Vertices.Count > 4 && Vector2.DistanceSquared(Vertices[0], Vertices[^1]) < 1e-4f;
 
     /// <summary>The outline as points to draw.</summary>
     public List<Vector2> Outline()
@@ -81,9 +82,17 @@ public static class ShapeRecognizer
 {
     private const int Samples = 64;
 
-    public static ShapeFit? Recognize(IReadOnlyList<Vector2> input)
+    /// <summary>Tests: explains each closed-shape decision.</summary>
+    internal static Action<string>? Debug;
+
+    /// <summary>With pen timing: corners where the pen slowed down count as sharp, the rest as rounded.</summary>
+    public static ShapeFit? Recognize(IReadOnlyList<InkPoint> input) =>
+        Recognize(input.Select(p => p.Position).ToList(), StrokeFitting.SlowPoints(input));
+
+    public static ShapeFit? Recognize(IReadOnlyList<Vector2> input, IReadOnlyList<Vector2>? slow = null)
     {
-        var pts = Dedupe(input);
+        // v0.17: the hook where the pen lands and the flick where it lifts are not part of the shape.
+        var pts = StrokeFitting.TrimHooks(Dedupe(input));
         if (pts.Count < 2) return null;
         var bounds = RectF.Bounds(pts.ToArray());
         float diag = MathF.Sqrt(bounds.Width * bounds.Width + bounds.Height * bounds.Height);
@@ -96,9 +105,9 @@ public static class ShapeRecognizer
         if (length > 1.6f * diag && ClosestReturn(rs, diag) is { } cut)
         {
             var loop = Resample(rs.Take(cut + 1).ToList(), Samples);
-            if (RecognizeClosed(loop, diag) is { } closedFit) return Regularize(closedFit);
+            if (RecognizeClosed(loop, diag, slow) is { } closedFit) return Regularize(closedFit);
         }
-        return RecognizeOpen(rs, diag) is { } open ? Regularize(open) : null;
+        return RecognizeOpen(rs, diag, slow) is { } open ? Regularize(open) : null;
     }
 
     /// <summary>Index where the path returns closest to its start after most of its length, if close enough.</summary>
@@ -114,7 +123,7 @@ public static class ShapeRecognizer
         return best > 0 && bestD < MathF.Max(12, 0.22f * diag) ? best : null;
     }
 
-    private static ShapeFit? RecognizeOpen(List<Vector2> pts, float diag)
+    private static ShapeFit? RecognizeOpen(List<Vector2> pts, float diag, IReadOnlyList<Vector2>? slow = null)
     {
         var a = pts[0];
         var b = pts[^1];
@@ -124,12 +133,12 @@ public static class ShapeRecognizer
             return new ShapeFit(ShapeKind.Line, [a, b]);
 
         // Circular arcs; one going nearly all the way round is a circle drawn a little short.
-        if (FitCircle(pts) is { } c && c.Radius < 4 * diag)
+        if (StrokeFitting.Circle(pts) is { } c && c.Radius < 4 * diag)
         {
             float rms = MathF.Sqrt(pts.Average(p => Sq(Vector2.Distance(p, c.Center) - c.Radius)));
             float sweep = Sweep(pts, c.Center);
             if (rms < 0.06f * c.Radius && MathF.Abs(sweep) >= MathF.Tau * 0.83f)
-                return RecognizeClosed(pts, diag) is { Kind: ShapeKind.Circle or ShapeKind.Ellipse } round ? round : null;
+                return RecognizeClosed(pts, diag, mixedOutline: false) is { Kind: ShapeKind.Circle or ShapeKind.Ellipse } round ? round : null;
             if (rms < 0.05f * c.Radius && MathF.Abs(sweep) > MathF.PI / 6)
             {
                 var d = a - c.Center;
@@ -146,12 +155,18 @@ public static class ShapeRecognizer
 
         var corners = BestCorners(pts, diag, closed: false, out float error);
         var curve = FitCurve(pts, diag);
-        if (corners is not null && corners.Count is >= 3 and <= 6 && error < 0.022f * diag && !LooksCurved(pts, corners, diag))
+        // Inner corners where the pen kept its speed are rounded: that is a fillet, not a polyline.
+        bool rounded = corners is { Count: >= 3 } && StrokeFitting.SharpShare(corners.Skip(1).SkipLast(1).ToList(), slow, diag) < 0.5f;
+        if (corners is not null && corners.Count is >= 3 and <= 6 && error < 0.022f * diag && !LooksCurved(pts, corners, diag) && !rounded)
         {
             // A few straight pieces, unless a curve with no corners at all follows the stroke just as well.
             if (curve is null || corners.Count <= 4 && error < 2 || !SmoothJoins(curve.Vertices) || CurveFitter.Pieces(curve.Vertices) > 3)
                 return new ShapeFit(ShapeKind.Polyline, corners);
         }
+        // v0.17: lines and arcs joined (a fillet, a J, a slot drawn open) beat a free curve when they follow as well.
+        if (curve is not null && StrokeFitting.LinesAndArcs(pts, diag, closed: false, slow) is { } mixed
+            && mixed.Error < 0.018f * diag && mixed.Lines + mixed.Arcs <= 4 && mixed.Error < 0.8f * CurveError(pts, curve))
+            return mixed.Fit;
         return curve;
     }
 
@@ -166,6 +181,12 @@ public static class ShapeRecognizer
         if (pts.Count < 4) return null;
         float tol = MathF.Max(1.5f, 0.025f * diag);
         var controls = CurveFitter.Fit(pts, tol);
+        // v0.17: fewer pieces when they follow the stroke about as well: a looser fit that is hardly worse wins,
+        // so a hand-drawn S comes out as two smooth pieces, not five.
+        var looser = CurveFitter.Fit(pts, tol * 1.5f);
+        if (CurveFitter.Pieces(looser) is > 0 and var fewer && fewer < CurveFitter.Pieces(controls)
+            && AverageDistanceToPath(pts, ShapeGeometry.FlattenCurve(looser), closed: false) <= 1.2f * AverageDistanceToPath(pts, ShapeGeometry.FlattenCurve(controls), closed: false) + 0.5f)
+            controls = looser;
         int pieces = CurveFitter.Pieces(controls);
         if (pieces == 0 || pieces > MaxCurvePieces) return null;
         // Cursive loops and squiggles stay ink: a curve doesn't cross itself or wind round more than 1.25 turns.
@@ -262,7 +283,13 @@ public static class ShapeRecognizer
         return closed ? checkedCorners > 0 && curved * 2 > checkedCorners : curved > 0;
     }
 
-    private static ShapeFit? RecognizeClosed(List<Vector2> pts, float diag)
+    private static float CurveError(List<Vector2> pts, ShapeFit curve)
+    {
+        var line = ShapeGeometry.FlattenCurve(curve.Vertices);
+        return AverageDistanceToPath(pts, line, closed: false);
+    }
+
+    private static ShapeFit? RecognizeClosed(List<Vector2> pts, float diag, IReadOnlyList<Vector2>? slow = null, bool mixedOutline = true)
     {
         // Treat the stroke as a loop: drop the last sample when it lands on the first.
         var loop = pts.Take(pts.Count - 1).ToList();
@@ -290,6 +317,8 @@ public static class ShapeRecognizer
             polygonError = cornerError + 0.003f * diag * (corners.Count - 3);
             // Many soft corners are a circle drawn as a polygon, not a polygon.
             if (corners.Count >= 5 && LooksCurved(loop, corners, diag, closed: true)) polygonError = float.MaxValue;
+            // With pen timing: corners the pen sailed through are rounded, so the polygon is less likely.
+            if (StrokeFitting.SharpShare(corners, slow, diag) < 0.5f) polygonError *= 1.6f;
             polygon = corners.Count switch
             {
                 3 => new ShapeFit(ShapeKind.Triangle, corners),
@@ -309,6 +338,18 @@ public static class ShapeRecognizer
         // Sharp corners that survived the roundness test are real: give the polygon the benefit of the doubt.
         var best = polygonError * 0.75f <= ellipseError ? polygon : ellipse;
         float bestError = best == polygon ? polygonError : ellipseError;
+
+        // v0.17: a slot or a rounded rectangle is lines and arcs; it wins only when clearly closer than both.
+        // A real slot or rounded rectangle has at least two arcs and two lines; one rounded corner is a wobble.
+        if (mixedOutline && StrokeFitting.LinesAndArcs(loop, diag, closed: true, slow) is { } mixed && mixed.Error < 0.02f * diag
+            && mixed.Arcs >= 2 && mixed.Lines >= 2 && mixed.Arcs * 2 >= mixed.Lines)
+        {
+            bool roundCorners = corners is not { Count: >= 3 } || LooksCurved(loop, corners, diag, closed: true)
+                || StrokeFitting.SharpShare(corners, slow, diag) < 0.5f;
+            Debug?.Invoke($"mixed {mixed.Error / diag:0.0000} poly {polygonError / diag:0.0000} ell {ellipseError / diag:0.0000} round {roundCorners} L{mixed.Lines} A{mixed.Arcs}");
+            // Clearly closer than the ellipse, and than the polygon (less clearly when its corners are rounded).
+            if (mixed.Error < 0.5f * ellipseError && mixed.Error < (roundCorners ? 0.8f : 0.5f) * polygonError) return mixed.Fit;
+        }
         return best is not null && bestError < 0.04f * diag ? best : null;
     }
 
@@ -762,6 +803,25 @@ public static class ShapeRecognizer
         float a = MathF.Sqrt(2 * loop.Average(p => Sq(Vector2.Dot(p - c, u))));
         float b = MathF.Sqrt(2 * loop.Average(p => Sq(Vector2.Dot(p - c, v))));
         if (a < 3 || b < 3) return null;
+
+        // v0.17: refine to the least true-distance ellipse, so a wobble on one side doesn't pull the whole shape.
+        var refined = StrokeFitting.RefineEllipse(new ShapeFit(ShapeKind.Ellipse, [], c, a, b, angle), loop);
+        if (refined.RadiusX > 3 && refined.RadiusY > 3 && refined.RadiusX < 4 * MathF.Max(a, b))
+        {
+            float refinedError = StrokeFitting.EllipseError(refined, loop);
+            if (MathF.Min(refined.RadiusX, refined.RadiusY) / MathF.Max(refined.RadiusX, refined.RadiusY) > 0.82f)
+            {
+                // Round enough: the best circle by true distance.
+                if (StrokeFitting.Circle(loop) is { } circle)
+                {
+                    float ce = loop.Average(p => MathF.Abs(Vector2.Distance(p, circle.Center) - circle.Radius));
+                    return (new ShapeFit(ShapeKind.Circle, [], circle.Center, circle.Radius, circle.Radius), ce);
+                }
+                float r0 = (refined.RadiusX + refined.RadiusY) / 2;
+                return (new ShapeFit(ShapeKind.Circle, [], refined.Center, r0, r0), refinedError);
+            }
+            return (refined, refinedError);
+        }
 
         float error = 0;
         foreach (var p in loop)

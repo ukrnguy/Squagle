@@ -79,7 +79,7 @@ public sealed partial class InkSurface
         if (_gesture != Gesture.Ink || _wet is null || _snapped is not null || _wet.Points.Count < 2) return;
         _snapCurve = null;
         if (TrySnapCurve()) return;
-        var fit = ShapeRecognizer.Recognize(_wet.Points.Select(p => p.Position).ToList());
+        var fit = ShapeRecognizer.Recognize(_wet.Points.ToList());
         if (fit is null) return;
         fit = ShapeRecognizer.Snap(fit, _settings, SnapToGrid, GridStep);
         _snapGrab = _wet.Points[^1].Position;

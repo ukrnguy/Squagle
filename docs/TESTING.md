@@ -16,6 +16,16 @@ Each part adds its items here as it merges.
 2. **Menus (part 0)**: the top left reads Home, Undo, Redo | Paper, File, Insert, Settings. File has import,
    export, archives and backups; Insert has text, LaTeX, graph, calculation, code, periodic table and symbols.
    Ctrl K with nothing typed lists every command under File, Insert, Draw, Precision and View.
+3. **Shaky shapes (part A)**: draw a wobbly circle and hold: it snaps to a circle centred where you meant, not
+   pulled toward the wobbly side. Same for an ellipse. Start a line with a little hook, or flick at the end, and
+   hold: a straight line, no hook.
+4. **Lines and arcs (part A)**: in one stroke, draw a slot (two straight sides, round ends) and hold: one clean
+   outline with true half circles. Then a rectangle with rounded corners, then an L with a rounded corner (open).
+   Draw a normal rectangle quickly, pausing slightly at each corner: still a sharp rectangle.
+5. **Record samples (part A)**: Settings > Recognition > Record shape samples. A fresh page opens with a card
+   asking for one shape at a time (33 in all, about 3 minutes). Draw each and lift; the card moves on by itself.
+   Stop at any time. Documents\Squagle\Test reports\Samples\shape.jsonl holds them; tell Claude when it's done
+   so the next changes are scored on your own strokes.
 
 # v0.16: device test
 
