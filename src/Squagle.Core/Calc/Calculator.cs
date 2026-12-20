@@ -13,7 +13,8 @@ public sealed record CalcLine(string Input, string? Result, string? Error);
 /// </summary>
 public sealed class Calculator
 {
-    private readonly Dictionary<string, double> _vars = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Quantity> _vars = new(StringComparer.Ordinal);
+    private bool _energy;
     private readonly Dictionary<string, (string[] Params, Node Body)> _funcs = new(StringComparer.Ordinal);
 
     public static readonly IReadOnlyDictionary<string, double> Constants = new Dictionary<string, double>
@@ -43,11 +44,17 @@ public sealed class Calculator
     };
 
     /// <summary>Evaluates every line in order.</summary>
-    public static IReadOnlyList<CalcLine> Run(string source)
-    {
-        var calc = new Calculator();
-        return source.Replace("\r\n", "\n").Split('\n').Select(calc.RunLine).ToList();
-    }
+    public static IReadOnlyList<CalcLine> Run(string source) => Run(source, new Calculator());
+
+    /// <summary>
+    /// Evaluates every line in order on <paramref name="calc"/>, which keeps its names afterwards: the blocks of a
+    /// page run top to bottom on one calculator, so a later block can use what an earlier one defined (v0.17).
+    /// </summary>
+    public static IReadOnlyList<CalcLine> Run(string source, Calculator calc) =>
+        source.Replace("\r\n", "\n").Split('\n').Select(calc.RunLine).ToList();
+
+    private static readonly System.Text.RegularExpressions.Regex ConvertTo =
+        new(@"^(?<expr>.+?)\s*(?:->|→|\bto\b)\s*(?<unit>[A-Za-zμΩ][A-Za-zμΩ0-9/*·^ ]*)$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public CalcLine RunLine(string line)
     {
@@ -55,6 +62,17 @@ public sealed class Calculator
         if (text.Length == 0 || text.StartsWith('#')) return new CalcLine(line, null, null);
         try
         {
+            // "F -> kN" or "F to kN": show the answer in that unit.
+            string? unitName = null;
+            if (ConvertTo.Match(text) is { Success: true } conv)
+            {
+                text = conv.Groups["expr"].Value.Trim();
+                unitName = conv.Groups["unit"].Value.Trim();
+            }
+            if (System.Text.RegularExpressions.Regex.IsMatch(line, @"\b[kM]?J\b|\b[kM]?W\b")) _energy = true;
+            string Show(Quantity q) => unitName is null ? Units.Format(q, _energy)
+                : Units.FormatIn(q, Eval(new Parser(unitName).Expression(atEnd: true), null), unitName);
+
             var parser = new Parser(text);
             var stmt = parser.Statement();
             switch (stmt)
@@ -62,15 +80,15 @@ public sealed class Calculator
                 case Assign a:
                     if (Constants.ContainsKey(a.Name) || Builtins.ContainsKey(a.Name))
                         throw new CalcException($"{a.Name} is built in; pick another name");
-                    double v = Eval(a.Value, null);
+                    var v = Eval(a.Value, null);
                     _vars[a.Name] = v;
-                    return new CalcLine(line, Format(v), null);
+                    return new CalcLine(line, Show(v), null);
                 case Define d:
                     if (Builtins.ContainsKey(d.Name)) throw new CalcException($"{d.Name} is built in; pick another name");
                     _funcs[d.Name] = (d.Params, d.Body);
                     return new CalcLine(line, null, null);
                 default:
-                    return new CalcLine(line, Format(Eval(((ExprStmt)stmt).Value, null)), null);
+                    return new CalcLine(line, Show(Eval(((ExprStmt)stmt).Value, null)), null);
             }
         }
         catch (CalcException ex)
@@ -86,7 +104,7 @@ public sealed class Calculator
         CheckNames(node, new HashSet<string> { variable });
         return x =>
         {
-            try { return Eval(node, new Dictionary<string, double> { [variable] = x }); }
+            try { return Eval(node, new Dictionary<string, Quantity> { [variable] = Quantity.Of(x) }).Value; }
             catch (CalcException) { return double.NaN; }
         };
     }
@@ -95,8 +113,14 @@ public sealed class Calculator
     public double Value(string expression)
     {
         var node = new Parser(expression).Expression(atEnd: true);
-        return Eval(node, null);
+        return Eval(node, null).Value;
     }
+
+    /// <summary>The value of one expression with its units.</summary>
+    public Quantity Measure(string expression) => Eval(new Parser(expression).Expression(atEnd: true), null);
+
+    /// <summary>Names defined so far (variables), for the next block on the page.</summary>
+    public IReadOnlyDictionary<string, Quantity> Variables => _vars;
 
     public bool IsDefined(string name) => _vars.ContainsKey(name) || _funcs.ContainsKey(name) || Constants.ContainsKey(name);
 
@@ -104,7 +128,7 @@ public sealed class Calculator
     {
         switch (n)
         {
-            case Name v when !locals.Contains(v.Id) && !_vars.ContainsKey(v.Id) && !Constants.ContainsKey(v.Id):
+            case Name v when !locals.Contains(v.Id) && !_vars.ContainsKey(v.Id) && !Constants.ContainsKey(v.Id) && !Units.All.ContainsKey(v.Id):
                 throw new CalcException($"{v.Id} isn't defined");
             case Unary u: CheckNames(u.Arg, locals); break;
             case Binary b: CheckNames(b.Left, locals); CheckNames(b.Right, locals); break;
@@ -119,37 +143,63 @@ public sealed class Calculator
         }
     }
 
-    private double Eval(Node n, Dictionary<string, double>? locals, int depth = 0)
+    private Quantity Eval(Node n, Dictionary<string, Quantity>? locals, int depth = 0)
     {
         if (depth > 200) throw new CalcException("A function calls itself too deeply");
         switch (n)
         {
-            case Num k: return k.Value;
+            case Num k: return Quantity.Of(k.Value);
             case Name v:
                 if (locals is not null && locals.TryGetValue(v.Id, out var lv)) return lv;
                 if (_vars.TryGetValue(v.Id, out var gv)) return gv;
-                if (Constants.TryGetValue(v.Id, out var cv)) return cv;
+                if (Constants.TryGetValue(v.Id, out var cv)) return v.Id == "g" ? new Quantity(cv, new Dim(1, 0, -2, 0, 0, 0)) : Quantity.Of(cv);
+                if (Units.All.TryGetValue(v.Id, out var uv)) return uv;
                 throw new CalcException($"{v.Id} isn't defined");
-            case Unary u: return -Eval(u.Arg, locals, depth);
+            case Unary u:
+            {
+                var a = Eval(u.Arg, locals, depth);
+                return a with { Value = -a.Value };
+            }
             case Binary b:
             {
-                double l = Eval(b.Left, locals, depth), r = Eval(b.Right, locals, depth);
-                return b.Op switch
+                Quantity l = Eval(b.Left, locals, depth), r = Eval(b.Right, locals, depth);
+                switch (b.Op)
                 {
-                    '+' => l + r, '-' => l - r, '*' => l * r, '/' => l / r, '^' => Math.Pow(l, r), '%' => l % r,
-                    _ => throw new CalcException($"Unknown operator {b.Op}"),
-                };
+                    case '+':
+                    case '-':
+                    case '%':
+                        if (l.Dim != r.Dim) throw new CalcException($"Can't {(b.Op == '+' ? "add" : b.Op == '-' ? "subtract" : "take")} {Units.BaseName(r.Dim)} {(b.Op == '+' ? "to" : b.Op == '-' ? "from" : "of")} {Units.BaseName(l.Dim)}");
+                        return new Quantity(b.Op == '+' ? l.Value + r.Value : b.Op == '-' ? l.Value - r.Value : l.Value % r.Value, l.Dim);
+                    case '*': return new Quantity(l.Value * r.Value, l.Dim * r.Dim);
+                    case '/': return new Quantity(l.Value / r.Value, l.Dim / r.Dim);
+                    case '^':
+                    {
+                        if (!r.Dim.IsNone) throw new CalcException("A power can't have units");
+                        if (l.Dim.IsNone) return Quantity.Of(Math.Pow(l.Value, r.Value));
+                        double p = r.Value;
+                        if (Math.Abs(p - Math.Round(p)) < 1e-9)
+                            return new Quantity(Math.Pow(l.Value, p), l.Dim.Pow((int)Math.Round(p)));
+                        double inv = 1 / p;
+                        if (Math.Abs(inv - Math.Round(inv)) < 1e-9 && l.Dim.Root((int)Math.Round(inv)) is { } root)
+                            return new Quantity(Math.Pow(l.Value, p), root);
+                        throw new CalcException($"Can't raise {Units.BaseName(l.Dim)} to {Format(p)}");
+                    }
+                    default: throw new CalcException($"Unknown operator {b.Op}");
+                }
             }
             case Call c:
             {
                 var args = c.Args.Select(a => Eval(a, locals, depth)).ToArray();
                 if (!_funcs.ContainsKey(c.Fn) && !Builtins.ContainsKey(c.Fn) && args.Length == 1)
-                    return Eval(new Name(c.Fn), locals, depth) * args[0]; // L(a+b) multiplies
+                {
+                    var k = Eval(new Name(c.Fn), locals, depth); // L(a+b) multiplies
+                    return new Quantity(k.Value * args[0].Value, k.Dim * args[0].Dim);
+                }
                 if (_funcs.TryGetValue(c.Fn, out var f))
                 {
                     if (args.Length != f.Params.Length)
                         throw new CalcException($"{c.Fn}() takes {f.Params.Length} value{(f.Params.Length == 1 ? "" : "s")}");
-                    var scope = new Dictionary<string, double>();
+                    var scope = new Dictionary<string, Quantity>();
                     for (int i = 0; i < args.Length; i++) scope[f.Params[i]] = args[i];
                     return Eval(f.Body, scope, depth + 1);
                 }
@@ -158,10 +208,35 @@ public sealed class Calculator
                 if (want > 0 && args.Length != want) throw new CalcException($"{c.Fn}() takes {want} value{(want == 1 ? "" : "s")}");
                 if (want == -2 && args.Length is < 1 or > 2) throw new CalcException($"{c.Fn}() takes 1 or 2 values");
                 if (want == -1 && args.Length == 0) throw new CalcException($"{c.Fn}() needs at least one value");
-                return fn(args);
+                return CallBuiltin(c.Fn, fn, args);
             }
             default: throw new CalcException("Can't work that out");
         }
+    }
+
+    /// <summary>Built-in functions with units: trig and logs need plain numbers; roots take roots of units.</summary>
+    private static Quantity CallBuiltin(string name, Func<double[], double> fn, Quantity[] args)
+    {
+        var values = args.Select(a => a.Value).ToArray();
+        if (args.All(a => a.Dim.IsNone)) return Quantity.Of(fn(values));
+        var d = args[0].Dim;
+        switch (name)
+        {
+            case "abs": case "floor": case "ceil": case "round": case "sign":
+                if (name == "round" && args.Length > 1 && !args[1].Dim.IsNone) break;
+                return new Quantity(fn(values), name == "sign" ? Dim.None : d);
+            case "min": case "max": case "hypot":
+                if (args.Any(a => a.Dim != d)) throw new CalcException($"{name}() needs values in the same units");
+                return new Quantity(fn(values), d);
+            case "atan2":
+                if (args[1].Dim != d) throw new CalcException("atan2() needs both values in the same units");
+                return Quantity.Of(fn(values));
+            case "sqrt":
+            case "cbrt":
+                if (d.Root(name == "sqrt" ? 2 : 3) is { } root) return new Quantity(fn(values), root);
+                throw new CalcException($"Can't take {name}() of {Units.BaseName(d)}");
+        }
+        throw new CalcException($"{name}() needs a plain number, not {Units.BaseName(args.First(a => !a.Dim.IsNone).Dim)}");
     }
 
     /// <summary>Six significant figures; scientific notation for very large or small numbers.</summary>
@@ -240,14 +315,25 @@ public sealed class Calculator
 
         private Node Product()
         {
-            var n = Signed();
-            while (true)
+            var n = Term();
+            while (Peek() is '*' or '/' or '%')
             {
-                char c = Peek();
-                if (c is '*' or '/' or '%') { _i++; n = new Binary(c, n, Signed()); }
-                else if (c == '(' || char.IsLetter(c) || c == 'π' || c == '_' ) n = new Binary('*', n, Power()); // 2x, 3(a+b), 30 deg
-                else return n;
+                char c = _s[_i++];
+                n = new Binary(c, n, Term());
             }
+            return n;
+        }
+
+        /// <summary>
+        /// Written side by side multiplies, and binds tighter than * and /: 2x, 3(a+b), 30 deg, and 6 m / 2 s is
+        /// (6 m) / (2 s), as an engineer writes it.
+        /// </summary>
+        private Node Term()
+        {
+            var n = Signed();
+            while (Peek() is var c && (c == '(' || char.IsLetter(c) || c == 'π' || c == '_' || c == 'μ' || c == 'Ω'))
+                n = new Binary('*', n, Power());
+            return n;
         }
 
         private Node Signed()

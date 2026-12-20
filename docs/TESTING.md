@@ -51,6 +51,12 @@ Each part adds its items here as it merges.
    formulas (tap Next after each). Then Math model > Compare formula models: it downloads MFR 1.5 (about
    120 MB), reads your formulas with both, keeps the clearly better one and deletes the other. The notice says
    the scores; tell Claude which won.
+14. **Units (part E)**: in a calculation block type `F = 12 kN`, `A = 300 mm^2`, `F / A`: 40 MPa. `6 m / 2 s` gives
+   3 m/s. `2 m + 3 s` shows an error. `F -> lbf` shows the force in lbf.
+15. **Across blocks (part E)**: a second calculation block lower on the same page can use F and A. Change F in
+   the first block: the second updates.
+16. **Plot a written equation (part E)**: write y = x^2 - 1 by hand, select it, Convert > Handwriting to plot: a
+   LaTeX block with a plot under it. Select any formula block: the selection bar has a Plot button.
 
 # v0.16: device test
 
