@@ -98,6 +98,7 @@ public sealed partial class MainWindow : Window
         ["lock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,6.5 V9"],
         ["unlock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,5.5"],
         ["history"] = ["M4,10 A6,6 0 1 0 6,5.5 M4,3 V6 H7 M10,7 V10 L12.5,11.5"],
+        ["settings"] = ["M12.5,10 A2.5,2.5 0 1 1 7.5,10 A2.5,2.5 0 1 1 12.5,10 Z M10,2.5 V4.5 M10,15.5 V17.5 M2.5,10 H4.5 M15.5,10 H17.5 M4.7,4.7 L6.1,6.1 M13.9,13.9 L15.3,15.3 M4.7,15.3 L6.1,13.9 M13.9,6.1 L15.3,4.7 M15,10 A5,5 0 1 1 5,10 A5,5 0 1 1 15,10 Z"],
         ["help"] = ["M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 Z M8,8 A2,2 0 1 1 11,9.7 C10.2,10.2 10,10.6 10,11.5 M10,13.8 V14"],
     };
 
@@ -502,8 +503,9 @@ public sealed partial class MainWindow : Window
         left.Children.Add(ActionButton("redo", "Redo (Ctrl Y, or tap with three fingers)", () => Surface.Redo()));
         left.Children.Add(Divider());
         left.Children.Add(BuildPaperButton());
+        left.Children.Add(BuildFileButton());
         left.Children.Add(BuildInsertButton());
-        left.Children.Add(BuildExportButton());
+        left.Children.Add(BuildSettingsButton());
         Grid.SetColumn(left, 0);
         TopBarGrid.Children.Add(left);
 
@@ -547,8 +549,8 @@ public sealed partial class MainWindow : Window
     {
         double w = TopBarGrid.ActualWidth;
         double target = _tablet ? 44 : 40;
-        // 18 buttons, 3 dividers and padding.
-        double free = w - 18 * (target + 2) - 3 * 13 - 8;
+        // 19 buttons, 3 dividers and padding.
+        double free = w - 19 * (target + 2) - 3 * 13 - 8;
         bool wide = free > 300;
         foreach (var child in _commandLabel.Children.Skip(1))
             child.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
@@ -1397,25 +1399,21 @@ public sealed partial class MainWindow : Window
             item.Click += (_, _) => onClick();
             menu.Items.Add(item);
         }
-        Item("Picture from a file...", () => _ = InsertPictureFromFileAsync());
-        Item("Take a photo...", () => _ = InsertPhotoAsync());
-        Item("Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
-        Item("Snip screen (Win+Shift+S)", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Item("PDF or slides (as PDF)...", () => _ = ImportPdfFromPickerAsync());
-        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Text (T)", () => SelectTool("text"));
+        Item("LaTeX formula (M)", () => SelectTool("latex"));
+        Item("Graph of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
-        Item("Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
+        Item("Periodic table (Ctrl+E)", TogglePeriodicTable);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Shapes and engineering symbols...", () => OpenShapeMenu(Surface, null));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Formula sheet for this notebook", () => { if (_store is { } nb) _ = MakeFormulaSheetAsync(nb); });
         Item("Study flashcards from this notebook", () => { if (_store is { } nb) _ = StudyAsync(nb); });
 
-        var button = ChromeButton(Icon("image", TextColor));
+        var button = ChromeButton(Icon("plus", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert a picture, a PDF, a calculation, a plot, code or an engineering symbol");
+        return Ring(button, "Insert: text, LaTeX, graph, calculation, code, periodic table or a symbol");
     }
 
     private async Task InsertPictureFromFileAsync()
@@ -1514,7 +1512,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
-        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
+        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
         Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
         Accel(VirtualKey.K, VirtualKeyModifiers.Control, OpenSearch);
@@ -1528,7 +1526,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.H, VirtualKeyModifiers.Control, ToggleHome);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => OpenHistory());
         Accel(VirtualKey.P, VirtualKeyModifiers.Control, () => _ = ExportPdfAsync());
-        Accel((VirtualKey)188, VirtualKeyModifiers.Control, () => _ = OpenSettingsAsync()); // Ctrl+, (VK_OEM_COMMA)
+        Accel((VirtualKey)188, VirtualKeyModifiers.Control, () => { if (SettingsOpen) CloseSettings(); else _ = OpenSettingsAsync(); }); // Ctrl+, (VK_OEM_COMMA)
         Accel(VirtualKey.F12, VirtualKeyModifiers.None, () => _diagToggle.IsChecked = _diagToggle.IsChecked != true);
     }
 
@@ -1539,6 +1537,8 @@ public sealed partial class MainWindow : Window
         {
             // While typing, keys belong to the text box (its own copy, paste, undo and letters).
             if (FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox) return;
+            // The settings page covers the canvas: only Esc and Ctrl+, act there, so letters never switch tools.
+            if (SettingsOpen && key != VirtualKey.Escape && key != (VirtualKey)188) return;
             action();
             e.Handled = true;
         };

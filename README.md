@@ -62,13 +62,15 @@ Built so far:
 | Ruler button (or R) | A ruler or protractor; one finger moves it, two turn it; pen strokes along an edge follow it |
 | Text tool (T), then tap or drag | A typed text box; tap a box again to edit it. Only this tool (and pasting text) makes text boxes. |
 | LaTeX tool (M), then tap | A formula box with a live preview on the page; Enter places it |
-| Insert button, Ctrl+V or drag and drop | Pictures from a file, the camera or the clipboard; pasted text becomes a text block |
+| File > Import, Ctrl+V or drag and drop | Pictures from a file, the camera or the clipboard; pasted text becomes a text block |
 | Paper button (top left) | Pages or infinite canvas; paper pattern (engineering, square 5 mm or 1/4 in, graph with axes, lined college or wide, dots, isometric, semi-log, log-log, polar, blank); page layout (Cornell, problem set, lab report, lecture notes, weekly planner); Letter or A4 |
 | Tab rail (left) | One tab per open page, grouped by notebook with its colour as a thin spine. Tap to switch; hover shows the close button; the yellow dot means changes are being saved. The arrow button narrows the rail to thumbnails. |
 | Library button (top of the rail, or Ctrl+L) | Notebooks, sections and pages: new, rename, reorder, move, tags, colour, delete. Tap a page to open it here; Ctrl+tap or "Open in new tab" opens a new tab. |
 | Search box (or Ctrl+K) | Searches every notebook: page titles, #tags, typed text, LaTeX and the text of imported PDFs. Tap a result to jump to it. |
-| Export button (next to Insert) | Export the page as PDF (ink stays vector; light paper and dark ink for printing) or the current sheet as PNG; save or open .squagle files; back up now; settings |
-| Insert > PDF, or drop a PDF on the page | The PDF becomes a new page after this one, one sheet per PDF page, ready to write on. Slides: save them as PDF first. |
+| File button (next to Paper) | Import a PDF, picture or screenshot; export the page as PDF (ink stays vector; light paper and dark ink for printing) or the current sheet as PNG; save or open .squagle files; back up now |
+| Insert button | Text, LaTeX, graph, calculation, code, periodic table, shapes and engineering symbols |
+| Gear button, or Ctrl+, | Settings: a full page with categories (Pen and gestures, Palm rejection, Recognition, Notebooks and paper, Export, Backups and updates, Window, Help and about) and a search box. Changes save at once. |
+| File > Import a PDF, or drop a PDF on the page | The PDF becomes a new page after this one, one sheet per PDF page, ready to write on. Slides: save them as PDF first. |
 | Mouse | Left button draws (for testing), right or middle drag pans, wheel scrolls, Ctrl + wheel zooms |
 
 Keyboard: `Ctrl+Z` undo, `Ctrl+Y` redo, `P` white pen, `H` highlighter, `E` eraser, `V` lasso,
@@ -101,7 +103,7 @@ back into the project.
 
 **Installer**: from the newest green **Build** run download **Squagle-Setup-x64**, unzip, run the Setup
 exe (SmartScreen: **More info > Run anyway**; it's unsigned). It installs per user (no admin), adds a Start
-menu entry and can update itself from the repository's Releases (see Settings > Updates).
+menu entry and can update itself from the repository's Releases (see Settings > Backups and updates).
 
 **Zip, no install**:
 

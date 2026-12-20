@@ -76,9 +76,19 @@ public sealed partial class MainWindow
 
     // ---------------------------------------------------------------- the export button
 
-    private Border BuildExportButton()
+    /// <summary>
+    /// File (v0.17): everything that brings things in or sends them out, in that order. Inserting blocks lives in
+    /// Insert, settings behind their own gear, so each menu answers one question.
+    /// </summary>
+    private Border BuildFileButton()
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        AddMenu(menu, "Import a PDF or slides...", () => _ = ImportPdfFromPickerAsync());
+        AddMenu(menu, "Import a picture...", () => _ = InsertPictureFromFileAsync());
+        AddMenu(menu, "Take a photo...", () => _ = InsertPhotoAsync());
+        AddMenu(menu, "Paste (Ctrl+V)", () => _ = Surface.PasteAsync());
+        AddMenu(menu, "Snip screen (Win+Shift+S)", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")));
+        menu.Items.Add(new MenuFlyoutSeparator());
         AddMenu(menu, "Export page as PDF... (Ctrl+P)", () => _ = ExportPdfAsync());
         AddMenu(menu, "Export this sheet as PNG...", () => _ = ExportPngAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -88,12 +98,17 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         AddMenu(menu, "Back up now", () => _ = RunBackupsAsync(force: true, quiet: false));
         AddMenu(menu, "Open the backups folder", () => OpenFolder(BackupPlan.Folder));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        AddMenu(menu, "Settings (Ctrl+,)", () => _ = OpenSettingsAsync());
 
         var button = ChromeButton(Icon("export", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Export, backups and settings");
+        return Ring(button, "File: import, export, archives and backups");
+    }
+
+    private Border BuildSettingsButton()
+    {
+        var button = ChromeButton(Icon("settings", TextColor));
+        button.Click += (_, _) => _ = OpenSettingsAsync();
+        return Ring(button, "Settings (Ctrl+,)");
     }
 
     private static void OpenFolder(string folder)
@@ -467,197 +482,6 @@ public sealed partial class MainWindow
         {
             _backupRunning = false;
         }
-    }
-
-    // ---------------------------------------------------------------- settings screen
-
-    private async Task OpenSettingsAsync()
-    {
-        ContentDialog? dialogRef = null;
-        var s = _settings;
-        var panel = new StackPanel { Spacing = 10, Width = 440 };
-        TextBlock Heading(string text) => new()
-        {
-            Text = text, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor), Margin = new Thickness(0, 10, 0, 0),
-        };
-        TextBlock Note(string text) => new() { Text = text, FontSize = 12, Foreground = B(MutedColor), TextWrapping = TextWrapping.Wrap };
-        ComboBox Combo<T>(string header, (string Name, T Value)[] items, T current) where T : struct, Enum
-        {
-            var box = new ComboBox { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch };
-            foreach (var (name, _) in items) box.Items.Add(name);
-            box.SelectedIndex = Math.Max(0, Array.FindIndex(items, i => i.Value.Equals(current)));
-            return box;
-        }
-        CheckBox Check(string text, bool on) => new() { Content = text, IsChecked = on };
-
-        panel.Children.Add(Heading("New notebooks and sections"));
-        var layouts = new[] { ("Pages", PageLayout.Pages), ("Infinite canvas", PageLayout.Infinite) };
-        var patterns = new[]
-        {
-            ("Engineering grid, 5 mm", PaperPattern.EngineeringGrid), ("Square grid, 5 mm", PaperPattern.Grid5mm),
-            ("Square grid, 1/4 inch", PaperPattern.GridQuarterInch), ("Graph paper with axes", PaperPattern.GraphAxes),
-            ("Lined, college rule", PaperPattern.Lined), ("Lined, wide rule", PaperPattern.LinedWide), ("Dots, 5 mm", PaperPattern.Dots),
-            ("Isometric", PaperPattern.Isometric), ("Semi-log", PaperPattern.SemiLog), ("Log-log", PaperPattern.LogLog),
-            ("Polar", PaperPattern.Polar), ("Blank", PaperPattern.Blank),
-        };
-        var sizes = new[] { ("Letter (8.5 x 11 in)", PaperSize.Letter), ("A4", PaperSize.A4) };
-        var templates = new[]
-        {
-            ("None", PageTemplate.None), ("Cornell notes", PageTemplate.Cornell), ("Problem set", PageTemplate.ProblemSet),
-            ("Lab report", PageTemplate.LabReport), ("Lecture notes", PageTemplate.LectureNotes), ("Weekly planner", PageTemplate.WeeklyPlanner),
-            ("Drawing frame", PageTemplate.DrawingFrame),
-        };
-        var layoutBox = Combo("Layout", layouts, s.NewPageLayout);
-        var patternBox = Combo("Paper", patterns, s.NewPagePattern);
-        var sizeBox = Combo("Size", sizes, s.NewPageSize);
-        var templateBox = Combo("Page layout", templates, s.NewPageTemplate);
-        foreach (var c in new[] { layoutBox, patternBox, sizeBox, templateBox }) panel.Children.Add(c);
-        panel.Children.Add(Note("New pages made with Ctrl+T copy the page you're on instead."));
-
-        panel.Children.Add(Heading("Export"));
-        var printBox = Check("Print colours: light paper, dark ink (for printing and handing in)", s.ExportPrintColours);
-        var patternExport = Check("Include the paper pattern", s.ExportPaperPattern);
-        panel.Children.Add(printBox);
-        panel.Children.Add(patternExport);
-
-        panel.Children.Add(Heading("Backups"));
-        var plan = BackupPlan;
-        panel.Children.Add(Note($"Every notebook is copied once a day and once a week to {plan.Folder}. Last run: {_lastBackup}."));
-        var daily = new NumberBox { Header = "Days to keep", Value = s.KeepDailyBackups, Minimum = 1, Maximum = 365, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-        var weekly = new NumberBox { Header = "Weeks to keep", Value = s.KeepWeeklyBackups, Minimum = 0, Maximum = 520, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-        var keep = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        keep.Children.Add(daily);
-        keep.Children.Add(weekly);
-        panel.Children.Add(keep);
-        string? backupFolder = s.BackupFolder;
-        var backupButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        backupButtons.Children.Add(PanelButton("Back up now", () => _ = RunBackupsAsync(force: true, quiet: false)));
-        backupButtons.Children.Add(PanelButton("Open folder", () => OpenFolder(plan.Folder)));
-        backupButtons.Children.Add(PanelButton("Choose folder...", async () =>
-        {
-            var picker = new Windows.Storage.Pickers.FolderPicker();
-            picker.FileTypeFilter.Add("*");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            if (await picker.PickSingleFolderAsync() is { } f) backupFolder = f.Path;
-        }));
-        panel.Children.Add(backupButtons);
-
-        // File safety (v0.14): the copy made before each update, with a restore that runs at the next start.
-        var copies = plan.UpdateCopies();
-        panel.Children.Add(Note(copies.Count == 0
-            ? "Before each update, Squagle copies all notebooks to Backups\\Before updates. No copy yet."
-            : $"Copy before the latest update: {copies[0].Name}. Restoring replaces your notebooks with it when Squagle restarts; the current files are kept in Backups\\Replaced."));
-        if (copies.Count > 0)
-        {
-            var restoreButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var status = Note(plan.PendingRestore is { } p0 ? $"A restore from {System.IO.Path.GetFileName(p0)} runs at the next start." : "");
-            bool armed = false;
-            Button? restore = null;
-            restore = PanelButton("Restore this copy...", () =>
-            {
-                if (!armed) { armed = true; restore!.Content = "Tap again to confirm"; return; }
-                plan.ScheduleRestore(copies[0].Path);
-                restore!.Content = "Restore scheduled";
-                status.Text = $"Restores {copies[0].Name} when you restart Squagle.";
-            });
-            restoreButtons.Children.Add(restore);
-            restoreButtons.Children.Add(PanelButton("Cancel restore", () => { plan.CancelRestore(); armed = false; restore!.Content = "Restore this copy..."; status.Text = "No restore scheduled."; }));
-            restoreButtons.Children.Add(PanelButton("Open folder", () => OpenFolder(plan.UpdatesFolder)));
-            panel.Children.Add(restoreButtons);
-            panel.Children.Add(status);
-        }
-        panel.Children.Add(Note("To restore: open the backups folder, pick a day, and use File Explorer to copy the notebook into the Notebooks folder while Squagle is closed."));
-
-        panel.Children.Add(Heading("Updates"));
-        var updatesBox = Check("Check for updates when Squagle starts", s.CheckForUpdates);
-        panel.Children.Add(updatesBox);
-        var token = new PasswordBox
-        {
-            Header = "GitHub access token (only while the repository is private)",
-            PlaceholderText = s.UpdateToken is null ? "Paste a read-only token" : "Saved (paste a new one to replace it)",
-        };
-        panel.Children.Add(token);
-        panel.Children.Add(Note("Updates come from the repository's Releases. Installed copies (Setup.exe) update themselves; the zip build only tells you."));
-        var updateButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        updateButtons.Children.Add(PanelButton("Check now", () => _ = CheckForUpdatesAsync(quiet: false)));
-        panel.Children.Add(updateButtons);
-
-        panel.Children.Add(Heading("Pen gestures"));
-        var holdBox = new NumberBox { Header = "Hold time (ms)", Value = s.HoldMs, Minimum = 250, Maximum = 700, SmallChange = 50, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-        var scratchBox = Check("Scribble over ink to erase it", s.ScratchOut);
-        var capBox = new NumberBox { Header = "Ask before erasing more than (strokes)", Value = s.ScratchOutCap, Minimum = 1, Maximum = 1000, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-        var loopBox = Check("Draw a loop around ink to offer selecting it", s.LoopSelect);
-        var ringBox = Check("Offer likely shapes when a hold finds none", s.SuggestionRing);
-        panel.Children.Add(holdBox);
-        panel.Children.Add(scratchBox);
-        panel.Children.Add(capBox);
-        panel.Children.Add(loopBox);
-        panel.Children.Add(ringBox);
-        var crossModes = new (string, CrosshairMode)[]
-        {
-            ("Precision only: when the pen is held still, MEAS is on or a ruler is out", CrosshairMode.PrecisionOnly),
-            ("Always while the pen hovers (never mid-word)", CrosshairMode.Always),
-            ("Off", CrosshairMode.Off),
-        };
-        var crossBox = Combo("Crosshair", crossModes, s.Crosshair);
-        panel.Children.Add(crossBox);
-
-        panel.Children.Add(Heading("Window"));
-        var effectsBox = Check("Motion: panels slide and chips fade", s.UiEffects);
-        var testBox = Check("Show the test panel at start (F12)", s.TestPanelAtStart);
-        panel.Children.Add(effectsBox);
-        panel.Children.Add(testBox);
-        panel.Children.Add(Note("Test reports save themselves to Documents\\Squagle\\Test reports every 2 minutes and when Squagle closes. Nothing to copy or paste."));
-
-        panel.Children.Add(Heading("Help"));
-        panel.Children.Add(PanelButton("Show the tour", () => { dialogRef?.Hide(); ShowTour(); }));
-
-        panel.Children.Add(Heading("About"));
-        panel.Children.Add(Note($"Squagle {AppVersion}. Notebooks: {_library?.Folder ?? NotebookPaths.DefaultFolder()}. Settings: {AppSettings.DefaultPath()}."));
-
-        var dialog = new ContentDialog
-        {
-            Title = "Settings",
-            Content = new ScrollViewer { Content = panel, MaxHeight = 560, Padding = new Thickness(0, 0, 16, 0) },
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = Root.XamlRoot,
-            RequestedTheme = ElementTheme.Dark,
-        };
-        dialogRef = dialog;
-        ContentDialogResult result;
-        try { result = await dialog.ShowAsync(); }
-        catch (Exception) { return; }
-        if (result != ContentDialogResult.Primary) return;
-
-        string? newToken = token.Password.Trim().Length > 0 ? Protect(token.Password.Trim()) : s.UpdateToken;
-        var updated = s with
-        {
-            NewPageLayout = layouts[Math.Max(0, layoutBox.SelectedIndex)].Item2,
-            NewPagePattern = patterns[Math.Max(0, patternBox.SelectedIndex)].Item2,
-            NewPageSize = sizes[Math.Max(0, sizeBox.SelectedIndex)].Item2,
-            NewPageTemplate = templates[Math.Max(0, templateBox.SelectedIndex)].Item2,
-            ExportPrintColours = printBox.IsChecked == true,
-            ExportPaperPattern = patternExport.IsChecked == true,
-            KeepDailyBackups = double.IsNaN(daily.Value) ? s.KeepDailyBackups : (int)daily.Value,
-            KeepWeeklyBackups = double.IsNaN(weekly.Value) ? s.KeepWeeklyBackups : (int)weekly.Value,
-            BackupFolder = backupFolder,
-            CheckForUpdates = updatesBox.IsChecked == true,
-            UpdateToken = newToken,
-            UiEffects = effectsBox.IsChecked == true,
-            TestPanelAtStart = testBox.IsChecked == true,
-            HoldMs = double.IsNaN(holdBox.Value) ? s.HoldMs : Math.Clamp((int)holdBox.Value, 250, 700),
-            ScratchOut = scratchBox.IsChecked == true,
-            ScratchOutCap = double.IsNaN(capBox.Value) ? s.ScratchOutCap : Math.Max(1, (int)capBox.Value),
-            LoopSelect = loopBox.IsChecked == true,
-            SuggestionRing = ringBox.IsChecked == true,
-            Crosshair = crossModes[Math.Max(0, crossBox.SelectedIndex)].Item2,
-        };
-        SaveSettings(updated);
-        ApplyGestureSettings();
-        if (updated.UiEffects != _effectsOn) ApplyEffects(updated.UiEffects);
-        ShowNotice("Settings saved");
     }
 
     private void ApplyGestureSettings()

@@ -5,6 +5,18 @@ Squagle saves its test report to **Documents\Squagle\Test reports** on its own (
 (F12 shows it). After a test, just tell Claude which items passed or failed; Claude reads the reports from that
 folder on your PC.
 
+# v0.17: device test
+
+Each part adds its items here as it merges.
+
+1. **Settings page (part 0)**: Ctrl , (or the gear at the top left). Settings fills the window with categories
+   on the left. Tap each category. Type "hold" in Search settings: Hold time shows under Pen and gestures.
+   Change Hold time: it saves at once (no Save button). Esc clears the search, Esc again closes. In the command
+   palette (Ctrl K) type "backup": the Settings section offers Backups and updates and opens the page there.
+2. **Menus (part 0)**: the top left reads Home, Undo, Redo | Paper, File, Insert, Settings. File has import,
+   export, archives and backups; Insert has text, LaTeX, graph, calculation, code, periodic table and symbols.
+   Ctrl K with nothing typed lists every command under File, Insert, Draw, Precision and View.
+
 # v0.16: device test
 
 About 10 minutes. Done when:

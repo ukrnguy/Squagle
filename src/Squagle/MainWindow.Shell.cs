@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Shapes;
 using Squagle.Controls;
 using Squagle.Pages;
 using Squagle.Precision;
+using Squagle.Search;
 using Windows.UI;
 
 namespace Squagle;
@@ -141,64 +142,71 @@ public sealed partial class MainWindow
 
     // ---------------------------------------------------------------- command palette
 
-    private sealed record Command(string Name, string Keys, Action Run, string Words = "");
+    private sealed record Command(CommandGroup Group, string Name, string Keys, Action Run, string Words = "");
 
     private List<Command>? _commands;
 
-    /// <summary>Everything the palette can run. Each shows its shortcut, so the palette also teaches them.</summary>
+    /// <summary>
+    /// Everything the palette can run, in the five groups the ribbons and menus use: File, Insert, Draw, Precision
+    /// and View. Each shows its shortcut, so the palette also teaches them.
+    /// </summary>
     private List<Command> Commands() => _commands ??=
     [
-        new("Pen 1", "P", () => SelectTool("pen-0"), "write ink"),
-        new("Pen 2", "", () => SelectTool("pen-1"), "write ink"),
-        new("Pen 3", "", () => SelectTool("pen-2"), "write ink"),
-        new("Highlighter", "H", () => SelectTool("highlighter"), "marker"),
-        new("Eraser", "E", () => SelectTool("eraser"), "rubber delete"),
-        new("Lasso select", "V", () => SelectTool("lasso"), "selection"),
-        new("Text", "T", () => SelectTool("text"), "type typing"),
-        new("LaTeX formula", "M", () => SelectTool("latex"), "math equation"),
-        new("Shapes and engineering symbols", "", () => OpenShapeMenu(_commandField, null), "library beam support spring circuit statics physics"),
-        new("Graph: plot y = f(x)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot), "plot function axes"),
-        new("Calculation block", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc), "calculator units"),
-        new("Code block (Python, MATLAB, C)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Code), "python run"),
-        new("Ruler", "R", () => SetRuler(Surface.Ruler == RulerKind.Ruler ? RulerKind.None : RulerKind.Ruler), "instrument straight edge"),
-        new("Protractor", "", () => SetRuler(Surface.Ruler == RulerKind.Protractor ? RulerKind.None : RulerKind.Protractor), "instrument angle"),
-        new("Periodic table", "Ctrl E", TogglePeriodicTable, "chemistry elements molar mass atomic electron configuration electronegativity"),
-        new("Grid on or off", "G", () => _gridToggle.IsChecked = _gridToggle.IsChecked != true, "paper squares"),
-        new("Snap to grid on or off", "S", () => _snapToggle.IsChecked = _snapToggle.IsChecked != true, "snapping"),
-        new("Ortho: rotate in 15° steps", "F8", () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true, "angle rotation"),
-        new("Measurements on or off", "D", () => _measureToggle.IsChecked = _measureToggle.IsChecked != true, "dimensions sizes length"),
-        new("Undo", "Ctrl Z", () => Surface.Undo()),
-        new("Redo", "Ctrl Y", () => Surface.Redo()),
-        new("History: steps and page snapshots", "Ctrl Shift H", () => OpenHistory(), "undo back earlier versions restore"),
-        new("Paste", "Ctrl V", () => _ = Surface.PasteAsync(), "picture screenshot clipboard image"),
-        new("Insert a picture from a file", "", () => _ = InsertPictureFromFileAsync(), "image photo"),
-        new("Snip screen", "Win Shift S", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")), "screenshot capture picture"),
-        new("Insert a PDF or slides", "", () => _ = ImportPdfFromPickerAsync(), "import"),
-        new("Export page as PDF", "Ctrl P", () => _ = ExportPdfAsync(), "print save"),
-        new("New page", "Ctrl T", () => _ = NewPageAsync(), "add sheet"),
-        new("Close page tab", "Ctrl W", () => { if (_active is not null) _ = CloseTabAsync(_active); }),
-        new("Home", "Ctrl H", ToggleHome, "recent notebooks"),
-        new("Library: notebooks, sections, pages", "Ctrl L", ToggleLibrary, "notebook section"),
-        new("Rename page", "", () => _ = RenamePageAsync(_active), "title"),
-        new("Settings", "Ctrl ,", () => _ = OpenSettingsAsync(), "preferences options"),
-        new("Reset view", "Ctrl 0", () => Surface.ResetView(), "zoom 100 fit"),
-        new("Full screen", "F11", ToggleFullScreen),
-        new("Test panel", "F12", () => _diagToggle.IsChecked = _diagToggle.IsChecked != true, "diagnostics report"),
-        new("Show the tour (Help)", "", () => ShowTour(), "help gestures tutorial"),
+        // File: bring things in, send them out, pages and notebooks.
+        new(CommandGroup.File, "New page", "Ctrl T", () => _ = NewPageAsync(), "add sheet"),
+        new(CommandGroup.File, "Rename page", "", () => _ = RenamePageAsync(_active), "title"),
+        new(CommandGroup.File, "Close page tab", "Ctrl W", () => { if (_active is not null) _ = CloseTabAsync(_active); }),
+        new(CommandGroup.File, "Import a PDF or slides", "", () => _ = ImportPdfFromPickerAsync(), "insert open"),
+        new(CommandGroup.File, "Import a picture from a file", "", () => _ = InsertPictureFromFileAsync(), "image photo insert"),
+        new(CommandGroup.File, "Paste", "Ctrl V", () => _ = Surface.PasteAsync(), "picture screenshot clipboard image"),
+        new(CommandGroup.File, "Snip screen", "Win Shift S", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-screenclip:")), "screenshot capture picture"),
+        new(CommandGroup.File, "Export page as PDF", "Ctrl P", () => _ = ExportPdfAsync(), "print save"),
+        new(CommandGroup.File, "Export sheet as PNG", "", () => _ = ExportPngAsync(), "picture image save"),
+        new(CommandGroup.File, "Save this notebook as a .squagle file", "", () => _ = ExportArchiveAsync(allNotebooks: false), "archive share"),
+        new(CommandGroup.File, "Open a .squagle file", "", () => _ = ImportArchiveAsync(), "archive import"),
+        new(CommandGroup.File, "Back up now", "", () => _ = RunBackupsAsync(force: true, quiet: false), "backup copy"),
+        new(CommandGroup.File, "Undo", "Ctrl Z", () => Surface.Undo()),
+        new(CommandGroup.File, "Redo", "Ctrl Y", () => Surface.Redo()),
+        new(CommandGroup.File, "History: steps and page snapshots", "Ctrl Shift H", () => OpenHistory(), "undo back earlier versions restore"),
+        // Insert: blocks that go on the page.
+        new(CommandGroup.Insert, "Text", "T", () => SelectTool("text"), "type typing"),
+        new(CommandGroup.Insert, "LaTeX formula", "M", () => SelectTool("latex"), "math equation"),
+        new(CommandGroup.Insert, "Graph: plot y = f(x)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot), "plot function axes"),
+        new(CommandGroup.Insert, "Calculation block", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc), "calculator units"),
+        new(CommandGroup.Insert, "Code block (Python, MATLAB, C)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Code), "python run"),
+        new(CommandGroup.Insert, "Periodic table", "Ctrl E", TogglePeriodicTable, "chemistry elements molar mass atomic electron configuration electronegativity"),
+        new(CommandGroup.Insert, "Shapes and engineering symbols", "", () => OpenShapeMenu(_commandField, null), "library beam support spring circuit statics physics"),
+        // Draw: what the pen does.
+        new(CommandGroup.Draw, "Pen 1", "P", () => SelectTool("pen-0"), "write ink"),
+        new(CommandGroup.Draw, "Pen 2", "", () => SelectTool("pen-1"), "write ink"),
+        new(CommandGroup.Draw, "Pen 3", "", () => SelectTool("pen-2"), "write ink"),
+        new(CommandGroup.Draw, "Highlighter", "H", () => SelectTool("highlighter"), "marker"),
+        new(CommandGroup.Draw, "Eraser", "E", () => SelectTool("eraser"), "rubber delete"),
+        new(CommandGroup.Draw, "Lasso select", "V", () => SelectTool("lasso"), "selection"),
+        // Precision: instruments and drawing aids.
+        new(CommandGroup.Precision, "Ruler", "R", () => SetRuler(Surface.Ruler == RulerKind.Ruler ? RulerKind.None : RulerKind.Ruler), "instrument straight edge"),
+        new(CommandGroup.Precision, "Protractor", "", () => SetRuler(Surface.Ruler == RulerKind.Protractor ? RulerKind.None : RulerKind.Protractor), "instrument angle"),
+        new(CommandGroup.Precision, "Grid on or off", "G", () => _gridToggle.IsChecked = _gridToggle.IsChecked != true, "paper squares"),
+        new(CommandGroup.Precision, "Snap to grid on or off", "S", () => _snapToggle.IsChecked = _snapToggle.IsChecked != true, "snapping"),
+        new(CommandGroup.Precision, "Ortho: rotate in 15° steps", "F8", () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true, "angle rotation"),
+        new(CommandGroup.Precision, "Measurements on or off", "D", () => _measureToggle.IsChecked = _measureToggle.IsChecked != true, "dimensions sizes length"),
+        // View: where you are and how the window looks.
+        new(CommandGroup.View, "Home", "Ctrl H", ToggleHome, "recent notebooks"),
+        new(CommandGroup.View, "Library: notebooks, sections, pages", "Ctrl L", ToggleLibrary, "notebook section"),
+        new(CommandGroup.View, "Reset view", "Ctrl 0", () => Surface.ResetView(), "zoom 100 fit"),
+        new(CommandGroup.View, "Full screen", "F11", ToggleFullScreen),
+        new(CommandGroup.View, "Settings", "Ctrl ,", () => _ = OpenSettingsAsync(), "preferences options"),
+        new(CommandGroup.View, "Test panel", "F12", () => _diagToggle.IsChecked = _diagToggle.IsChecked != true, "diagnostics report"),
+        new(CommandGroup.View, "Show the tour (Help)", "", () => ShowTour(), "help gestures tutorial"),
     ];
 
-    /// <summary>Commands whose name or words contain every typed word; names that start with the query come first.</summary>
-    private List<Command> MatchCommands(string q, int max)
-    {
-        var words = q.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return Commands()
-            .Select(c => (c, hay: (c.Name + " " + c.Words + " " + c.Keys).ToLowerInvariant()))
-            .Where(x => words.All(w => x.hay.Contains(w, StringComparison.Ordinal)))
-            .OrderBy(x => x.c.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+    /// <summary>Commands whose name, words, keys or group contain every typed word; names that start with the query come first.</summary>
+    private List<Command> MatchCommands(string q, int max) =>
+        Commands()
+            .Where(c => WordMatch.All(q, c.Name, c.Words, c.Keys, c.Group.ToString()))
+            .OrderBy(c => c.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .Take(max)
-            .Select(x => x.c)
             .ToList();
-    }
 
     private FrameworkElement CommandRow(Command c)
     {
