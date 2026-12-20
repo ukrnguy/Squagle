@@ -31,6 +31,7 @@ public sealed class InkDiagnostics
 
     public int ActiveTouches { get; set; }
     public int PalmsRejected { get; set; }
+    public Dictionary<Squagle.Ink.PalmReason, int> PalmReasons { get; } = new();
     public int PointsPerSecond { get; private set; }
     public int PresentsPerSecond { get; private set; }
     public double LastLatencyMs { get; private set; } = double.NaN;
@@ -120,7 +121,14 @@ public sealed class InkDiagnostics
         sb.AppendLine(pn > 0
             ? $"Pan and zoom frame time (ms): median {pm:0.0}, 95th percentile {pp:0.0}, frames {pn} (under 16.7 = 60 fps)"
             : "Pan and zoom frame time: no samples yet");
-        sb.AppendLine($"Palm contacts ignored: {PalmsRejected}");
+        sb.AppendLine($"Palm contacts ignored: {PalmsRejected}" + (PalmReasons.Count > 0
+            ? " (" + string.Join(", ", PalmReasons.OrderBy(r => r.Key).Select(r => r.Key switch
+            {
+                Squagle.Ink.PalmReason.PenInRange => "pen in range",
+                Squagle.Ink.PalmReason.AfterPen => "just after the pen left",
+                Squagle.Ink.PalmReason.PalmSize => "palm-sized",
+                _ => "below-right of the pen",
+            } + $" {r.Value}")) + ")" : ""));
         sb.AppendLine($"Pen report rate seen: {PointsPerSecond} points/s, presents: {PresentsPerSecond}/s");
         sb.AppendLine();
         sb.AppendLine("Recent events:");

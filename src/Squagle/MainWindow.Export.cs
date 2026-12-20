@@ -509,6 +509,9 @@ public sealed partial class MainWindow
         Surface.TiltShading = _settings.TiltShading;
         Surface.HoverPreview = _settings.HoverPreview;
         Surface.WritingGuard = _settings.WritingGuard;
+        Surface.PalmSize = _settings.PalmSize;
+        Surface.PalmZone = _settings.PalmZone;
+        Surface.PalmGraceMs = _settings.PalmGraceMs;
     }
 
     // ---------------------------------------------------------------- updates

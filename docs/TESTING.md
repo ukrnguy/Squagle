@@ -39,6 +39,10 @@ Each part adds its items here as it merges.
    with the pen tool: a small orange square, triangle or circle marks the snap point. Select a shape, hover and
    tap the upper button: the Inspector's first control gets focus. Select handwriting and tap it: the convert menu
    opens. With nothing selected: the tool wheel.
+11. **Palm rejection (part C)**: write a paragraph with your hand resting on the screen: the page never moves.
+   Right after a stroke, touch below-right of it with a finger: ignored. Touch on the left: pans. Settings >
+   Palm rejection > Calibrate (1 minute), write as usual, tap with a finger a few times with the pen away: a
+   notice gives the learned palm size. The test report's "Palm contacts ignored" line now says why for each.
 
 # v0.16: device test
 

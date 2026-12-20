@@ -278,7 +278,18 @@ public sealed partial class MainWindow
 
             // ---------------------------------------------------------------- Palm rejection
             new("Palm rejection", "Palm rejection", "palm touch hand reject", () => SettingsNote(
-                "Touch is ignored while the pen is in range, and contacts larger than 70 px are treated as a palm. A palm that nudged the page is moved back.")),
+                "Touch is ignored while the pen is in range and for a moment after it leaves. A palm that nudged the page is moved back. The test report counts every ignored touch and why.")),
+            new("Palm rejection", "Palm size", "palm size calibrate contact learn", () => SettingButtons(
+                s.PalmSize > 0
+                    ? $"Contacts wider than {s.PalmSize:0} px are treated as a palm (learned from your hand)."
+                    : "Contacts wider than 70 px are treated as a palm. Calibrate to learn your own hand: one minute of writing as usual with your hand resting on the screen, plus a few finger taps with the pen away.",
+                ("Calibrate (1 minute)...", () => { CloseSettings(); StartPalmCalibration(); }),
+                ("Use 70 px", () => ChangeSettings(x => x with { PalmSize = 0 })))),
+            new("Palm rejection", "Ignore touches near the writing hand", "right hand zone below right palm", () => SettingToggle(
+                "Ignore touches that start below and right of the pen", "For 3 seconds after each stroke, where a right hand rests.", s.PalmZone, (x, v) => x with { PalmZone = v })),
+            new("Palm rejection", "Touch off after the pen leaves", "grace delay after pen leaves range touch", () => SettingNumber(
+                "Touch off after the pen leaves (ms)", "Longer stops a palm that lands as you lift; shorter lets fingers pan sooner.",
+                s.PalmGraceMs, 200, 1500, 100, (x, v) => x with { PalmGraceMs = v })),
 
             // ---------------------------------------------------------------- Recognition
             new("Recognition", "Math model", "latex formula math recognition model pix2text", () => SettingsNote(
