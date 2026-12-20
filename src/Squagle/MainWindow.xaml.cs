@@ -1159,6 +1159,7 @@ public sealed partial class MainWindow : Window
     private Button? _editButton;
     private Button? _convertButton;
     private Button? _runButton;
+    private Button? _plotButton;
 
     /// <summary>
     /// The selection chip: one row of icon actions on a raised surface with a 1 px border, above and left of the
@@ -1181,6 +1182,7 @@ public sealed partial class MainWindow : Window
             return b;
         }
         _editButton = IconButton("edit", "Edit the text, formula, calculation, plot or code", () => Surface.EditSelection());
+        _plotButton = IconButton("plot", "Plot this formula", () => ShowNotice(Surface.PlotSelectedMath()));
         _runButton = IconButton("run", "Run this Python code with the Python on this PC", () => _ = RunSelectedPythonAsync());
         var convert = IconButton("convert", "Convert handwriting to typed text or LaTeX", () => { });
         var convertMenu = new MenuFlyout();
@@ -1190,6 +1192,9 @@ public sealed partial class MainWindow : Window
         toLatex.Click += (_, _) => _ = ConvertSelectionToFormulaAsync();
         convertMenu.Items.Add(toText);
         convertMenu.Items.Add(toLatex);
+        var toPlot = new MenuFlyoutItem { Text = "Handwriting to plot (y = ...)" };
+        toPlot.Click += (_, _) => _ = ConvertSelectionToPlotAsync();
+        convertMenu.Items.Add(toPlot);
         convert.Flyout = convertMenu;
         _convertMenu = convertMenu;
         _convertButton = convert;
@@ -1299,6 +1304,8 @@ public sealed partial class MainWindow : Window
         if (_selectionBar.Visibility != Visibility.Visible || _selectionBar.Opacity < 1) AnimateIn(_selectionBar, 6);
         if (_editButton is not null)
             _editButton.Visibility = Surface.CanEditSelection ? Visibility.Visible : Visibility.Collapsed;
+        if (_plotButton is not null)
+            _plotButton.Visibility = Surface.CanPlotSelection ? Visibility.Visible : Visibility.Collapsed;
         if (_runButton is not null)
             _runButton.Visibility = Surface.SelectedPythonBlock is not null ? Visibility.Visible : Visibility.Collapsed;
         var shape = Surface.SelectedShape;

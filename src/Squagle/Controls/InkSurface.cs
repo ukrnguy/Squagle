@@ -139,6 +139,7 @@ public sealed partial class InkSurface : Grid
         PointerWheelChanged += OnPointerWheelChanged;
 
         Document.Changed += OnDocumentChanged;
+        HookCalcScope();
         InitBlocks();
     }
 
@@ -379,6 +380,7 @@ public sealed partial class InkSurface : Grid
 
     private void OnDocumentChanged(StrokeChange change)
     {
+        RefreshCalcBlocks(change);
         // The previous zoom level's tiles would show stale ink: drop them.
         _previousTiles?.Dispose();
         _previousTiles = null;

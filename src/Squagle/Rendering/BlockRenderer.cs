@@ -133,6 +133,12 @@ internal static class BlockRenderer
         return (float)layout.LayoutBounds.Width;
     }
 
+    /// <summary>
+    /// The calculator a block starts from: what the blocks above it on the page defined (v0.17). The surface sets
+    /// it; without it a block stands alone.
+    /// </summary>
+    public static Func<CalcContent, Calculator>? CalcScope { get; set; }
+
     /// <summary>Size of a calculation block: inputs on the left, answers lined up on the right.</summary>
     public static (float Width, float Height) CalcSize(string source, float fontSize)
     {
@@ -148,7 +154,7 @@ internal static class BlockRenderer
 
     private static void DrawCalc(CanvasDrawingSession ds, CalcContent k, Color color)
     {
-        var lines = Calculator.Run(k.Source);
+        var lines = Calculator.Run(k.Source, CalcScope?.Invoke(k) ?? new Calculator());
         using var format = CalcFormat(k.FontSize);
         using var small = CalcFormat(k.FontSize * 0.8f);
         float lineH = k.FontSize * 1.45f;

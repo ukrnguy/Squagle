@@ -16,6 +16,22 @@ public sealed partial class MainWindow
         ShowNotice(await Surface.ConvertSelectionToTextAsync());
     }
 
+    private async Task ConvertSelectionToPlotAsync()
+    {
+        if (_formulaBusy) return;
+        _formulaBusy = true;
+        try
+        {
+            if (await GetFormulaRecognizerAsync(ask: true) is not { } recognizer) return;
+            ShowNotice("Reading the equation…");
+            ShowNotice(await Surface.ConvertSelectionToPlotAsync(recognizer));
+        }
+        finally
+        {
+            _formulaBusy = false;
+        }
+    }
+
     private async Task ConvertSelectionToFormulaAsync()
     {
         if (_formulaBusy) return;
