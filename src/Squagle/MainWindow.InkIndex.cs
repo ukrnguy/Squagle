@@ -12,10 +12,24 @@ public sealed partial class MainWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _inkIndexTimer;
     private bool _inkIndexing;
     private int _inkPagesIndexed;
+    private readonly InkReadGuard _inkGuard = new(InkReadGuard.DefaultPath());
+    private InkReadGuard.Reading? _inkLeftover;
 
     private void StartInkIndexing()
     {
         if (_inkIndexTimer is not null) return;
+        _inkLeftover = _inkGuard.TakeLeftover();
+        if (_inkLeftover is not null)
+        {
+            App.LogCrash("handwriting search", new InvalidOperationException(
+                $"Squagle closed while Windows was reading the handwriting on page {_inkLeftover.PageId} of " +
+                $"{System.IO.Path.GetFileName(_inkLeftover.Notebook)}. That page is skipped from now on ({_inkGuard.Crashes} such closes)."));
+            if (_inkGuard.Crashes >= 2 && _settings.HandwritingSearch)
+            {
+                SaveSettings(_settings with { HandwritingSearch = false });
+                DispatcherQueue.TryEnqueue(() => ShowNotice("Handwriting search is off: Windows' handwriting reader closed Squagle twice. You can turn it back on in Settings"));
+            }
+        }
         _inkIndexTimer = DispatcherQueue.CreateTimer();
         _inkIndexTimer.Interval = TimeSpan.FromSeconds(15);
         _inkIndexTimer.IsRepeating = true;
@@ -33,6 +47,17 @@ public sealed partial class MainWindow
             var stores = new List<NotebookStore>();
             if (_store is not null) stores.Add(_store);
             stores.AddRange(_library.Notebooks().Where(n => !ReferenceEquals(n, _store)));
+            if (_inkLeftover is { } left)
+            {
+                // The page the last run died on: mark it read with no words, so it is never read again.
+                var owner = stores.FirstOrDefault(s => string.Equals(s.FilePath, left.Notebook, StringComparison.OrdinalIgnoreCase));
+                if (owner is not null)
+                {
+                    owner.IndexInk(left.PageId, [], left.Signature);
+                    _inkLeftover = null;
+                    return;
+                }
+            }
             foreach (var store in stores)
             {
                 var page = store.PagesNeedingInkIndex(1).FirstOrDefault();
@@ -40,7 +65,17 @@ public sealed partial class MainWindow
                 string signature = store.InkSignature(page);
                 var strokes = store.HandwritingOf(page);
                 var started = DateTime.Now;
-                var words = strokes.Count == 0 ? [] : await Controls.InkSurface.RecognizeWordsAsync(strokes);
+                Platform.SessionMarker.Note($"handwriting search: reading page {page} ({strokes.Count} strokes)");
+                _inkGuard.Begin(store.FilePath, page, signature);
+                List<InkWord> words;
+                try
+                {
+                    words = strokes.Count == 0 ? [] : await Controls.InkSurface.RecognizeWordsAsync(strokes);
+                }
+                finally
+                {
+                    _inkGuard.End();
+                }
                 store.IndexInk(page, words, signature);
                 _inkPagesIndexed++;
                 Surface.Diagnostics.Log($"Handwriting search: read {strokes.Count} strokes into {words.Count} words in {(DateTime.Now - started).TotalMilliseconds:0} ms ({_inkPagesIndexed} pages this session)");

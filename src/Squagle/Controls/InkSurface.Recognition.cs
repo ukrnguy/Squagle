@@ -2,6 +2,7 @@ using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI;
 using Squagle.Ink;
+using Squagle.Storage;
 using Squagle.Recognition;
 using Squagle.Rendering;
 using Windows.UI;
@@ -59,12 +60,13 @@ public sealed partial class InkSurface
     {
         var builder = new WinInk.InkStrokeBuilder();
         var container = new WinInk.InkStrokeContainer();
-        foreach (var s in ink)
+        // Same cleaning as handwriting search: no taps, repeated or broken points reach Windows' recogniser.
+        foreach (var s in InkReading.Clean(ink.Select(s => (IReadOnlyList<InkPoint>)s.Points)))
         {
-            if (s.Points.Count == 0) continue;
-            var pts = s.Points.Select(p => new WinInk.InkPoint(new Windows.Foundation.Point(p.X, p.Y), Math.Clamp(p.Pressure, 0.05f, 1f))).ToList();
+            var pts = s.Select(p => new WinInk.InkPoint(new Windows.Foundation.Point(p.X, p.Y), p.Pressure)).ToList();
             container.AddStroke(builder.CreateStrokeFromInkPoints(pts, Matrix3x2.Identity));
         }
+        if (container.GetStrokes().Count == 0) return "";
         var recognizer = new WinInk.InkRecognizerContainer();
         var results = await recognizer.RecognizeAsync(container, WinInk.InkRecognitionTarget.All);
         var words = results

@@ -21,31 +21,37 @@ public sealed partial class InkSurface
 
     /// <summary>
     /// Every word Windows reads in these strokes, with its box (in the strokes' own coordinates) and the other
-    /// readings it offered. English only; an empty list when no English handwriting pack is installed.
+    /// readings it offered. English only; an empty list when no English handwriting pack is installed. The strokes
+    /// are cleaned first (no taps, repeats or broken points) and read in small batches, because the recogniser runs
+    /// inside the app and a crash in it closes Squagle.
     /// </summary>
     public static async Task<List<InkWord>> RecognizeWordsAsync(IReadOnlyList<IReadOnlyList<InkPoint>> strokes)
     {
         var words = new List<InkWord>();
-        var builder = new WinInk.InkStrokeBuilder();
-        var container = new WinInk.InkStrokeContainer();
-        foreach (var s in strokes)
-        {
-            if (s.Count == 0) continue;
-            var pts = s.Select(p => new WinInk.InkPoint(new Windows.Foundation.Point(p.X, p.Y), Math.Clamp(p.Pressure, 0.05f, 1f))).ToList();
-            container.AddStroke(builder.CreateStrokeFromInkPoints(pts, Matrix3x2.Identity));
-        }
-        if (container.GetStrokes().Count == 0) return words;
+        var clean = InkReading.Clean(strokes);
+        if (clean.Count == 0) return words;
         var recognizers = new WinInk.InkRecognizerContainer();
         var english = recognizers.GetRecognizers().FirstOrDefault(r => r.Name.Contains("English", StringComparison.OrdinalIgnoreCase));
         if (english is null) return words;
         recognizers.SetDefaultRecognizer(english);
-        var results = await recognizers.RecognizeAsync(container, WinInk.InkRecognitionTarget.All);
-        foreach (var r in results)
+        var builder = new WinInk.InkStrokeBuilder();
+        foreach (var batch in InkReading.Batches(clean))
         {
-            var candidates = r.GetTextCandidates().Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct().ToList();
-            if (candidates.Count == 0) continue;
-            var b = r.BoundingRect;
-            words.Add(new InkWord(new RectF((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height), candidates[0], candidates.Skip(1).Take(4).ToList()));
+            var container = new WinInk.InkStrokeContainer();
+            foreach (var s in batch)
+            {
+                var pts = s.Select(p => new WinInk.InkPoint(new Windows.Foundation.Point(p.X, p.Y), p.Pressure)).ToList();
+                container.AddStroke(builder.CreateStrokeFromInkPoints(pts, Matrix3x2.Identity));
+            }
+            if (container.GetStrokes().Count == 0) continue;
+            var results = await recognizers.RecognizeAsync(container, WinInk.InkRecognitionTarget.All);
+            foreach (var r in results)
+            {
+                var candidates = r.GetTextCandidates().Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).Distinct().ToList();
+                if (candidates.Count == 0) continue;
+                var b = r.BoundingRect;
+                words.Add(new InkWord(new RectF((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height), candidates[0], candidates.Skip(1).Take(4).ToList()));
+            }
         }
         return words;
     }
