@@ -512,6 +512,7 @@ public sealed partial class InkSurface : Grid
                     ds.DrawCircle(hover, EraserSize, Muted, 1f);
                     _hoverRingShown = true;
                 }
+                DrawHoverSnap(ds);
                 DrawRuler(ds);
                 DrawGestureOverlay(ds);
                 DrawSelectionLabel(ds);
@@ -756,6 +757,7 @@ public sealed partial class InkSurface : Grid
                     _hoverScreen = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
                     _hoverEffectiveTool = EffectiveTool(pt.Properties);
                     CrosshairHover(_hoverScreen.Value);
+                    UpdateHoverSnap(_hoverScreen.Value);
                     if (ShowsEraserRing() || _hoverRingShown || ShowsCrosshair() || _crosshairShown || ShowRulers) Render();
                 }
                 break;
@@ -853,6 +855,7 @@ public sealed partial class InkSurface : Grid
             _penInRange = false;
             _penLastSeen = Now;
             _hoverScreen = null;
+            _hoverSnap = null;
             CrosshairAway();
             if (_hoverRingShown || _crosshairShown || ShowRulers) Render();
         }
@@ -938,11 +941,7 @@ public sealed partial class InkSurface : Grid
         else if (!upper && _upperDown)
         {
             _upperDown = false;
-            if (!_contactDuringUpper && MsSince(_upperDownAt) < 450)
-            {
-                Diagnostics.Log("Upper button tap: tool wheel");
-                ToolWheelRequested?.Invoke(pt.Position);
-            }
+            if (!_contactDuringUpper && MsSince(_upperDownAt) < 450) UpperTapped(pt.Position);
         }
         if (_upperDown && pt.IsInContact) _contactDuringUpper = true;
     }
@@ -1010,6 +1009,7 @@ public sealed partial class InkSurface : Grid
                 if (_constraint == Constraint.None) ArmHold(screen); else _snapped = null;
                 _wet = new Stroke(preset.Color, preset.Width, tool == InkTool.Highlighter);
                 _wet.Add(Sample(world, pt));
+                PenStrokeStarted(pt);
                 _recent.Enqueue((pt.Timestamp, world));
                 _gesture = Gesture.Ink;
                 Diagnostics.Gesture = tool == InkTool.Highlighter ? "Highlighting" : "Inking";
@@ -1064,6 +1064,8 @@ public sealed partial class InkSurface : Grid
                     var last = _wet.Points[^1];
                     if (Math.Abs(last.X - world.X) < 0.01f && Math.Abs(last.Y - world.Y) < 0.01f) continue;
                     _wet.Add(Sample(world, p));
+                    PenSampled(p);
+                    if (_snapped is not null) break;
                     UpdateScratch();
                     _recent.Enqueue((p.Timestamp, world));
                     while (_recent.Count > 4) _recent.Dequeue();
@@ -1138,6 +1140,7 @@ public sealed partial class InkSurface : Grid
                 _snapped = null;
                 _hints.Clear();
                 _snapBase = null;
+                if (PenStrokeEnding(stroke)) break;
                 if (snapped is not null && TryMergeArrowHead(snapped, stroke)) break;
                 if (snapped is null && TryScratchErase(stroke)) break;
                 Document.Add(stroke);
@@ -1152,6 +1155,7 @@ public sealed partial class InkSurface : Grid
                         shape = Stroke.ForSmart(Curves.New(curve), shape.Color, shape.Width, shape.IsHighlighter);
                     else
                         AttachConstraints(shape);
+                    MaybeConstruction(shape);
                     Diagnostics.Log($"Snapped {snapped.Kind.ToString().ToLowerInvariant()} placed after {_snapMoves} sizing move(s)");
                     Document.Remove(stroke);
                     Document.Add(shape);

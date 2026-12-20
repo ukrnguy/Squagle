@@ -47,6 +47,14 @@ public static class InkRenderer
             DrawGraph(ds, Squagle.Objects.Graphs.Build(g.Geometry, spec, s.Width), (s.Color | 0xFF000000).ToColor(), s.Width);
             return;
         }
+        if (ShapeGeometry.Of(s) is { } cshape && s.Smart?.Style is { Construction: true } cs)
+        {
+            // Construction lines (v0.17): thin, dashed and faint, so they guide without competing with the drawing.
+            using (ds.CreateLayer(Squagle.Export.InkExport.ConstructionOpacity))
+                DrawShape(ds, cshape, (s.Color | 0xFF000000).ToColor(), Squagle.Export.InkExport.ConstructionWidth(s.Width),
+                    cs with { Dash = Squagle.Objects.DashStyle.Dashed, Fill = Squagle.Objects.FillStyle.None });
+            return;
+        }
         if (ShapeGeometry.Of(s) is { } shape)
         {
             // Snapped shapes: true curves, not their saved outline points.

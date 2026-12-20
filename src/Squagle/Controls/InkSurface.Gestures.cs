@@ -88,7 +88,7 @@ public sealed partial class InkSurface
     {
         _wetPathScreen += Vector2.Distance(screen, _holdLast);
         _holdLast = screen;
-        if (_snapped is not null || !ShapeSnapping) return;
+        if (_snapped is not null || !ShapeSnapping || _shading || _calibrate is not null) return;
         if (_hold.Armed) { _hold.Move(screen, ClockMs); return; }
         // A hold already fired here (nothing snapped): moving on gives the stroke a fresh hold.
         if (Vector2.Distance(screen, _hold.Anchor) < HoldEngine.Slop) return;
@@ -118,6 +118,13 @@ public sealed partial class InkSurface
         if (_wetPathScreen < 8)
         {
             HoldAtPenDown(_wet.Points[0].Position);
+            return;
+        }
+        if (_shading) return;
+        if (LooksLikeWriting())
+        {
+            WritingHoldsIgnored++;
+            Diagnostics.Log("Hold ignored: the stroke looks like handwriting");
             return;
         }
         SnapHeldStroke();

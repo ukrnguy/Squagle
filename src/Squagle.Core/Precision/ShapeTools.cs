@@ -543,6 +543,13 @@ public static class ShapeBinder
         }
     }
 
+    /// <summary>
+    /// v0.17 hover preview: the corners, ends, midpoints and centres the next stroke would snap to on these shapes.
+    /// Tangent points depend on the next stroke, so they show while drawing, not here.
+    /// </summary>
+    public static List<(BindKind Kind, Vector2 At)> SnapPoints(IReadOnlyList<ShapeFit> shapes) =>
+        PointTargets(shapes).Select(t => (t.Kind, t.At)).Distinct().ToList();
+
     private static List<Target> PointTargets(IReadOnlyList<ShapeFit> others)
     {
         var list = new List<Target>();

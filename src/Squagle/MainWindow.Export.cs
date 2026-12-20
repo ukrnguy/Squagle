@@ -177,7 +177,7 @@ public sealed partial class MainWindow
     /// the paper, pattern, text and formulas are flipped light-for-dark (hues kept); pictures and PDF pages
     /// are drawn as they are. Ink is drawn too when <paramref name="withInk"/> (PNG); the PDF adds it as vectors.
     /// </summary>
-    private async Task<CanvasRenderTarget> RenderSheetAsync(RectF area, float scale, bool print, bool pattern, bool withInk)
+    private async Task<CanvasRenderTarget> RenderSheetAsync(RectF area, float scale, bool print, bool pattern, bool withInk, bool construction = false)
     {
         var device = CanvasDevice.GetSharedDevice();
         var strokes = Surface.Document.Strokes.Where(x => x.Bounds.Intersects(area)).ToList();
@@ -211,10 +211,16 @@ public sealed partial class MainWindow
             }
             if (withInk)
             {
-                foreach (var x in strokes.Where(x => !x.IsBlock))
+                foreach (var x in strokes.Where(x => !x.IsBlock && (construction || !InkExport.IsConstruction(x))))
                 {
                     var colour = (print ? InkExport.PrintColour(x.Color) : x.Color).ToColor();
-                    if (ShapeGeometry.Of(x) is { } shape)
+                    if (InkExport.IsConstruction(x) && ShapeGeometry.Of(x) is { } guide)
+                    {
+                        using (ds.CreateLayer(InkExport.ConstructionOpacity))
+                            InkRenderer.DrawShape(ds, guide, colour, InkExport.ConstructionWidth(x.Width),
+                                x.Smart!.Style with { Dash = Squagle.Objects.DashStyle.Dashed, Fill = Squagle.Objects.FillStyle.None });
+                    }
+                    else if (ShapeGeometry.Of(x) is { } shape)
                     {
                         if (x.IsHighlighter)
                             using (ds.CreateLayer(InkRenderer.HighlighterOpacity))
@@ -286,9 +292,12 @@ public sealed partial class MainWindow
         var info = new TextBlock { FontSize = 12, Foreground = B(MutedColor), HorizontalAlignment = HorizontalAlignment.Center };
         var white = new ToggleSwitch { Header = "White paper (print colours)", IsOn = _settings.ExportPrintColours };
         var pattern = new ToggleSwitch { Header = "Paper pattern", IsOn = _settings.ExportPaperPattern };
+        // v0.17: construction lines are helpers, left out unless this is ticked.
+        var construction = new CheckBox { Content = "Include construction lines", IsChecked = _settings.ExportConstruction, VerticalAlignment = VerticalAlignment.Bottom };
         var switches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, HorizontalAlignment = HorizontalAlignment.Center };
         switches.Children.Add(white);
         switches.Children.Add(pattern);
+        switches.Children.Add(construction);
         var prev = new Button { Content = "‹ Sheet", IsEnabled = areas.Count > 1 };
         var next = new Button { Content = "Sheet ›", IsEnabled = areas.Count > 1 };
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
@@ -310,7 +319,7 @@ public sealed partial class MainWindow
             try
             {
                 float scale = MathF.Min(1f, 900f / MathF.Max(a.Width, a.Height));
-                using var sheet = await RenderSheetAsync(a, scale, white.IsOn, pattern.IsOn, withInk: true);
+                using var sheet = await RenderSheetAsync(a, scale, white.IsOn, pattern.IsOn, withInk: true, construction.IsChecked == true);
                 if (mine != version) return;
                 var px = sheet.SizeInPixels;
                 var source = new Microsoft.Graphics.Canvas.UI.Xaml.CanvasImageSource(CanvasDevice.GetSharedDevice(), (float)px.Width, (float)px.Height, 96);
@@ -325,6 +334,8 @@ public sealed partial class MainWindow
         }
         white.Toggled += (_, _) => _ = Redraw();
         pattern.Toggled += (_, _) => _ = Redraw();
+        construction.Checked += (_, _) => _ = Redraw();
+        construction.Unchecked += (_, _) => _ = Redraw();
         prev.Click += (_, _) => { index = (index + areas.Count - 1) % areas.Count; _ = Redraw(); };
         next.Click += (_, _) => { index = (index + 1) % areas.Count; _ = Redraw(); };
         await Redraw();
@@ -342,8 +353,9 @@ public sealed partial class MainWindow
         ContentDialogResult result;
         try { result = await dialog.ShowAsync(); }
         catch (Exception) { return true; } // another dialog is open: export without the preview
-        if (white.IsOn != _settings.ExportPrintColours || pattern.IsOn != _settings.ExportPaperPattern)
-            SaveSettings(_settings with { ExportPrintColours = white.IsOn, ExportPaperPattern = pattern.IsOn });
+        bool withConstruction = construction.IsChecked == true;
+        if (white.IsOn != _settings.ExportPrintColours || pattern.IsOn != _settings.ExportPaperPattern || withConstruction != _settings.ExportConstruction)
+            SaveSettings(_settings with { ExportPrintColours = white.IsOn, ExportPaperPattern = pattern.IsOn, ExportConstruction = withConstruction });
         return result == ContentDialogResult.Primary;
     }
 
@@ -363,7 +375,7 @@ public sealed partial class MainWindow
             var page = pdf.AddPage(area.Width, area.Height);
             var px = sheet.SizeInPixels;
             page.Image(PdfImage.FromBgra(sheet.GetPixelBytes(), (int)px.Width, (int)px.Height), 0, 0, area.Width, area.Height);
-            inked += InkExport.WriteInk(page, Surface.Document.Strokes, area, print ? InkExport.PrintColour : null);
+            inked += InkExport.WriteInk(page, Surface.Document.Strokes, area, print ? InkExport.PrintColour : null, _settings.ExportConstruction);
         }
         var bytes = await Task.Run(pdf.ToBytes);
         Surface.Diagnostics.Log($"PDF export: {areas.Count} sheet(s), {inked} stroke(s), {bytes.Length / 1024} KB in {sw.ElapsedMilliseconds} ms");
@@ -394,7 +406,7 @@ public sealed partial class MainWindow
             var file = await PickSaveFileAsync(_page.Title, "PNG picture", ".png");
             if (file is null) return;
             float scale = MathF.Min(2f, MathF.Sqrt(16_000_000f / MathF.Max(1, area.Width * area.Height)));
-            using var sheet = await RenderSheetAsync(area, scale, _settings.ExportPrintColours, _settings.ExportPaperPattern, withInk: true);
+            using var sheet = await RenderSheetAsync(area, scale, _settings.ExportPrintColours, _settings.ExportPaperPattern, withInk: true, _settings.ExportConstruction);
             using (var stream = await file.OpenAsync(FileAccessMode.ReadWrite))
             {
                 stream.Size = 0;
@@ -492,6 +504,11 @@ public sealed partial class MainWindow
         Surface.LoopSelectEnabled = _settings.LoopSelect;
         Surface.SuggestionRing = _settings.SuggestionRing;
         Surface.CrosshairMode = _settings.Crosshair;
+        Surface.FirmPress = _settings.FirmPress;
+        Surface.LightConstruction = _settings.LightConstruction;
+        Surface.TiltShading = _settings.TiltShading;
+        Surface.HoverPreview = _settings.HoverPreview;
+        Surface.WritingGuard = _settings.WritingGuard;
     }
 
     // ---------------------------------------------------------------- updates

@@ -189,6 +189,7 @@ public sealed partial class MainWindow : Window
 
         Surface.Pen = _settings.Pens[0];
         Surface.ToolWheelRequested += OpenWheel;
+        Surface.UpperButtonTapped += OnUpperButtonTapped;
         Surface.ToolWheelDismissRequested += CloseWheel;
         Surface.MoreShapesRequested += at => OpenShapeMenu(Surface, at);
         Surface.ViewChanged += OnViewChanged;
@@ -1190,6 +1191,7 @@ public sealed partial class MainWindow : Window
         convertMenu.Items.Add(toText);
         convertMenu.Items.Add(toLatex);
         convert.Flyout = convertMenu;
+        _convertMenu = convertMenu;
         _convertButton = convert;
         // Several objects: Group first (the reason you lasso several parts), then Merge. A group: Ungroup first.
         _groupButton = IconButton("group", "Group (Ctrl G)", () => Surface.GroupSelection());

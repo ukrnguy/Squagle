@@ -21,6 +21,19 @@ public sealed record AppSettings
     /// <summary>Exports use light paper with dark ink, for printing and handing in.</summary>
     public bool ExportPrintColours { get; init; } = true;
     public bool ExportPaperPattern { get; init; } = true;
+    /// <summary>Construction lines (v0.17) are left out of exports unless this is on (the Export PDF dialog's switch).</summary>
+    public bool ExportConstruction { get; init; }
+
+    /// <summary>
+    /// v0.17 smarter pen. Firm press snaps a stroke at once: the raw pressure threshold from the press-firmly setup
+    /// (0 = not set up, so off). Light strokes that snap become construction lines; a flat pen shades.
+    /// </summary>
+    public float FirmPress { get; init; }
+    public bool LightConstruction { get; init; } = true;
+    public bool TiltShading { get; init; } = true;
+    public bool HoverPreview { get; init; } = true;
+    /// <summary>Handwriting never gets a shape from a hold.</summary>
+    public bool WritingGuard { get; init; } = true;
 
     /// <summary>How long the pen must stay still before a hold acts (250-700 ms).</summary>
     public int HoldMs { get; init; } = 400;
