@@ -515,6 +515,7 @@ public sealed partial class InkSurface : Grid
                     _hoverRingShown = true;
                 }
                 DrawHoverSnap(ds);
+                DrawSearchMarks(ds);
                 DrawRuler(ds);
                 DrawGestureOverlay(ds);
                 DrawSelectionLabel(ds);

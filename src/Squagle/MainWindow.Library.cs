@@ -67,6 +67,7 @@ public sealed partial class MainWindow
     private void InitLibrary()
     {
         _library = new Library(NotebookPaths.DefaultFolder());
+        StartInkIndexing();
         _library.OpenFailed += (path, ex) =>
         {
             Surface.Diagnostics.Log($"Skipped notebook {System.IO.Path.GetFileName(path)}: {ex.Message}");
@@ -961,7 +962,7 @@ public sealed partial class MainWindow
         }
         if (q.Length == 0)
         {
-            _searchStatus.Text = "Type a tool, setting or word. Page titles, #tags, typed text, LaTeX and PDF text are searched too.";
+            _searchStatus.Text = "Type a tool, setting or word. Page titles, #tags, typed text, handwriting, LaTeX and PDF text are searched too.";
             return;
         }
         // Settings that match open the settings page with the same search.
@@ -999,7 +1000,7 @@ public sealed partial class MainWindow
     {
         var (nb, hit) = item;
         var panel = new StackPanel { Spacing = 2 };
-        string kind = hit.Kind switch { "math" => "  ·  formula", "pdf" => "  ·  PDF", "text" => "  ·  text", _ => "" };
+        string kind = hit.Kind switch { "math" => "  ·  formula", "pdf" => "  ·  PDF", "ink" => "  ·  handwriting", "text" => "  ·  text", _ => "" };
         var where = new TextBlock { FontSize = 11, Foreground = B(MutedColor), TextTrimming = TextTrimming.CharacterEllipsis };
         where.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{nb.NotebookTitle} / {hit.SectionTitle}{kind}" });
         panel.Children.Add(new TextBlock { Text = hit.PageTitle, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -1038,7 +1039,10 @@ public sealed partial class MainWindow
     {
         _searchFlyout?.Hide();
         await ShowPageAsync(item.Notebook, item.Hit.PageId, newTab: false);
-        if (item.Hit.ElementId is { } id && Guid.TryParse(id, out var guid) && _page?.Id == item.Hit.PageId)
+        string query = _searchInput.Text.Trim();
+        if (item.Hit.Kind == "ink" && _page?.Id == item.Hit.PageId)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RevealInkHit(item.Hit, query));
+        else if (item.Hit.ElementId is { } id && Guid.TryParse(id, out var guid) && _page?.Id == item.Hit.PageId)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Surface.Reveal(guid));
     }
 

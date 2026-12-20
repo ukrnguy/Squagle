@@ -296,6 +296,9 @@ public sealed partial class MainWindow
                 $"Handwritten math becomes LaTeX on this PC with {Squagle.Recognition.FormulaModel.ByName(s.FormulaModel).Title}. It keeps five guesses and takes the most likely one that renders cleanly; several lines are read one at a time. Nothing is sent anywhere. " +
                 "Compare reads your recorded math samples with the other model (about 120 MB download) and keeps whichever is clearly better, deleting the other.",
                 ("Compare formula models", () => { CloseSettings(); _ = CompareFormulaModelsAsync(); }))),
+            new("Recognition", "Handwriting search", "handwriting search index find written words ink", () => SettingToggle(
+                "Find handwriting in search", "Windows' English handwriting recogniser reads your pages in the background, one page every few seconds, and search finds those words (and likely misreadings of them). Nothing leaves this PC.",
+                s.HandwritingSearch, (x, v) => x with { HandwritingSearch = v })),
             new("Recognition", "Remember my fixes", "formula fix correction remember learn latex", () => SettingButtons(null,
                 ("Forget remembered fixes", ForgetFormulaFixes))),
             new("Recognition", "Remember fixes toggle", "formula fix correction remember learn latex", () => SettingToggle(
