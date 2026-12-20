@@ -364,7 +364,7 @@ public sealed partial class NotebookStore
                 JOIN pages p ON p.id = s.page_id
                 JOIN sections sec ON sec.id = p.section_id
                 LEFT JOIN elements e ON e.id = s.element_id
-                WHERE search MATCH $q AND (s.element_id IS NULL OR e.deleted = 0)
+                WHERE search MATCH $q AND (s.element_id IS NULL OR s.kind = 'ink' OR e.deleted = 0)
                 ORDER BY rank
                 LIMIT $n
                 """, ("$q", match), ("$n", limit));

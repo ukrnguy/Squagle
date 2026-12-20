@@ -57,6 +57,10 @@ Each part adds its items here as it merges.
    the first block: the second updates.
 16. **Plot a written equation (part E)**: write y = x^2 - 1 by hand, select it, Convert > Handwriting to plot: a
    LaTeX block with a plot under it. Select any formula block: the selection bar has a Plot button.
+17. **Handwriting search (part F)**: write a few words on a page ("shear force diagram"), wait half a minute,
+   then Ctrl K and type "shear": the page shows up under handwriting. Click it: the page opens and the word
+   glows yellow for a few seconds. Older pages get read in the background too (one every 15 s); the test report
+   logs each page read. Settings > Recognition > Find handwriting in search turns it off.
 
 # v0.16: device test
 

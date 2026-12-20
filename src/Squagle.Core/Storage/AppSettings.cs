@@ -47,6 +47,9 @@ public sealed record AppSettings
     public string FormulaModel { get; init; } = "mfr";
     public bool RememberFormulaFixes { get; init; } = true;
 
+    /// <summary>v0.17: handwriting is read in the background (Windows, English) and found by search.</summary>
+    public bool HandwritingSearch { get; init; } = true;
+
     /// <summary>How long the pen must stay still before a hold acts (250-700 ms).</summary>
     public int HoldMs { get; init; } = 400;
     /// <summary>Scribble over ink to erase it; more than <see cref="ScratchOutCap"/> strokes asks first.</summary>
