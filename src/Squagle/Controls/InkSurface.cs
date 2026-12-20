@@ -890,7 +890,7 @@ public sealed partial class InkSurface : Grid
             CancelTouchGesture("pen came into range");
     }
 
-    private bool PenNear => _penInRange || MsSince(_penLastSeen) < 500;
+    private bool PenNear => _penInRange || MsSince(_penLastSeen) < PalmGraceMs;
 
     /// <summary>
     /// HP Tilt Pen 2.0 (tested on the device): the lower side button reaches apps as Windows' "eraser"
@@ -1128,6 +1128,7 @@ public sealed partial class InkSurface : Grid
     {
         var gesture = _gesture;
         _gesture = Gesture.None;
+        if (gesture == Gesture.Ink) _penStrokeEndedAt = Now;
         StopHold();
         CrosshairLifted();
         switch (gesture)
@@ -1203,15 +1204,26 @@ public sealed partial class InkSurface : Grid
         var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
         if (_gesture == Gesture.None && !PenNear && TryTapChip(touchPos)) return;
         if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
-        if (_gesture != Gesture.None || PenNear)
+        var contact = pt.Properties.ContactRect;
+        PalmCalibrationSample(contact);
+        if (_gesture != Gesture.None || _penInRange)
         {
-            Reject(id, "pen in range");
+            Reject(id, PalmReason.PenInRange, "pen in range");
             return;
         }
-        var contact = pt.Properties.ContactRect;
-        if (contact.Width > 70 || contact.Height > 70)
+        if (PenNear)
         {
-            Reject(id, $"palm-sized contact {contact.Width:0}x{contact.Height:0}");
+            Reject(id, PalmReason.AfterPen, "pen just left range");
+            return;
+        }
+        if (PalmGuard.IsPalm((float)contact.Width, (float)contact.Height, PalmSize))
+        {
+            Reject(id, PalmReason.PalmSize, $"palm-sized contact {contact.Width:0}x{contact.Height:0}");
+            return;
+        }
+        if (InPalmZone(touchPos))
+        {
+            Reject(id, PalmReason.HandZone, "below-right of the last pen stroke");
             return;
         }
 
@@ -1235,11 +1247,12 @@ public sealed partial class InkSurface : Grid
         Diagnostics.ActiveTouches = _touches.Count;
     }
 
-    private void Reject(uint id, string why)
+    private void Reject(uint id, PalmReason reason, string why)
     {
         if (_rejectedTouches.Add(id))
         {
             Diagnostics.PalmsRejected++;
+            Diagnostics.PalmReasons[reason] = Diagnostics.PalmReasons.GetValueOrDefault(reason) + 1;
             Diagnostics.Log($"Touch ignored: {why}");
         }
     }
@@ -1333,7 +1346,7 @@ public sealed partial class InkSurface : Grid
             Diagnostics.Log("Palm moved the page just before writing: moved it back");
             SetView(_viewAtTouchStart, settled: true);
         }
-        foreach (var id in _touches.Keys) Reject(id, why);
+        foreach (var id in _touches.Keys) Reject(id, PalmReason.PenInRange, why);
         _touches.Clear();
         _touchOrder.Clear();
         _touchStart.Clear();

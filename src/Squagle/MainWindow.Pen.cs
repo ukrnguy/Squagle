@@ -30,6 +30,22 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>One minute: write as usual with the hand resting on the screen, and tap with a finger with the pen away.</summary>
+    private void StartPalmCalibration()
+    {
+        ShowNotice("For one minute, write as usual with your hand resting on the screen. With the pen away, tap the screen with one finger a few times.");
+        Surface.StartPalmCalibration(size => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (size is not { } px)
+            {
+                ShowNotice("Couldn't tell your palm from your fingers this time, so palm size stays as it was. Try again resting more of your hand.");
+                return;
+            }
+            ChangeSettings(x => x with { PalmSize = px });
+            ShowNotice($"Palm size set: contacts wider than {px:0} px are treated as a palm.");
+        }));
+    }
+
     /// <summary>Press firmly three times anywhere on the page; those peaks set the firm-press threshold.</summary>
     private void StartFirmCalibration()
     {

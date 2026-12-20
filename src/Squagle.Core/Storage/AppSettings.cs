@@ -35,6 +35,14 @@ public sealed record AppSettings
     /// <summary>Handwriting never gets a shape from a hold.</summary>
     public bool WritingGuard { get; init; } = true;
 
+    /// <summary>
+    /// v0.17 palm rejection. Palm size in px learned by calibration (0 = the default 70 px); touches below and right
+    /// of the last pen stroke are ignored for a few seconds; touch stays off this long after the pen leaves range.
+    /// </summary>
+    public float PalmSize { get; init; }
+    public bool PalmZone { get; init; } = true;
+    public int PalmGraceMs { get; init; } = 500;
+
     /// <summary>How long the pen must stay still before a hold acts (250-700 ms).</summary>
     public int HoldMs { get; init; } = 400;
     /// <summary>Scribble over ink to erase it; more than <see cref="ScratchOutCap"/> strokes asks first.</summary>
@@ -100,6 +108,7 @@ public sealed record AppSettings
                 KeepDailyBackups = Math.Clamp(s.KeepDailyBackups, 1, 365),
                 KeepWeeklyBackups = Math.Clamp(s.KeepWeeklyBackups, 0, 520),
                 HoldMs = Math.Clamp(s.HoldMs, 250, 700),
+                PalmGraceMs = Math.Clamp(s.PalmGraceMs, 200, 1500),
                 ScratchOutCap = Math.Clamp(s.ScratchOutCap, 1, 1000),
                 Favorites = Palette.Normalize(s.Favorites),
                 CustomColors = (s.CustomColors ?? []).Take(16).ToList(),
