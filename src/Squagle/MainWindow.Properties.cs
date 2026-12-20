@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     private StackPanel? _propsBody;
     private object? _propsBuiltFor;
     private enum ArrowEnds { None = 0, Start = 1, End = 2, Both = 3 }
+    private enum LineRole { Drawing, Construction }
     private bool _inspectorShown;
 
     private void UpdateInspector()
@@ -200,6 +201,8 @@ public sealed partial class MainWindow
             body.Children.Add(Choices("Arrows", Enum.GetValues<ArrowEnds>(), (ArrowEnds)((shape.Style.ArrowStart ? 1 : 0) | (shape.Style.ArrowEnd ? 2 : 0)),
                 a => a.ToString(),
                 a => Surface.SetShapeStyle(shape.Style with { ArrowStart = ((int)a & 1) != 0, ArrowEnd = ((int)a & 2) != 0 })));
+        body.Children.Add(Choices("Kind", Enum.GetValues<LineRole>(), shape.Style.Construction ? LineRole.Construction : LineRole.Drawing,
+            r => r.ToString(), r => Surface.SetShapeStyle(shape.Style with { Construction = r == LineRole.Construction })));
 
         if (shape.Links.Count > 0)
         {

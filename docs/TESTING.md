@@ -26,6 +26,19 @@ Each part adds its items here as it merges.
    asking for one shape at a time (33 in all, about 3 minutes). Draw each and lift; the card moves on by itself.
    Stop at any time. Documents\Squagle\Test reports\Samples\shape.jsonl holds them; tell Claude when it's done
    so the next changes are scored on your own strokes.
+6. **Writing doesn't snap (part B)**: write a sentence slowly, pausing mid-word with the pen down. Nothing snaps.
+   Then draw a big rectangle and hold: it still snaps.
+7. **Firm press (part B)**: Settings > Pen and gestures > Firm press to snap > Calibrate, then press firmly three
+   times on the page. A notice says the threshold. Draw a rough circle and press hard at the end without
+   pausing: it snaps at once. Normal writing pressure never snaps.
+8. **Construction lines (part B)**: draw a line very lightly and hold: it snaps thin, faint and dashed. Ctrl P:
+   it is missing from the preview until you tick Include construction lines. Inspector > Kind switches it.
+9. **Tilt to shade (part B)**: tilt the pen flat and shade: a wide translucent stroke, no snap. Shade inside a
+   snapped rectangle or circle: the shape fills with hatching instead, and one Undo removes the hatch.
+10. **Hover preview and upper button (part B)**: hover near a rectangle's corner, edge middle or a circle's centre
+   with the pen tool: a small orange square, triangle or circle marks the snap point. Select a shape, hover and
+   tap the upper button: the Inspector's first control gets focus. Select handwriting and tap it: the convert menu
+   opens. With nothing selected: the tool wheel.
 
 # v0.16: device test
 

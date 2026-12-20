@@ -14,9 +14,11 @@ public static class InkExport
     /// <paramref name="area"/>'s top left at the page's top left. Pressure strokes become round-capped segments
     /// of varying width, like on screen; highlighters and shapes become one path each.
     /// </summary>
-    public static int WriteInk(PdfPage page, IEnumerable<Stroke> strokes, RectF area, Func<uint, uint>? colour = null)
+    public static int WriteInk(PdfPage page, IEnumerable<Stroke> strokes, RectF area, Func<uint, uint>? colour = null, bool construction = false)
     {
         colour ??= c => c;
+        // Construction lines (v0.17) are helpers: left out unless asked for, and then drawn faint.
+        if (!construction) strokes = strokes.Where(s => !IsConstruction(s));
         int n = 0;
         page.BeginClip(0, 0, area.Width, area.Height);
         page.Push(Matrix3x2.CreateTranslation(-area.X, -area.Y));
@@ -41,6 +43,11 @@ public static class InkExport
             {
                 uint? fill = s.Smart?.Style.FillColor is uint fc and not 0 ? colour(fc) | 0xFF000000 : null;
                 var figures = ShapeGeometry.Figures(shape);
+                if (IsConstruction(s))
+                {
+                    page.Path(figures, ConstructionWidth(s.Width), c, ConstructionOpacity, s.Smart!.Style with { Dash = Squagle.Objects.DashStyle.Dashed }, null);
+                    continue;
+                }
                 page.Path(figures, s.Width, c, s.IsHighlighter ? HighlighterOpacity : ((s.Color >> 24) is var sa and > 0 ? MathF.Max(0.1f, sa / 255f) : 1f), s.Smart?.Style, fill);
                 foreach (var head in Arrowheads.For(figures, s.Width, s.Smart?.Style)) page.Polygon(head, c);
                 continue;
@@ -66,6 +73,13 @@ public static class InkExport
         page.EndClip();
         return n;
     }
+
+    public const float ConstructionOpacity = 0.55f;
+
+    public static bool IsConstruction(Stroke s) => s.Smart?.Style.Construction == true;
+
+    /// <summary>Construction lines are half the pen's width, and never under a hairline.</summary>
+    public static float ConstructionWidth(float width) => MathF.Max(0.6f, width * 0.5f);
 
     /// <summary>
     /// Print colours: light becomes dark and dark becomes light while hues stay (white ink turns black,

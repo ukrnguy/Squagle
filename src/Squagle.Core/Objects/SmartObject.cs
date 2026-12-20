@@ -9,8 +9,12 @@ public enum DashStyle { Solid, Dashed, Dotted, CentreLine }
 public enum FillStyle { None, Solid, Hatch }
 
 /// <summary>How a smart object is drawn, beyond the stroke's own colour and width.</summary>
+/// <remarks>
+/// <see cref="Construction"/> (v0.17): a faint helper line (a centre line, a guide sketched before the real shape),
+/// drawn thin and dashed; exports leave it out unless the Export PDF dialog's switch includes it.
+/// </remarks>
 public sealed record SmartStyle(DashStyle Dash = DashStyle.Solid, FillStyle Fill = FillStyle.None, uint FillColor = 0,
-    bool ArrowStart = false, bool ArrowEnd = false)
+    bool ArrowStart = false, bool ArrowEnd = false, bool Construction = false)
 {
     public static readonly SmartStyle Default = new();
 }
@@ -105,6 +109,7 @@ public static class SmartCodec
                 if (s.Fill != FillStyle.None) { w.WriteString("fill", s.Fill.ToString()); w.WriteNumber("fillColor", s.FillColor); }
                 if (s.ArrowStart) w.WriteBoolean("arrowStart", true);
                 if (s.ArrowEnd) w.WriteBoolean("arrowEnd", true);
+                if (s.Construction) w.WriteBoolean("construction", true);
                 w.WriteEndObject();
             }
             if (o.Links.Count > 0)
@@ -194,7 +199,8 @@ public static class SmartCodec
                     st.TryGetProperty("fill", out var f) && Enum.TryParse<FillStyle>(f.GetString(), out var fill) ? fill : FillStyle.None,
                     st.TryGetProperty("fillColor", out var fc) ? fc.GetUInt32() : 0,
                     st.TryGetProperty("arrowStart", out var a0) && a0.GetBoolean(),
-                    st.TryGetProperty("arrowEnd", out var a1) && a1.GetBoolean());
+                    st.TryGetProperty("arrowEnd", out var a1) && a1.GetBoolean(),
+                    st.TryGetProperty("construction", out var cl) && cl.GetBoolean());
             }
             var links = new List<SmartLink>();
             if (r.TryGetProperty("links", out var la))

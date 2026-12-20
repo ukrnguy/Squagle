@@ -258,8 +258,23 @@ public sealed partial class MainWindow
                 null, s.ScratchOutCap, 1, 1000, 5, (x, v) => x with { ScratchOutCap = v })),
             new("Pen and gestures", "Loop to select", "lasso loop select circle", () => SettingToggle("Draw a loop around ink to offer selecting it", null, s.LoopSelect, (x, v) => x with { LoopSelect = v })),
             new("Pen and gestures", "Shape suggestions", "ring suggestion likely shapes hold", () => SettingToggle("Offer likely shapes when a hold finds none", null, s.SuggestionRing, (x, v) => x with { SuggestionRing = v })),
+            new("Pen and gestures", "Firm press to snap", "firm press pressure snap calibrate hard", () => SettingButtons(
+                s.FirmPress > 0
+                    ? $"Pressing firmly snaps a shape at once, without waiting for the hold. Threshold: {s.FirmPress:0.00} of full pressure."
+                    : "Off until calibrated. Press firmly three times and a firm press will snap a shape at once; holding still keeps working.",
+                ("Calibrate...", () => { CloseSettings(); StartFirmCalibration(); }),
+                ("Turn off", () => ChangeSettings(x => x with { FirmPress = 0 })))),
+            new("Pen and gestures", "Light strokes become construction lines", "light construction faint guide pressure", () => SettingToggle(
+                "Very light strokes that snap become construction lines", "Thin and dashed on the page, left out of exports unless you include them.",
+                s.LightConstruction, (x, v) => x with { LightConstruction = v })),
+            new("Pen and gestures", "Tilt to shade", "tilt shade shading hatch flat pencil", () => SettingToggle(
+                "Tilt the pen flat to shade", "Shading inside a closed shape fills it with hatching.", s.TiltShading, (x, v) => x with { TiltShading = v })),
+            new("Pen and gestures", "Hover snap preview", "hover preview snap point vertex midpoint centre", () => SettingToggle(
+                "Show the snap point under the pen while hovering", null, s.HoverPreview, (x, v) => x with { HoverPreview = v })),
+            new("Pen and gestures", "Don't snap handwriting", "writing guard handwriting pause snap", () => SettingToggle(
+                "Don't snap while writing", "A pause in the middle of a word stays ink.", s.WritingGuard, (x, v) => x with { WritingGuard = v })),
             new("Pen and gestures", "Pen buttons", "barrel button eraser lasso wheel", () => SettingsNote(
-                "Lower pen button: eraser, everywhere. Upper button held: lasso. Upper button tapped while hovering: the tool wheel.")),
+                "Lower pen button: eraser, everywhere. Upper button held: lasso. Upper button tapped while hovering: shape properties when a shape is selected, convert when ink is selected, otherwise the tool wheel.")),
 
             // ---------------------------------------------------------------- Palm rejection
             new("Palm rejection", "Palm rejection", "palm touch hand reject", () => SettingsNote(
@@ -285,6 +300,8 @@ public sealed partial class MainWindow
             new("Export", "Print colours", "white paper print colours export pdf png", () => SettingToggle("White paper (print colours)",
                 "Light paper and dark ink, hues kept, for printing and handing in. The Export PDF dialog has the same switch.", s.ExportPrintColours, (x, v) => x with { ExportPrintColours = v })),
             new("Export", "Paper pattern", "grid pattern export pdf png", () => SettingToggle("Paper pattern", null, s.ExportPaperPattern, (x, v) => x with { ExportPaperPattern = v })),
+            new("Export", "Construction lines", "construction helper guide lines export", () => SettingToggle("Include construction lines",
+                "Construction lines are the faint dashed helpers a light stroke makes. They are left out of exports unless this is on.", s.ExportConstruction, (x, v) => x with { ExportConstruction = v })),
             new("Export", "Export now", "export pdf png", () => SettingButtons(null, ("Export page as PDF...", () => { CloseSettings(); _ = ExportPdfAsync(); }),
                 ("Export sheet as PNG...", () => { CloseSettings(); _ = ExportPngAsync(); }))),
         };
