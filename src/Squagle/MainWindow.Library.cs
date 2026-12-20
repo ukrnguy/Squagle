@@ -18,6 +18,8 @@ using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI;
 
+using Squagle.Search;
+
 namespace Squagle;
 
 /// <summary>
@@ -950,16 +952,29 @@ public sealed partial class MainWindow
         string q = _searchInput.Text.Trim();
         _searchResults.Children.Clear();
         _hits = new();
-        _shownCommands = q.Length == 0 ? Commands().Take(12).ToList() : MatchCommands(q, 6);
-        if (_shownCommands.Count > 0)
+        _shownCommands = q.Length == 0 ? Commands() : MatchCommands(q, 8);
+        // Commands under their group's name (File, Insert, Draw, Precision, View), the same groups as the ribbons.
+        foreach (var group in _shownCommands.GroupBy(c => c.Group))
         {
-            _searchResults.Children.Add(SmallCaps("Commands"));
-            foreach (var c in _shownCommands) _searchResults.Children.Add(CommandRow(c));
+            _searchResults.Children.Add(SmallCaps(group.Key.ToString()));
+            foreach (var c in group) _searchResults.Children.Add(CommandRow(c));
         }
         if (q.Length == 0)
         {
             _searchStatus.Text = "Type a tool, setting or word. Page titles, #tags, typed text, LaTeX and PDF text are searched too.";
             return;
+        }
+        // Settings that match open the settings page with the same search.
+        var settings = SettingRows().Where(r => WordMatch.All(q, r.Label, r.Words, r.Category)).Take(4).ToList();
+        if (settings.Count > 0)
+        {
+            _searchResults.Children.Add(SmallCaps("Settings"));
+            foreach (var r in settings)
+            {
+                string query = q;
+                _searchResults.Children.Add(CommandRow(new Command(CommandGroup.View, $"{r.Category}: {r.Label}", "",
+                    () => _ = OpenSettingsAsync(r.Category, query))));
+            }
         }
         if (_library is null) return;
         var sw = Stopwatch.StartNew();
