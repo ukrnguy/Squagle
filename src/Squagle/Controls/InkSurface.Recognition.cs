@@ -100,12 +100,11 @@ public sealed partial class InkSurface
     {
         var ink = SelectedInk;
         if (ink.Count == 0) return "Select a handwritten formula first";
-        var (gray, w, h) = RenderGray(ink);
         var started = DateTime.Now;
-        string latex;
+        string latex, raw;
         try
         {
-            latex = await Task.Run(() => recognizer.Recognize(gray, w, h));
+            (raw, latex) = await ReadFormulaAsync(recognizer, ink.Select(s => (IReadOnlyList<InkPoint>)s.Points.ToList()).ToList());
         }
         catch (Exception ex)
         {
@@ -120,13 +119,59 @@ public sealed partial class InkSurface
         float size = Math.Clamp(MathContent.DefaultFontSize * box.Height / Math.Max(h22, 1), 14f, 64f);
         var (mw, mh) = BlockRenderer.MathSize(latex, size);
         ReplaceInk(ink, new MathContent(latex, size, mw, mh), new Vector2(box.X, box.Y));
+        if (_selection.LastOrDefault(s => s.IsBlock) is { } placed) _recognisedLatex[placed.Id] = raw;
         return "Converted to LaTeX. Edit to fix a symbol; Ctrl+Z puts your handwriting back";
     }
 
-    /// <summary>The ink drawn black on white, about 100 px tall, as one grey byte per pixel.</summary>
-    private (byte[] Gray, int W, int H) RenderGray(IReadOnlyList<Stroke> ink)
+    /// <summary>Fixes this hand made to recognised formulas; null = don't remember them.</summary>
+    public FormulaFixes? FormulaFixes { get; set; }
+    public string FormulaFixesPath { get; set; } = Squagle.Recognition.FormulaFixes.DefaultPath;
+
+    /// <summary>What the model read for each formula block made this session, so an edit to it can be learned.</summary>
+    private readonly Dictionary<Guid, string> _recognisedLatex = new();
+
+    /// <summary>
+    /// Reads handwritten math (v0.17 part D): split into lines, each line read on its own with beam search, lines
+    /// joined into one aligned block, then remembered fixes applied. Returns what the model read and the result.
+    /// </summary>
+    public async Task<(string Raw, string Latex)> ReadFormulaAsync(FormulaRecognizer recognizer, IReadOnlyList<IReadOnlyList<InkPoint>> strokes)
     {
-        var box = BoundsOf(ink);
+        var bounds = strokes.Select(s => RectF.Bounds(s.Select(p => p.Position).ToArray())).ToList();
+        var lines = FormulaLines.Split(bounds.Select(b => (b.Y, b.Y + b.Height)).ToList());
+        var read = new List<string>();
+        foreach (var line in lines)
+        {
+            var (gray, w, h) = RenderGray(line.Select(i => strokes[i]).ToList());
+            read.Add(await Task.Run(() => recognizer.Recognize(gray, w, h)));
+        }
+        string raw = FormulaLines.Join(read);
+        string latex = FormulaFixes?.Apply(raw) ?? raw;
+        if (lines.Count > 1) Diagnostics.Log($"Formula read as {lines.Count} lines");
+        if (latex != raw) Diagnostics.Log($"Remembered fix applied: {raw} -> {latex}");
+        return (raw, latex);
+    }
+
+    /// <summary>A formula block made from handwriting was edited: remember the fix.</summary>
+    private void LearnFormulaFix(Stroke before, Stroke after)
+    {
+        if (FormulaFixes is null || !_recognisedLatex.Remove(before.Id, out var raw)) return;
+        if (after.Block is not MathContent { Latex: var corrected } || corrected == raw) return;
+        FormulaFixes.Learn(raw, corrected);
+        try { FormulaFixes.Save(FormulaFixesPath); }
+        catch (Exception ex) { Diagnostics.Log("Couldn't save formula fixes: " + ex.Message); }
+        Diagnostics.Log($"Learned formula fix: {raw} -> {corrected}");
+    }
+
+    /// <summary>
+    /// The ink drawn black on white, about 100 px tall, as one grey byte per pixel. Strokes are drawn at one even
+    /// thickness (2.6 px), whatever the pen width or zoom, like the formulas the model was trained on.
+    /// </summary>
+    private (byte[] Gray, int W, int H) RenderGray(IReadOnlyList<Stroke> ink) =>
+        RenderGray(ink.Select(s => (IReadOnlyList<InkPoint>)s.Points.ToList()).ToList());
+
+    private (byte[] Gray, int W, int H) RenderGray(IReadOnlyList<IReadOnlyList<InkPoint>> ink)
+    {
+        var box = RectF.Bounds(ink.SelectMany(s => s).Select(p => p.Position).ToArray());
         float scale = Math.Clamp(100f / Math.Max(box.Height, 1), 0.2f, 4f);
         if (box.Width * scale > 1600) scale = 1600 / box.Width;
         const int pad = 10;
@@ -137,7 +182,7 @@ public sealed partial class InkSurface
             ds.Clear(Colors.White);
             ds.Antialiasing = CanvasAntialiasing.Antialiased;
             ds.Transform = Matrix3x2.CreateTranslation(-box.X, -box.Y) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(pad, pad);
-            foreach (var s in ink) InkRenderer.DrawPoints(ds, s.Points, Colors.Black, s.Width, s.IsShape, null);
+            foreach (var s in ink) InkRenderer.DrawPoints(ds, s, Colors.Black, 2.6f / scale, true, null);
         }
         return (ToGray(target.GetPixelBytes()), w, h);
     }

@@ -37,7 +37,8 @@ public sealed partial class MainWindow
     private async Task<FormulaRecognizer?> GetFormulaRecognizerAsync(bool ask)
     {
         if (_formula is not null) return _formula;
-        string dir = FormulaModel.DefaultDirectory;
+        var spec = FormulaModel.ByName(_settings.FormulaModel);
+        string dir = spec.Directory;
         if (!FormulaModel.IsInstalled(dir))
         {
             if (ask && !await ConfirmModelDownloadAsync()) return null;
@@ -52,7 +53,7 @@ public sealed partial class MainWindow
                     shown = pct;
                     ShowNotice($"Downloading the formula model… {pct}%");
                 });
-                await FormulaModel.DownloadAsync(dir, http, progress, CancellationToken.None);
+                await FormulaModel.DownloadAsync(spec, dir, http, progress, CancellationToken.None);
                 Surface.Diagnostics.Log("Formula model downloaded to " + dir);
             }
             catch (Exception ex)
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
             ShowNotice("Loading the formula model…");
             var started = DateTime.Now;
             _formula = await Task.Run(() => new FormulaRecognizer(dir));
-            Surface.Diagnostics.Log($"Formula model loaded in {(DateTime.Now - started).TotalMilliseconds:0} ms");
+            Surface.Diagnostics.Log($"Formula model {spec.Title} loaded in {(DateTime.Now - started).TotalMilliseconds:0} ms");
             return _formula;
         }
         catch (Exception ex)
@@ -118,6 +119,9 @@ public sealed partial class MainWindow
                 var started = DateTime.Now;
                 string latex = await Task.Run(() => recognizer.Recognize(gray, w, h));
                 lines.Add($"formula: wrote {sample}, read {latex} in {(DateTime.Now - started).TotalMilliseconds:0} ms");
+                lines.Add("formula: well formed " + LatexCheck.IsWellFormed(latex));
+                lines.Add("formula: guesses " + string.Join("  |  ", recognizer.Candidates(gray, w, h)));
+                await CompareModelsOnPrintAsync(recognizer, lines);
             }
         }
         catch (Exception ex)

@@ -43,6 +43,10 @@ public sealed record AppSettings
     public bool PalmZone { get; init; } = true;
     public int PalmGraceMs { get; init; } = 500;
 
+    /// <summary>v0.17 math: which formula model reads handwriting ("mfr" or "mfr-1.5"), and whether fixes are remembered.</summary>
+    public string FormulaModel { get; init; } = "mfr";
+    public bool RememberFormulaFixes { get; init; } = true;
+
     /// <summary>How long the pen must stay still before a hold acts (250-700 ms).</summary>
     public int HoldMs { get; init; } = 400;
     /// <summary>Scribble over ink to erase it; more than <see cref="ScratchOutCap"/> strokes asks first.</summary>

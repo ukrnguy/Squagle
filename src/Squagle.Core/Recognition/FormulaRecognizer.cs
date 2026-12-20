@@ -28,8 +28,21 @@ public sealed class FormulaRecognizer : IDisposable
         (_startId, _endId) = FormulaModel.ReadStartEnd(modelDir);
     }
 
-    /// <summary>Recognises the formula in a greyscale picture (one byte per pixel, row by row).</summary>
+    /// <summary>How many guesses beam search keeps (v0.17 part D).</summary>
+    public const int Beams = 5;
+
+    /// <summary>
+    /// Recognises the formula in a greyscale picture (one byte per pixel, row by row): beam search keeps five
+    /// guesses, and the most likely one that renders cleanly wins.
+    /// </summary>
     public string Recognize(byte[] gray, int width, int height, CancellationToken cancel = default)
+    {
+        var guesses = Candidates(gray, width, height, Beams, cancel);
+        return guesses.FirstOrDefault(LatexCheck.IsWellFormed) ?? guesses.FirstOrDefault() ?? "";
+    }
+
+    /// <summary>Up to <paramref name="beams"/> guesses, most likely first (log probability, length-normalised).</summary>
+    public List<string> Candidates(byte[] gray, int width, int height, int beams = Beams, CancellationToken cancel = default)
     {
         var pixels = FormulaImage.ToPixelValues(gray, width, height, ImageSize);
         var input = new DenseTensor<float>(pixels, new[] { 1, 3, ImageSize, ImageSize });
@@ -37,42 +50,114 @@ public sealed class FormulaRecognizer : IDisposable
         using var encOut = _encoder.Run(new[] { NamedOnnxValue.CreateFromTensor(encIn, input) });
         var hidden = encOut.First().AsTensor<float>().ToDenseTensor();
 
-        var ids = new List<long> { _startId };
-        for (int step = 0; step < MaxTokens; step++)
+        var live = new List<(List<long> Ids, float Score)> { (new List<long> { _startId }, 0f) };
+        var done = new List<(List<long> Ids, float Score)>();
+        for (int step = 0; step < MaxTokens && live.Count > 0; step++)
         {
             cancel.ThrowIfCancellationRequested();
-            var inputs = new List<NamedOnnxValue>();
-            foreach (var (name, meta) in _decoder.InputMetadata)
+            var logProbs = Step(live.Select(b => b.Ids).ToList(), hidden);
+            var next = new List<(List<long> Ids, float Score)>();
+            for (int b = 0; b < live.Count; b++)
             {
-                if (name.Contains("input_ids"))
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(ids.ToArray(), new[] { 1, ids.Count })));
-                else if (name.Contains("encoder_hidden_states"))
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, hidden));
-                else if (name.Contains("encoder_attention_mask"))
+                var row = logProbs[b];
+                foreach (int v in TopK(row, beams))
                 {
-                    int n = hidden.Dimensions[1];
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(Enumerable.Repeat(1L, n).ToArray(), new[] { 1, n })));
+                    float score = live[b].Score + row[v];
+                    if (v == _endId) done.Add((live[b].Ids, score));
+                    else next.Add((new List<long>(live[b].Ids) { v }, score));
                 }
-                else if (name.Contains("attention_mask"))
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(Enumerable.Repeat(1L, ids.Count).ToArray(), new[] { 1, ids.Count })));
-                else if (meta.ElementType == typeof(bool))
-                    inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<bool>(new[] { false }, new[] { 1 })));
             }
-            using var outs = _decoder.Run(inputs);
-            var logits = outs.First(o => o.Name.Contains("logits")).AsTensor<float>();
-            int vocab = logits.Dimensions[^1];
-            int last = ids.Count - 1;
-            int best = 0;
-            float bestScore = float.NegativeInfinity;
-            for (int v = 0; v < vocab; v++)
+            live = next.OrderByDescending(x => x.Score).Take(beams).ToList();
+            if (done.Count >= beams)
             {
-                float s = logits[0, last, v];
-                if (s > bestScore) { bestScore = s; best = v; }
+                // Stop once no live guess can beat the finished ones (scores only fall as guesses grow).
+                float worstDone = done.Select(d => Normalised(d)).OrderByDescending(x => x).Take(beams).Min();
+                if (live.Count == 0 || live.Max(l => l.Score) / LengthPenalty(MaxTokens) < worstDone) break;
             }
-            if (best == _endId) break;
-            ids.Add(best);
         }
-        return LatexCleanup.Clean(_tokens.Decode(ids.Skip(1).Select(i => (int)i)));
+        done.AddRange(live);
+        return done.OrderByDescending(Normalised)
+            .Select(d => LatexCleanup.Clean(_tokens.Decode(d.Ids.Skip(1).Select(i => (int)i))))
+            .Where(s => s.Length > 0)
+            .Distinct()
+            .Take(beams)
+            .ToList();
+    }
+
+    private static float LengthPenalty(int length) => MathF.Pow((5 + length) / 6f, 0.6f);
+    private static float Normalised((List<long> Ids, float Score) d) => d.Score / LengthPenalty(d.Ids.Count);
+
+    private static IEnumerable<int> TopK(float[] row, int k)
+    {
+        var best = new List<int>(k + 1);
+        for (int v = 0; v < row.Length; v++)
+        {
+            if (best.Count == k && row[v] <= row[best[^1]]) continue;
+            int at = best.FindIndex(b => row[v] > row[b]);
+            if (at < 0) best.Add(v); else best.Insert(at, v);
+            if (best.Count > k) best.RemoveAt(k);
+        }
+        return best;
+    }
+
+    private bool _batchFailed;
+
+    /// <summary>Next-token log probabilities for every guess, in one batched decoder run when the model allows.</summary>
+    private float[][] Step(List<List<long>> seqs, DenseTensor<float> hidden)
+    {
+        if (seqs.Count > 1 && !_batchFailed)
+        {
+            try { return Decode(seqs, hidden); }
+            catch (OnnxRuntimeException) { _batchFailed = true; }
+        }
+        return seqs.Select(s => Decode(new List<List<long>> { s }, hidden)[0]).ToArray();
+    }
+
+    private float[][] Decode(List<List<long>> seqs, DenseTensor<float> hidden)
+    {
+        int batch = seqs.Count, len = seqs[0].Count;
+        int n = hidden.Dimensions[1], d = hidden.Dimensions[2];
+        var hiddenBatch = hidden;
+        if (batch > 1)
+        {
+            var data = new float[batch * n * d];
+            var src = hidden.Buffer.Span;
+            for (int b = 0; b < batch; b++) src.CopyTo(data.AsSpan(b * n * d, n * d));
+            hiddenBatch = new DenseTensor<float>(data, new[] { batch, n, d });
+        }
+        var ids = new long[batch * len];
+        for (int b = 0; b < batch; b++) seqs[b].CopyTo(ids, b * len);
+
+        var inputs = new List<NamedOnnxValue>();
+        foreach (var (name, meta) in _decoder.InputMetadata)
+        {
+            if (name.Contains("input_ids"))
+                inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(ids, new[] { batch, len })));
+            else if (name.Contains("encoder_hidden_states"))
+                inputs.Add(NamedOnnxValue.CreateFromTensor(name, hiddenBatch));
+            else if (name.Contains("encoder_attention_mask"))
+                inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(Enumerable.Repeat(1L, batch * n).ToArray(), new[] { batch, n })));
+            else if (name.Contains("attention_mask"))
+                inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<long>(Enumerable.Repeat(1L, batch * len).ToArray(), new[] { batch, len })));
+            else if (meta.ElementType == typeof(bool))
+                inputs.Add(NamedOnnxValue.CreateFromTensor(name, new DenseTensor<bool>(new[] { false }, new[] { 1 })));
+        }
+        using var outs = _decoder.Run(inputs);
+        var logits = outs.First(o => o.Name.Contains("logits")).AsTensor<float>();
+        int vocab = logits.Dimensions[^1];
+        var result = new float[batch][];
+        for (int b = 0; b < batch; b++)
+        {
+            var row = new float[vocab];
+            float max = float.NegativeInfinity;
+            for (int v = 0; v < vocab; v++) { row[v] = logits[b, len - 1, v]; max = MathF.Max(max, row[v]); }
+            double sum = 0;
+            for (int v = 0; v < vocab; v++) sum += Math.Exp(row[v] - max);
+            float logZ = max + (float)Math.Log(sum);
+            for (int v = 0; v < vocab; v++) row[v] -= logZ;
+            result[b] = row;
+        }
+        return result;
     }
 
     public void Dispose()

@@ -43,6 +43,14 @@ Each part adds its items here as it merges.
    Right after a stroke, touch below-right of it with a finger: ignored. Touch on the left: pans. Settings >
    Palm rejection > Calibrate (1 minute), write as usual, tap with a finger a few times with the pen away: a
    notice gives the learned palm size. The test report's "Palm contacts ignored" line now says why for each.
+12. **Math accuracy (part D)**: write a two-line derivation (for example y = 2x + 1 and below it y' = 2), select
+   both lines and convert to LaTeX: one block with both lines aligned. Convert a formula, then fix one symbol
+   in it (double-tap the block). Do the same fix on another formula: the third time that misreading appears it
+   is fixed for you (Settings > Recognition > Forget remembered fixes clears them).
+13. **Math samples and the newer model (part D)**: Settings > Recognition > Record math samples, write the 15
+   formulas (tap Next after each). Then Math model > Compare formula models: it downloads MFR 1.5 (about
+   120 MB), reads your formulas with both, keeps the clearly better one and deletes the other. The notice says
+   the scores; tell Claude which won.
 
 # v0.16: device test
 

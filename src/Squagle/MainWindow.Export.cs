@@ -512,6 +512,7 @@ public sealed partial class MainWindow
         Surface.PalmSize = _settings.PalmSize;
         Surface.PalmZone = _settings.PalmZone;
         Surface.PalmGraceMs = _settings.PalmGraceMs;
+        ApplyFormulaSettings();
     }
 
     // ---------------------------------------------------------------- updates
