@@ -217,6 +217,8 @@ public sealed partial class InkSurface : Grid
 
     /// <summary>The first frame with every visible tile drawn (for the start-up time in the test panel).</summary>
     public event Action? FirstCompleteFrame;
+    /// <summary>A pen stroke was added to the page; the kind is set when it was held and snapped to a shape.</summary>
+    public event Action<Stroke, Squagle.Precision.ShapeKind?>? InkCommitted;
     private bool _firstCompleteRaised;
 
     /// <summary>Upper pen button tapped while hovering. Position is relative to this control.</summary>
@@ -1141,6 +1143,7 @@ public sealed partial class InkSurface : Grid
                 Document.Add(stroke);
                 Document.Commit(new AddOp(new[] { stroke }));
                 if (snapped is null) AfterInkCommitted(stroke);
+                InkCommitted?.Invoke(stroke, snapped?.Kind);
                 if (snapped is not null)
                 {
                     // Two undo steps: the first undo brings back the hand-drawn stroke.

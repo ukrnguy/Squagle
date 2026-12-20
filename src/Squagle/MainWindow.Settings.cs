@@ -268,6 +268,10 @@ public sealed partial class MainWindow
             // ---------------------------------------------------------------- Recognition
             new("Recognition", "Math model", "latex formula math recognition model pix2text", () => SettingsNote(
                 "Handwritten math becomes LaTeX on this PC with the Pix2Text formula model. Nothing is sent anywhere.")),
+            new("Recognition", "Record samples", "samples record test shapes handwriting accuracy", () => SettingButtons(
+                "Draw what each card asks (shapes and a few cursive words) on a fresh page. Each stroke is saved with what Squagle recognised to Documents\\Squagle\\Test reports\\Samples, so future changes are scored on your own handwriting. Nothing leaves this PC.",
+                ("Record shape samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Shapes())),
+                ("Open samples folder", () => OpenFolder(Squagle.Diagnostics.SampleFiles.DefaultFolder())))),
 
             // ---------------------------------------------------------------- Notebooks and paper
             new("Notebooks and paper", "Layout", "new page layout infinite canvas pages", () => SettingChoice("Layout for new notebooks and sections",
