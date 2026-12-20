@@ -107,6 +107,22 @@ public static class SampleFiles
 }
 
 /// <summary>What the recorder asks for, in order. Each shape is asked for three times; writing twice.</summary>
+/// <summary>Is a formula guess the one meant? Spacing, braces around one token and \left/\right don't count.</summary>
+public static class FormulaScore
+{
+    public static bool Same(string? guess, string meant) => guess is not null && Key(guess) == Key(meant);
+
+    public static string Key(string latex)
+    {
+        var tokens = Squagle.Recognition.FormulaFixes.Tokens(latex)
+            .Where(t => t is not ("{" or "}" or @"\left" or @"\right" or @"\," or @"\;" or @"\!" or @"\ " or @"\displaystyle"));
+        return string.Join(" ", tokens);
+    }
+
+    /// <summary>How many of the math samples a reader gets right.</summary>
+    public static int Hits(IEnumerable<(string Guess, string Meant)> pairs) => pairs.Count(p => Same(p.Guess, p.Meant));
+}
+
 public static class SamplePrompts
 {
     public sealed record Prompt(string Kind, string Label, string Text, bool OneStroke);
@@ -125,6 +141,32 @@ public static class SamplePrompts
         .. Times(3, "Fillet", "Draw an L with a rounded corner"),
         .. Times(3, "Writing", "Write a short word in cursive, in one stroke"),
     ];
+
+    /// <summary>
+    /// Formulas to write by hand (v0.17 part D). The label is the LaTeX meant, so the formula models can be scored
+    /// on this hand. Engineering first-year staples: fractions, powers, roots, Greek, integrals, units.
+    /// </summary>
+    public static IReadOnlyList<Prompt> Math() =>
+    [
+        M(@"x^{2}+3x-4=0", "x² + 3x − 4 = 0"),
+        M(@"\frac{a+b}{2}", "(a + b) over 2, as a fraction"),
+        M(@"F=ma", "F = ma"),
+        M(@"\sqrt{x^{2}+y^{2}}", "the square root of x² + y²"),
+        M(@"\sigma=\frac{F}{A}", "σ = F over A"),
+        M(@"\int_{0}^{1}x^{2}dx", "the integral from 0 to 1 of x² dx"),
+        M(@"\sum_{i=1}^{n}i", "the sum from i = 1 to n of i"),
+        M(@"v=v_{0}+at", "v = v₀ + at"),
+        M(@"\theta=\tan^{-1}\left(\frac{y}{x}\right)", "θ = tan⁻¹(y / x), with y over x as a fraction"),
+        M(@"E=\frac{1}{2}mv^{2}", "E = ½ m v²"),
+        M(@"\Delta x=x_{2}-x_{1}", "Δx = x₂ − x₁"),
+        M(@"\frac{dy}{dx}=2x", "dy/dx = 2x, as a fraction"),
+        M(@"\lim_{x\to0}\frac{\sin x}{x}=1", "the limit as x → 0 of sin x over x = 1"),
+        M(@"\vec{F}=q\vec{v}\times\vec{B}", "F = q v × B, with vector arrows"),
+        M(@"a\cdot b=|a||b|\cos\theta", "a · b = |a||b| cos θ"),
+    ];
+
+    private static Prompt M(string latex, string text) =>
+        new("math", latex, "Write " + text + ", then tap Next.", false);
 
     private static IEnumerable<Prompt> Times(int n, string label, string text) =>
         Enumerable.Range(0, n).Select(_ => new Prompt("shape", label, text + ", then lift the pen (no hold).", true));

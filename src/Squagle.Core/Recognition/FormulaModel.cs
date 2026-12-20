@@ -9,6 +9,31 @@ namespace Squagle.Recognition;
 /// </summary>
 public static class FormulaModel
 {
+    /// <summary>One downloadable formula model: Hugging Face repo pinned to a revision.</summary>
+    public sealed record Spec(string Name, string Repo, string Revision, long ApproxBytes, string Title)
+    {
+        public string Directory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Squagle", "Models",
+            Repo.Split('/')[1] + "-" + Revision[..7]);
+
+        public string Url(string file) => $"https://huggingface.co/{Repo}/resolve/{Revision}/{file}";
+    }
+
+    /// <summary>The model Squagle has used since v0.9.</summary>
+    public static readonly Spec Mfr = new("mfr", "breezedeus/pix2text-mfr", "bea257edb2653f2ae413b084f2ac0e8299d08df0", 118_000_000, "Pix2Text MFR");
+
+    /// <summary>
+    /// The newer one (v0.17 part D): same layout, about 120 MB. It replaces the old one only if it reads this hand's
+    /// recorded formulas clearly better; the loser's files are deleted.
+    /// </summary>
+    public static readonly Spec Mfr15 = new("mfr-1.5", "breezedeus/pix2text-mfr-1.5", "1cef9f0bdcd6a4c63df7de1311fb0894593340cc", 120_000_000, "Pix2Text MFR 1.5");
+
+    public static Spec ByName(string? name) => name == Mfr15.Name ? Mfr15 : Mfr;
+
+    /// <summary>"Clearly better": right on at least two more samples and a tenth more of them, and never fewer.</summary>
+    public static bool ClearlyBetter(int newHits, int oldHits, int total) =>
+        total > 0 && newHits - oldHits >= Math.Max(2, (int)Math.Ceiling(total * 0.1));
+
     public const string Repo = "breezedeus/pix2text-mfr";
     public const string Revision = "bea257edb2653f2ae413b084f2ac0e8299d08df0";
     public const long ApproxBytes = 118_000_000;
@@ -19,8 +44,7 @@ public static class FormulaModel
         "encoder_model.onnx", "decoder_model.onnx",
     ];
 
-    public static string DefaultDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Squagle", "Models", "pix2text-mfr-" + Revision[..7]);
+    public static string DefaultDirectory => Mfr.Directory;
 
     private const string DoneMarker = "complete";
 
@@ -29,7 +53,10 @@ public static class FormulaModel
     public static string Url(string file) => $"https://huggingface.co/{Repo}/resolve/{Revision}/{file}";
 
     /// <summary>Downloads every file (skipping ones already there), reporting progress from 0 to 1.</summary>
-    public static async Task DownloadAsync(string dir, HttpClient http, IProgress<double>? progress, CancellationToken cancel)
+    public static Task DownloadAsync(string dir, HttpClient http, IProgress<double>? progress, CancellationToken cancel) =>
+        DownloadAsync(Mfr, dir, http, progress, cancel);
+
+    public static async Task DownloadAsync(Spec spec, string dir, HttpClient http, IProgress<double>? progress, CancellationToken cancel)
     {
         Directory.CreateDirectory(dir);
         long done = 0;
@@ -38,7 +65,7 @@ public static class FormulaModel
             var target = Path.Combine(dir, file);
             if (File.Exists(target)) { done += new FileInfo(target).Length; continue; }
             var part = target + ".part";
-            using (var response = await http.GetAsync(Url(file), HttpCompletionOption.ResponseHeadersRead, cancel))
+            using (var response = await http.GetAsync(spec.Url(file), HttpCompletionOption.ResponseHeadersRead, cancel))
             {
                 response.EnsureSuccessStatusCode();
                 await using var src = await response.Content.ReadAsStreamAsync(cancel);
@@ -49,12 +76,12 @@ public static class FormulaModel
                 {
                     await dst.WriteAsync(buffer.AsMemory(0, n), cancel);
                     done += n;
-                    progress?.Report(Math.Min(0.99, (double)done / ApproxBytes));
+                    progress?.Report(Math.Min(0.99, (double)done / spec.ApproxBytes));
                 }
             }
             File.Move(part, target, true);
         }
-        await File.WriteAllTextAsync(Path.Combine(dir, DoneMarker), Revision, cancel);
+        await File.WriteAllTextAsync(Path.Combine(dir, DoneMarker), spec.Revision, cancel);
         progress?.Report(1);
     }
 

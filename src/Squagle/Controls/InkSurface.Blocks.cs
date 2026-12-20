@@ -554,6 +554,7 @@ public sealed partial class InkSurface
                 Document.Remove(existing);
                 Document.Add(edited);
                 Document.Commit(new ReplaceOp(new[] { existing }, new[] { edited }));
+                LearnFormulaFix(existing, edited);
             }
         }
         finally

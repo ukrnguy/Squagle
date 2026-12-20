@@ -292,11 +292,19 @@ public sealed partial class MainWindow
                 s.PalmGraceMs, 200, 1500, 100, (x, v) => x with { PalmGraceMs = v })),
 
             // ---------------------------------------------------------------- Recognition
-            new("Recognition", "Math model", "latex formula math recognition model pix2text", () => SettingsNote(
-                "Handwritten math becomes LaTeX on this PC with the Pix2Text formula model. Nothing is sent anywhere.")),
+            new("Recognition", "Math model", "latex formula math recognition model pix2text compare mfr", () => SettingButtons(
+                $"Handwritten math becomes LaTeX on this PC with {Squagle.Recognition.FormulaModel.ByName(s.FormulaModel).Title}. It keeps five guesses and takes the most likely one that renders cleanly; several lines are read one at a time. Nothing is sent anywhere. " +
+                "Compare reads your recorded math samples with the other model (about 120 MB download) and keeps whichever is clearly better, deleting the other.",
+                ("Compare formula models", () => { CloseSettings(); _ = CompareFormulaModelsAsync(); }))),
+            new("Recognition", "Remember my fixes", "formula fix correction remember learn latex", () => SettingButtons(null,
+                ("Forget remembered fixes", ForgetFormulaFixes))),
+            new("Recognition", "Remember fixes toggle", "formula fix correction remember learn latex", () => SettingToggle(
+                "Remember fixes to recognised formulas", "When you correct the same misreading twice, it is fixed for you next time.",
+                s.RememberFormulaFixes, (x, v) => x with { RememberFormulaFixes = v })),
             new("Recognition", "Record samples", "samples record test shapes handwriting accuracy", () => SettingButtons(
                 "Draw what each card asks (shapes and a few cursive words) on a fresh page. Each stroke is saved with what Squagle recognised to Documents\\Squagle\\Test reports\\Samples, so future changes are scored on your own handwriting. Nothing leaves this PC.",
                 ("Record shape samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Shapes())),
+                ("Record math samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Math())),
                 ("Open samples folder", () => OpenFolder(Squagle.Diagnostics.SampleFiles.DefaultFolder())))),
 
             // ---------------------------------------------------------------- Notebooks and paper
