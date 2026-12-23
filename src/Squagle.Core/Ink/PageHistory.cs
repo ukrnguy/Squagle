@@ -47,6 +47,7 @@ public static class PageHistory
         PlotContent => "Graph",
         SceneContent => "Moving scene",
         Graph3DContent => "3D graph",
+        Scene3DContent => "3D picture",
         _ => "Block",
     };
 

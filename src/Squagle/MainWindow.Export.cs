@@ -197,7 +197,7 @@ public sealed partial class MainWindow
             ds.FillRectangle(area.X, area.Y, area.Width, area.Height, PaperRenderer.Paper);
             PaperRenderer.Draw(ds, Surface.Settings, Surface.PageCount, area, scale, pattern);
             foreach (var x in strokes)
-                if (x.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Graph3DContent or CodeContent or SymbolContent) BlockRenderer.Draw(ds, x);
+                if (x.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Turnable3D or CodeContent or SymbolContent) BlockRenderer.Draw(ds, x);
         }
 
         var target = new CanvasRenderTarget(device, area.Width, area.Height, 96 * scale);

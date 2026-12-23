@@ -218,6 +218,7 @@ public sealed partial class MainWindow : Window
         StartDragTest();
         StartSceneTest();
         StartGraph3DTest();
+        StartScene3DTest();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -487,6 +488,8 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(new MenuFlyoutSeparator());
         AddMenu(menu, "Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         AddMenu(menu, "3D graph of z = f(x, y)", () => Surface.InsertPanelBlock(Ink.BlockKind.Graph3D));
+        AddMenu(menu, "3D vectors", Insert3DVectors);
+        AddMenu(menu, "3D solid", Insert3DSolid);
         button.Flyout = menu;
         return Ring(button, "Graph: vector axes or a plot");
     }
@@ -1417,6 +1420,8 @@ public sealed partial class MainWindow : Window
         Item("LaTeX formula (M)", () => SelectTool("latex"));
         Item("Graph of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
         Item("3D graph of z = f(x, y)", () => Surface.InsertPanelBlock(Ink.BlockKind.Graph3D));
+        Item("3D vectors", Insert3DVectors);
+        Item("3D solid", Insert3DSolid);
         Item("Moving scene...", () => OpenSceneMenu(Surface));
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));

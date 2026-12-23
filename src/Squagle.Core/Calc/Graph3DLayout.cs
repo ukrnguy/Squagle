@@ -47,14 +47,15 @@ public static class Graph3DLayout
         return c.Select(p => CubeCentre + CubeView.Project(p) * CubeSize).ToArray();
     }
 
-    public static Graph3DPart PartAt(Vector2 at)
+    /// <param name="height">The block's height, when more rows than the graph's one are under the picture.</param>
+    public static Graph3DPart PartAt(Vector2 at, float height = Height)
     {
         if (Smaller.Contains(at)) return Graph3DPart.Smaller;
         if (Larger.Contains(at)) return Graph3DPart.Larger;
         foreach (var side in Enum.GetValues<ViewSide>())
             if (InkGeometry.PointInPolygon(CubeFace(side), at))
                 return side switch { ViewSide.Front => Graph3DPart.Front, ViewSide.Top => Graph3DPart.Top, _ => Graph3DPart.Side };
-        return new RectF(0, 0, Width, Height).Contains(at) ? Graph3DPart.Turn : Graph3DPart.None;
+        return new RectF(0, 0, Width, height).Contains(at) ? Graph3DPart.Turn : Graph3DPart.None;
     }
 
     /// <summary>The view after a tap on a part; dragging is separate.</summary>

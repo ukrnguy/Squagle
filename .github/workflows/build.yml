@@ -185,6 +185,27 @@ jobs:
           if ($result -notmatch '^OK') { throw "Turning a 3D graph is too slow or did not work" }
           Stop-Process -Id $p5.Id
           Wait-Process -Id $p5.Id -Timeout 15 -ErrorAction SilentlyContinue
+          # --scene3d-test puts vectors and solids on the page, drags a tip, turns one, and leaves it awake for the screenshot.
+          $space = Join-Path $env:RUNNER_TEMP 'scene3d-test.txt'
+          $p6 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--scene3d-test', "`"$space`"" -PassThru
+          Start-Sleep -Seconds 14
+          if ($p6.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            throw "Squagle closed during the 3D vectors test (exit code $($p6.ExitCode))"
+          }
+          if (-not (Test-Path $space)) { throw "The 3D vectors test did not finish" }
+          $result = Get-Content $space -Raw
+          $result
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("screenshots/scene3d.png")
+          "SCENE3D-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/scene3d.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "SCENE3D-BASE64-END"
+          if ($result -notmatch '^OK') { throw "The 3D vectors and solids did not work" }
+          Stop-Process -Id $p6.Id
+          Wait-Process -Id $p6.Id -Timeout 15 -ErrorAction SilentlyContinue
           # A page with drafting lettering used to crash while opening its font in the first frame (see Rendering/SheetFont.cs).
           for ($n = 1; $n -le 5; $n++) {
             $p4 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
@@ -296,7 +317,7 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
           vpk pack --packId SquagleApp --packVersion ${{ steps.ver.outputs.version }} --packDir publish/Squagle-${{ matrix.platform }} `
-            --mainExe Squagle.exe --packTitle Squagle --runtime $rid --channel $rid --icon src/Squagle/Assets/Squagle.ico --outputDir releases
+            --mainExe Squagle.exe --packTitle Squagle --runtime $rid --channel $rid --icon src/Squagle/Assets/Squagle.ico --outputDir releases --releaseNotes docs/release-notes.md
           Get-ChildItem releases | Format-Table Name, Length
 
       - name: Publish release (main only)
