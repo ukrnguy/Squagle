@@ -102,6 +102,9 @@ internal static partial class BlockRenderer
                 case PlotContent pl:
                     DrawPlot(ds, pl, s.Color.ToColor(), PlotSpec.Parse(pl.Source, CalcScope?.Invoke(s)));
                     break;
+                case SceneContent sc:
+                    SceneRenderer.Draw(ds, sc, s.Color.ToColor(), Scenes.Work(sc.Scene, sc.Source, CalcScope?.Invoke(s)));
+                    break;
                 case CodeContent cd:
                     DrawCode(ds, cd);
                     break;
@@ -118,7 +121,7 @@ internal static partial class BlockRenderer
 
     // ------------------------------------------------------------------ calculations
 
-    private static readonly Color ResultColor = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
+    internal static readonly Color ResultColor = Color.FromArgb(255, 0xFF, 0xC8, 0x3D);
     private static readonly Color NoteColor = Color.FromArgb(255, 0x9C, 0x98, 0x90);
 
     private static CanvasTextFormat CalcFormat(float size) => new()
@@ -158,10 +161,12 @@ internal static partial class BlockRenderer
         using var format = CalcFormat(k.FontSize);
         using var small = CalcFormat(k.FontSize * 0.8f);
         float lineH = k.FontSize * 1.45f;
+        int final = Calculator.FinalLine(lines);
         for (int i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
             float y = i * lineH + (i > look.GapAfter ? look.Gap : 0);
+            if (i == final) DrawFinalLine(ds, k, l, y, format, look.Final);
             bool note = l.Input.TrimStart().StartsWith('#');
             ds.DrawText(l.Input.TrimEnd(), 0, y, note ? NoteColor : color, format);
             if (look.Was is not null && DrawChangedAnswer(ds, k, look, i, y, format)) continue;

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
+using Squagle.Calc;
 
 namespace Squagle.Ink;
 
@@ -14,7 +15,7 @@ public abstract record BlockContent(float Width, float Height)
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6, Code = 7, Symbol = 8 }
+public enum BlockKind : byte { Text = 1, Math = 2, Image = 3, PdfPage = 4, Calc = 5, Plot = 6, Code = 7, Symbol = 8, Scene = 9 }
 
 public sealed record TextContent(string Text, float FontSize, float Width, float Height) : BlockContent(Width, Height)
 {
@@ -40,6 +41,16 @@ public sealed record PlotContent(string Source, float Width, float Height) : Blo
 {
     public const float DefaultWidth = 380f, DefaultHeight = 260f;
     public override BlockKind Kind => BlockKind.Plot;
+}
+
+/// <summary>A moving scene (a beam that bends, a spring that stretches), its numbers written as text like a plot's.</summary>
+public sealed record SceneContent(SceneKind Scene, string Source, float Width, float Height) : BlockContent(Width, Height)
+{
+    public override BlockKind Kind => BlockKind.Scene;
+
+    /// <summary>A scene at its natural size, a whole number of grid squares.</summary>
+    public static SceneContent Of(SceneKind scene, string source) =>
+        new(scene, source, SceneLayout.Width, SceneLayout.HeightFor(Scenes.Rows(scene, source)));
 }
 
 /// <summary>Code (Python, MATLAB, C or plain), coloured, with the output of its last run underneath.</summary>
@@ -93,6 +104,7 @@ public static class BlockCodec
             case PdfPageContent pp: w.Write(pp.PageIndex); WriteString(w, pp.AssetId); break;
             case CalcContent k: w.Write(k.FontSize); WriteString(w, k.Source); break;
             case PlotContent pl: WriteString(w, pl.Source); break;
+            case SceneContent sc: w.Write((byte)sc.Scene); WriteString(w, sc.Source); break;
             case SymbolContent sy: WriteString(w, sy.SymbolId); break;
             case CodeContent cd: w.Write(cd.FontSize); WriteString(w, cd.Language); WriteString(w, cd.Source); WriteString(w, cd.Output); break;
         }
@@ -120,6 +132,7 @@ public static class BlockCodec
                 BlockKind.Plot => new PlotContent(ReadString(r), width, height),
                 BlockKind.Code => ReadCode(r, width, height),
                 BlockKind.Symbol => new SymbolContent(ReadString(r), width, height),
+                BlockKind.Scene => ReadScene(r, width, height),
                 _ => throw new InvalidDataException($"Unknown block kind {(byte)kind}."),
             };
         }
@@ -139,6 +152,13 @@ public static class BlockCodec
     {
         float size = r.ReadSingle();
         return new MathContent(ReadString(r), size, w, h);
+    }
+
+    private static SceneContent ReadScene(BinaryReader r, float w, float h)
+    {
+        var scene = (SceneKind)r.ReadByte();
+        if (!Enum.IsDefined(scene)) throw new InvalidDataException($"Unknown scene {(byte)scene}.");
+        return new SceneContent(scene, ReadString(r), w, h);
     }
 
     private static ImageContent ReadImage(BinaryReader r, float w, float h)

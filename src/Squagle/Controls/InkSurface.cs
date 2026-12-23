@@ -142,6 +142,7 @@ public sealed partial class InkSurface : Grid
         HookCalcScope();
         InitBlocks();
         InitLive();
+        InitMotion();
     }
 
     public InkDocument Document { get; } = new();
@@ -507,6 +508,7 @@ public sealed partial class InkSurface : Grid
                 DrawGroupEditFrame(ds);
                 DrawSelection(ds);
                 DrawEditing(ds);
+                DrawCounting(ds);
                 DrawLive(ds);
                 DrawScratchPreview(ds);
 
@@ -529,6 +531,7 @@ public sealed partial class InkSurface : Grid
             }
 
             _swap.Present(syncInterval);
+            NextMotionFrame();
             Diagnostics.RecordPresent(_newestTs, _gesture == Gesture.Ink);
             if (composed && _viewMoving)
                 Diagnostics.RecordPanFrame((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency);
@@ -593,7 +596,7 @@ public sealed partial class InkSurface : Grid
                     // Edits must show at once; new areas are filled within the frame budget.
                     if (have || Elapsed() < TileBudgetMs || _previousTiles is null && !_viewMoving)
                     {
-                        tile = tiles.Paint(_device, key, Document.Strokes, _hidden);
+                        tile = tiles.Paint(_device, key, Document.Strokes, LeftOut);
                     }
                     else
                     {
@@ -732,6 +735,7 @@ public sealed partial class InkSurface : Grid
                 UpdatePenDiagnostics(pt);
                 TrackUpperButton(pt);
                 BeginPenGesture(e, pt);
+                StopMotion();
                 break;
             case PointerDeviceType.Touch:
                 TouchPressed(e, pt);

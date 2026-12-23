@@ -143,9 +143,9 @@ public sealed partial class InkSurface
         var worldSize = RectF.Bounds(FrameCorners(frame).Select(p => Vector2.Transform(p, m)).ToArray());
         float off = 18;
         DimLine(ds, new Vector2(box.X, box.Y - off), new Vector2(box.Right, box.Y - off), new Vector2(0, 1),
-            "W " + NumberFormat.Sig3(worldSize.Width / PageGeometry.DipsPerMm));
+            "W " + Counted(NumberFormat.Sig3(worldSize.Width / PageGeometry.DipsPerMm)));
         DimLine(ds, new Vector2(box.X - off, box.Y), new Vector2(box.X - off, box.Bottom), new Vector2(1, 0),
-            "H " + NumberFormat.Sig3(worldSize.Height / PageGeometry.DipsPerMm));
+            "H " + Counted(NumberFormat.Sig3(worldSize.Height / PageGeometry.DipsPerMm)));
     }
 
     private static void DimLine(CanvasDrawingSession ds, Vector2 a, Vector2 b, Vector2 toObject, string text)

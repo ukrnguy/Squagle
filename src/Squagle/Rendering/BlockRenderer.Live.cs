@@ -16,9 +16,10 @@ internal static partial class BlockRenderer
     /// <summary>
     /// What a calculation shows. With <paramref name="Was"/>, answers that differ from it show both values (or
     /// "?" when <paramref name="Hide"/>). Lines after <paramref name="GapAfter"/> move down by <paramref name="Gap"/>.
+    /// <paramref name="Final"/> is how much of the green line under the final answer is drawn.
     /// </summary>
     private sealed record CalcLook(IReadOnlyList<CalcLine> Lines, IReadOnlyList<CalcLine>? Was = null, bool Hide = false,
-        int GapAfter = int.MaxValue, float Gap = 0);
+        int GapAfter = int.MaxValue, float Gap = 0, float Final = 1);
 
     /// <summary>Draws a block as it looks with a number tried out.</summary>
     public static void DrawLive(CanvasDrawingSession ds, Stroke s, BlockContent content, LiveResult now, LiveSheet sheet, int id,
@@ -36,9 +37,49 @@ internal static partial class BlockRenderer
                 case PlotContent p when now.Plot is { } plot:
                     DrawPlot(ds, p, s.Color.ToColor(), plot, sheet.PlotOf(id), hide);
                     break;
+                case SceneContent sc when now.Scene is { } scene:
+                    SceneRenderer.Draw(ds, sc, s.Color.ToColor(), scene, sheet.SceneOf(id), hide);
+                    break;
                 case MathContent m:
                     DrawMath(ds, m, s.Color.ToColor());
                     break;
+            }
+        }
+        finally
+        {
+            ds.Transform = old;
+        }
+    }
+
+    private static readonly Color FinalColor = Color.FromArgb(255, 0x3E, 0x9A, 0x57);
+
+    /// <summary>The green line under a calculation's final answer, drawn from the left.</summary>
+    private static void DrawFinalLine(CanvasDrawingSession ds, CalcContent k, CalcLine line, float y,
+        Microsoft.Graphics.Canvas.Text.CanvasTextFormat format, float part)
+    {
+        if (part <= 0) return;
+        float w = TextWidth(CalcRight(line), format), at = y + k.FontSize * 1.32f;
+        ds.DrawLine(k.Width - w, at, k.Width - w * (1 - part), at, FinalColor, 1.6f);
+    }
+
+    /// <summary>A block just placed, its answers <paramref name="t"/> of the way (0 to 1) to their values.</summary>
+    public static void DrawCounting(CanvasDrawingSession ds, Stroke s, IReadOnlyList<CalcLine>? lines, IReadOnlyList<CalcLine>? from,
+        SceneResult? scene, float t)
+    {
+        var old = ds.Transform;
+        ds.Transform = s.BlockToWorld * old;
+        try
+        {
+            if (s.Block is CalcContent k && lines is not null)
+            {
+                var shown = lines.Select((l, i) => l.Result is { } r
+                    ? l with { Result = CountUp.At(from is not null && i < from.Count ? from[i].Result : null, r, t) } : l).ToList();
+                DrawCalc(ds, k, s.Color.ToColor(), new CalcLook(shown, Final: t));
+            }
+            else if (s.Block is SceneContent sc && scene is not null)
+            {
+                SceneRenderer.Draw(ds, sc, s.Color.ToColor(),
+                    scene with { Answers = scene.Answers.Select(a => a.Text is { } r ? a with { Text = CountUp.At(null, r, t) } : a).ToList() });
             }
         }
         finally
@@ -77,7 +118,7 @@ internal static partial class BlockRenderer
 
     /// <summary>One number's box; measures only that one, for every step of a drag.</summary>
     public static RectF? NumberBox(BlockContent content, int token) =>
-        content is CalcContent ? (Boxes(content, token) is [var one] ? one : null)
+        content is CalcContent or SceneContent ? (Boxes(content, token) is [var one] ? one : null)
         : Boxes(content, null) is var all && token < all.Count ? all[token] : null;
 
     private static IReadOnlyList<RectF> Boxes(BlockContent content, int? only)
@@ -99,6 +140,7 @@ internal static partial class BlockRenderer
                     return new RectF(x, line * lineH, To(k.Source[lineStart..t.End]) - x, k.FontSize * 1.25f);
                 }).ToList();
             }
+            case SceneContent sc: return SceneRenderer.NumberBoxes(sc, only);
             case MathContent m when Figure(m.Latex, m.FontSize) is { Ok: true } fig:
             {
                 float sx = m.Width / fig.Width, sy = m.Height / fig.Height;

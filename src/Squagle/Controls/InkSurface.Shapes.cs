@@ -88,6 +88,7 @@ public sealed partial class InkSurface
         _snapMoves = 0;
         _snapped = Settle(fit);
         _predicted = null;
+        SettleSnapped();
         Diagnostics.Log($"Held still: snapped to {fit.Kind.ToString().ToLowerInvariant()}{(_hints.Count > 0 ? ", bound: " + string.Join(", ", _hints.Select(h => h.Kind)) : "")}");
         Render();
     }
@@ -108,6 +109,7 @@ public sealed partial class InkSurface
         _snapped = Curves.Geometry(spec);
         _predicted = null;
         _hints.Clear();
+        SettleSnapped();
         Diagnostics.Log($"Held still on a graph: snapped to {spec.Family.ToString().ToLowerInvariant()}, {Curves.Equation(spec)}");
         Render();
         return true;

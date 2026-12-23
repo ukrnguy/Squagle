@@ -68,6 +68,8 @@ public sealed record AppSettings
     public bool DragNumbers { get; init; } = true;
     /// <summary>While a number slides, the answers stay hidden until the pen lifts.</summary>
     public bool GuessFirst { get; init; }
+    /// <summary>A quiet tick when a shape snaps or a final answer is worked out.</summary>
+    public bool TickSound { get; init; }
     /// <summary>A hold that finds no clean shape offers likely shapes in a ring.</summary>
     public bool SuggestionRing { get; init; } = true;
     /// <summary>When the canvas crosshair shows (v0.16): never while writing; by default only for precise work.</summary>

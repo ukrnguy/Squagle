@@ -29,12 +29,13 @@ public sealed partial class InkSurface
             {
                 CalcContent c => new LiveBlock(i, LiveKind.Calc, c.Source),
                 MathContent m => new LiveBlock(i, LiveKind.Formula, m.Latex),
+                SceneContent sc => new LiveBlock(i, LiveKind.Scene, sc.Source, sc.Scene),
                 _ => new LiveBlock(i, LiveKind.Plot, ((PlotContent)s.Block!).Source),
             }));
         }
     }
 
-    private static bool InSheet(BlockContent? b) => b is CalcContent or MathContent or PlotContent;
+    private static bool InSheet(BlockContent? b) => b is CalcContent or MathContent or PlotContent or SceneContent;
     private static (float, float) PageOrder(Stroke s) => (MathF.Round(s.Bounds.Y / 12f), s.Bounds.X);
 
     /// <summary>
@@ -67,7 +68,7 @@ public sealed partial class InkSurface
         var changed = change.Strokes.ToHashSet();
         foreach (var s in Document.Strokes)
         {
-            if (s.Block is not (CalcContent or PlotContent)) continue;
+            if (s.Block is not (CalcContent or PlotContent or SceneContent)) continue;
             s.InvalidateCache();
             if (!changed.Contains(s)) _tiles?.Invalidate(s.Bounds);
         }
