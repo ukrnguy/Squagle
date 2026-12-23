@@ -66,6 +66,8 @@ public sealed record AppSettings
     public bool LoopSelect { get; init; } = true;
     /// <summary>Holding a number in a calculation or formula lets it slide, and its answers follow.</summary>
     public bool DragNumbers { get; init; } = true;
+    /// <summary>Tapping a 3D graph wakes it, so it can be turned.</summary>
+    public bool TurnGraphs { get; init; } = true;
     /// <summary>While a number slides, the answers stay hidden until the pen lifts.</summary>
     public bool GuessFirst { get; init; }
     /// <summary>A quiet tick when a shape snaps or a final answer is worked out.</summary>

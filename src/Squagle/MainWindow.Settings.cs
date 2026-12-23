@@ -258,6 +258,7 @@ public sealed partial class MainWindow
                 null, s.ScratchOutCap, 1, 1000, 5, (x, v) => x with { ScratchOutCap = v })),
             new("Pen and gestures", "Loop to select", "lasso loop select circle", () => SettingToggle("Draw a loop around ink to offer selecting it", null, s.LoopSelect, (x, v) => x with { LoopSelect = v })),
             new("Pen and gestures", "Drag a number", "hold number slide change live answers what if", () => SettingToggle("Hold a number and slide to change it", "Works in calculations and formulas. Answers and plots below follow. Keyboard: N.", s.DragNumbers, (x, v) => x with { DragNumbers = v })),
+            new("Pen and gestures", "Turn 3D graphs", "3d graph surface spin rotate tap view", () => SettingToggle("Tap a 3D graph to turn it", "Tap outside it when you are done. Keyboard: 3.", s.TurnGraphs, (x, v) => x with { TurnGraphs = v })),
             new("Pen and gestures", "Guess first", "guess predict hide answers number drag", () => SettingToggle("Guess first: hide the new answers until you lift the pen", null, s.GuessFirst, (x, v) => x with { GuessFirst = v })),
             new("Pen and gestures", "Shape suggestions", "ring suggestion likely shapes hold", () => SettingToggle("Offer likely shapes when a hold finds none", null, s.SuggestionRing, (x, v) => x with { SuggestionRing = v })),
             new("Pen and gestures", "Firm press to snap", "firm press pressure snap calibrate hard", () => SettingButtons(

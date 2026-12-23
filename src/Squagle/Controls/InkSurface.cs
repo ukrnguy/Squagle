@@ -64,7 +64,7 @@ public sealed partial class InkSurface : Grid
     private PageSettings _settings = PageSettings.Default;
 
     // Pen gesture state
-    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Place, Live, Ignored }
+    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Place, Live, Turn3D, Ignored }
     private Gesture _gesture;
     private uint _gesturePointerId;
     private Stroke? _wet;
@@ -143,6 +143,7 @@ public sealed partial class InkSurface : Grid
         InitBlocks();
         InitLive();
         InitMotion();
+        InitView3D();
     }
 
     public InkDocument Document { get; } = new();
@@ -233,8 +234,8 @@ public sealed partial class InkSurface : Grid
 
     // ------------------------------------------------------------------ commands
 
-    public void Undo() { if (PutBackLive()) return; ClearSelection(); Document.Undo(); }
-    public void Redo() { PutBackLive(); ClearSelection(); Document.Redo(); }
+    public void Undo() { if (PutBackLive() || Sleep3D(keep: false)) return; ClearSelection(); Document.Undo(); }
+    public void Redo() { PutBackLive(); Sleep3D(keep: false); ClearSelection(); Document.Redo(); }
 
     /// <summary>Straightens the page and fits the sheet width, keeping the same place in view (Ctrl+0).</summary>
     public void ResetView() => ResetView(keepPlace: true);
@@ -509,6 +510,7 @@ public sealed partial class InkSurface : Grid
                 DrawSelection(ds);
                 DrawEditing(ds);
                 DrawCounting(ds);
+                DrawAwake3D(ds);
                 DrawLive(ds);
                 DrawScratchPreview(ds);
 
@@ -878,6 +880,7 @@ public sealed partial class InkSurface : Grid
         bool ctrl = (e.KeyModifiers & VirtualKeyModifiers.Control) != 0;
         bool shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0;
         var o = _view.Offset;
+        if (!ctrl && TryWheel3D(new Vector2((float)pt.Position.X, (float)pt.Position.Y), delta)) { e.Handled = true; return; }
         if (ctrl)
             SetView(_view.ZoomAround(new Vector2((float)pt.Position.X, (float)pt.Position.Y), MathF.Pow(1.0015f, delta)));
         else if (pt.Properties.IsHorizontalMouseWheel)
@@ -994,6 +997,7 @@ public sealed partial class InkSurface : Grid
         }
 
         if (TryPressLive(new Vector2((float)pt.Position.X, (float)pt.Position.Y), pen: true)) return;
+        if (TryPress3D(new Vector2((float)pt.Position.X, (float)pt.Position.Y), pen: true)) return;
 
         // A tap outside an open text or formula box finishes it first.
         CommitEdit();
@@ -1052,6 +1056,7 @@ public sealed partial class InkSurface : Grid
     {
         if (_gesture == Gesture.Ignored) return;
         if (_gesture == Gesture.Live) { ContinueLive(e.GetCurrentPoint(this)); return; }
+        if (_gesture == Gesture.Turn3D) { ContinueTurn3D(e.GetCurrentPoint(this)); return; }
 
         // Every report since the last event, oldest first, so fast strokes keep their full shape.
         var points = e.GetIntermediatePoints(this).OrderBy(p => p.Timestamp).ToList();
@@ -1155,6 +1160,7 @@ public sealed partial class InkSurface : Grid
                 _hints.Clear();
                 _snapBase = null;
                 if (PenStrokeEnding(stroke)) break;
+                if (snapped is null && TryTap3D(stroke)) break;
                 if (snapped is not null && TryMergeArrowHead(snapped, stroke)) break;
                 if (snapped is null && TryScratchErase(stroke)) break;
                 Document.Add(stroke);
@@ -1197,6 +1203,9 @@ public sealed partial class InkSurface : Grid
             case Gesture.Live:
                 LiveLifted();
                 break;
+            case Gesture.Turn3D:
+                Turn3DLifted();
+                break;
         }
 
         _wet = null;
@@ -1218,7 +1227,7 @@ public sealed partial class InkSurface : Grid
     {
         uint id = e.Pointer.PointerId;
         var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
-        if (_gesture == Gesture.None && !PenNear && (TryTapChip(touchPos) || TryPressLive(touchPos, pen: false))) return;
+        if (_gesture == Gesture.None && !PenNear && (TryTapChip(touchPos) || TryPressLive(touchPos, pen: false) || TryPress3D(touchPos, pen: false))) return;
         if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
         var contact = pt.Properties.ContactRect;
         PalmCalibrationSample(contact);

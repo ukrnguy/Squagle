@@ -1,12 +1,12 @@
 namespace Squagle.Calc;
 
-public enum LiveKind : byte { Calc, Formula, Plot, Scene }
+public enum LiveKind : byte { Calc, Formula, Plot, Scene, Graph3D }
 
 /// <summary>A block of the page as the live engine sees it: an id the caller picks, and its text.</summary>
 public readonly record struct LiveBlock(int Id, LiveKind Kind, string Source, SceneKind Scene = default);
 
-/// <summary>What a block shows after a change: answers for a calculation, curves for a plot, a scene, or none for a formula.</summary>
-public sealed record LiveResult(IReadOnlyList<CalcLine>? Lines, PlotSpec? Plot, SceneResult? Scene = null);
+/// <summary>What a block shows after a change: answers for a calculation, curves for a plot, a scene, a surface, or none for a formula.</summary>
+public sealed record LiveResult(IReadOnlyList<CalcLine>? Lines, PlotSpec? Plot, SceneResult? Scene = null, SurfaceSpec? Surface = null);
 
 /// <summary>A number tried out: the changed block's new text, and what it and every block that depends on it show.</summary>
 public sealed record LiveChange(string Source, IReadOnlyDictionary<int, LiveResult> Results);
@@ -29,8 +29,9 @@ public sealed class LiveSheet
         public IReadOnlyList<NumberToken>? Tokens;
         public PlotSpec? Plot;
         public SceneResult? Scene;
+        public SurfaceSpec? Surface;
         /// <summary>Plots and scenes read the page's names but give none back.</summary>
-        public bool OnlyReads => Block.Kind is LiveKind.Plot or LiveKind.Scene;
+        public bool OnlyReads => Block.Kind is LiveKind.Plot or LiveKind.Scene or LiveKind.Graph3D;
     }
 
     private readonly List<Entry> _entries = new();
@@ -44,7 +45,12 @@ public sealed class LiveSheet
         foreach (var b in blocks)
         {
             var e = new Entry { Block = b, Before = calc.Clone(), Text = LinesOf(b.Kind, b.Source) };
-            e.Names = e.Text.Select(t => b.Kind == LiveKind.Plot ? PlotSpec.NamesOf(t) : Calculator.NamesOf(t)).ToArray();
+            e.Names = e.Text.Select(t => b.Kind switch
+            {
+                LiveKind.Plot => PlotSpec.NamesOf(t),
+                LiveKind.Graph3D => SurfaceSpec.NamesOf(t),
+                _ => Calculator.NamesOf(t),
+            }).ToArray();
             // A scene also takes the names it doesn't write itself.
             if (b.Kind == LiveKind.Scene)
                 e.Names = [.. e.Names, new Calculator.LineNames(null, false, Scenes.Names(b.Scene).ToHashSet())];
@@ -86,6 +92,9 @@ public sealed class LiveSheet
 
     /// <summary>A scene as the page stands.</summary>
     public SceneResult SceneOf(int id) => At(id) is var e ? e.Scene ??= Scenes.Work(e.Block.Scene, e.Block.Source, e.Before) : null!;
+
+    /// <summary>A 3D graph as the page stands.</summary>
+    public SurfaceSpec SurfaceOf(int id) => At(id) is var e ? e.Surface ??= SurfaceSpec.Parse(e.Block.Source, e.Before) : null!;
 
     /// <summary>The numbers of a block that can be dragged. None for plots, or a formula the calculator can't read.</summary>
     public IReadOnlyList<NumberToken> Tokens(int id)
@@ -137,6 +146,7 @@ public sealed class LiveSheet
                 if (n > first ? Reached(e, calc, changed) : e.Block.Kind == LiveKind.Scene)
                     results[e.Block.Id] = newSource is null ? new LiveResult(null, null)
                         : e.Block.Kind == LiveKind.Plot ? new LiveResult(null, PlotSpec.Parse(e.Block.Source, calc))
+                        : e.Block.Kind == LiveKind.Graph3D ? new LiveResult(null, null, Surface: SurfaceSpec.Parse(e.Block.Source, calc))
                         : new LiveResult(null, null, Scenes.Work(e.Block.Scene, n == first ? newSource : e.Block.Source, calc));
                 continue;
             }

@@ -105,6 +105,9 @@ internal static partial class BlockRenderer
                 case SceneContent sc:
                     SceneRenderer.Draw(ds, sc, s.Color.ToColor(), Scenes.Work(sc.Scene, sc.Source, CalcScope?.Invoke(s)));
                     break;
+                case Graph3DContent g:
+                    View3DRenderer.Draw(ds, g, s.Color.ToColor(), SurfaceSpec.Parse(g.Source, CalcScope?.Invoke(s)));
+                    break;
                 case CodeContent cd:
                     DrawCode(ds, cd);
                     break;

@@ -304,3 +304,16 @@ Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P 
 7. Settings > Window: Motion off (or animation effects off in Windows) and all of that appears at once. Quiet tick on:
    a soft tick on a snap and on a final answer.
 8. Close and reopen the notebook, and export the page as PDF: the scenes are there.
+
+## 3D graphs: device test
+
+1. Insert > 3D graph of z = f(x, y), Ctrl+Enter: a saddle lands on the grid. Or write `z = x^2 - y^2`, convert it to a formula
+   and press Plot: it goes 3D by itself. `y = x^2` still makes a flat plot.
+2. Tap the graph with the pen: orange frame, a cube and - + cells. Drag: it turns with no lag and gets finer when you lift.
+3. Tap F, T and S on the cube, then + and -. Tap outside: it falls asleep, no dot is left, and one Undo brings the old view back.
+4. Tap it, then start writing beside it: the first stroke is ink.
+5. Write `a = 2` in a calculation and `z = a x y` in a graph below it. Hold the 2 and slide: the surface follows.
+6. `z = sqrt(9 - x^2 - y^2)` leaves the outside empty, and `z = 1/(x^2 + y^2)` is cut at the top, not squashed flat.
+7. Keyboard: 3, arrows, Shift+arrows, F, T, S, + and -, Enter or Esc. With Narrator on, each view is read.
+8. Settings > Pen and gestures > Turn 3D graphs off: a tap draws a dot, and 3 still works.
+9. Close and reopen the notebook, and export the page as PDF: the graphs are there, seen from where you left them.

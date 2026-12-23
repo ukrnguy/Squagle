@@ -172,6 +172,8 @@ public sealed partial class MainWindow
         new(CommandGroup.Insert, "Text", "T", () => SelectTool("text"), "type typing"),
         new(CommandGroup.Insert, "LaTeX formula", "M", () => SelectTool("latex"), "math equation"),
         new(CommandGroup.Insert, "Graph: plot y = f(x)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot), "plot function axes"),
+        new(CommandGroup.Insert, "3D graph: surface z = f(x, y)", "", () => Surface.InsertPanelBlock(Ink.BlockKind.Graph3D), "plot function surface saddle spin"),
+        new(CommandGroup.Insert, "Turn a 3D graph", "3", Turn3DGraph, "surface spin rotate view front top side"),
         new(CommandGroup.Insert, "Moving scene: beam on two supports", "", () => InsertScene(Calc.SceneKind.Beam), "statics load bend deflection live"),
         new(CommandGroup.Insert, "Moving scene: cantilever", "", () => InsertScene(Calc.SceneKind.Cantilever), "statics beam load bend deflection live"),
         new(CommandGroup.Insert, "Moving scene: mass on a spring", "", () => InsertScene(Calc.SceneKind.Spring), "physics period stretch live"),

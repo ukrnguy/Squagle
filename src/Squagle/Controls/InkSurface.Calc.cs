@@ -1,6 +1,7 @@
 using System.Numerics;
 using Squagle.Calc;
 using Squagle.Ink;
+using Squagle.Precision;
 using Squagle.Rendering;
 
 namespace Squagle.Controls;
@@ -30,12 +31,13 @@ public sealed partial class InkSurface
                 CalcContent c => new LiveBlock(i, LiveKind.Calc, c.Source),
                 MathContent m => new LiveBlock(i, LiveKind.Formula, m.Latex),
                 SceneContent sc => new LiveBlock(i, LiveKind.Scene, sc.Source, sc.Scene),
+                Graph3DContent g => new LiveBlock(i, LiveKind.Graph3D, g.Source),
                 _ => new LiveBlock(i, LiveKind.Plot, ((PlotContent)s.Block!).Source),
             }));
         }
     }
 
-    private static bool InSheet(BlockContent? b) => b is CalcContent or MathContent or PlotContent or SceneContent;
+    private static bool InSheet(BlockContent? b) => b is CalcContent or MathContent or PlotContent or SceneContent or Graph3DContent;
     private static (float, float) PageOrder(Stroke s) => (MathF.Round(s.Bounds.Y / 12f), s.Bounds.X);
 
     /// <summary>
@@ -65,10 +67,11 @@ public sealed partial class InkSurface
         if (!change.Strokes.Any(s => InSheet(s.Block))) return;
         _sheet = null;
         PutBackLive(); // something else changed the page under a number being tried
+        Refresh3D();
         var changed = change.Strokes.ToHashSet();
         foreach (var s in Document.Strokes)
         {
-            if (s.Block is not (CalcContent or PlotContent or SceneContent)) continue;
+            if (s.Block is not (CalcContent or PlotContent or SceneContent or Graph3DContent)) continue;
             s.InvalidateCache();
             if (!changed.Contains(s)) _tiles?.Invalidate(s.Bounds);
         }
@@ -87,11 +90,14 @@ public sealed partial class InkSurface
     {
         if (LatexToCalc.PlotSource(latex) is not { } src) return "Squagle can't plot that formula yet";
         var at = new Vector2(anchor.Bounds.X, anchor.Bounds.Y + anchor.Bounds.Height + 24);
-        var plot = Stroke.CreateBlock(new PlotContent(src, PlotContent.DefaultWidth, PlotContent.DefaultHeight), at, anchor.Color);
+        bool surface = LatexToCalc.IsSurface(src);
+        if (surface) at = Snapping.ToGrid(at, _settings);
+        var plot = Stroke.CreateBlock(surface ? Graph3DContent.Of(src) : new PlotContent(src, PlotContent.DefaultWidth, PlotContent.DefaultHeight), at, anchor.Color);
         Document.Add(plot);
         Document.Commit(new AddOp(new[] { plot }));
         Diagnostics.Log($"Plotted {latex} as {src}");
         Select(new[] { plot });
+        if (surface) return TurnGraphs ? "Plotted in 3D. Tap it with the pen to turn it" : "Plotted in 3D. Press 3 to turn it";
         return "Plotted. Edit the plot to change the range (x = -5 .. 5)";
     }
 

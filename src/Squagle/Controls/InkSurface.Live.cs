@@ -130,6 +130,7 @@ public sealed partial class InkSurface
     private void OpenLive(Stroke block, int token)
     {
         PutBackLive();
+        Sleep3D(keep: true);
         ClearSelection();
         HideChips();
         int id = SheetId(block);
