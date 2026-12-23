@@ -20,6 +20,7 @@ public sealed partial class InkSurface
     public void PageLoaded(PageSettings settings, ViewState? view)
     {
         CancelEdit();
+        ForgetLive();
         _gesture = Gesture.None;
         _wet = null;
         _snapped = null;

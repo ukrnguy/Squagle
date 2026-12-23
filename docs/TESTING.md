@@ -266,3 +266,17 @@ Only when Documents is in OneDrive. Do it after the first start of this version.
 2. `%LOCALAPPDATA%\Squagle` holds `Notebooks-moved`, and Backups\Before updates holds a copy from today.
 3. Close and start Squagle again: no notice, and a line written before closing is still there.
 4. Settings > Help and about shows the new folder, and Open notebooks folder opens it.
+
+## Drag a number: device test
+
+Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P (L - x)` with `x = 0 .. L`.
+
+1. Hold the pen on the 6: a scale opens under it. Slide right quickly (whole steps), then slowly (tenths). M and the
+   plot follow without lag; the old answer is struck through and the old curve is dashed.
+2. Lift: Keep and Put back appear. Put back restores everything. Slide again, tap Keep, then Undo once: 6 is back.
+3. Slide again and write somewhere else on the page: the number is kept and the pen writes at once.
+4. Hold a number without sliding, and hold beside the numbers: the block is selected, as before.
+5. The same in a formula block `P = 6`, and with the mouse.
+6. Keyboard: N, arrows, Shift+arrows, Tab, Enter, Esc. With Narrator on, the number and answers are read.
+7. Settings > Pen and gestures: "Guess first" shows "?" until you lift; "Drag a number" off makes a hold select again.
+8. Zoom out to 40% and slide: Keep and Put back are still easy to hit.

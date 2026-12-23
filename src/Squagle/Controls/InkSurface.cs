@@ -64,7 +64,7 @@ public sealed partial class InkSurface : Grid
     private PageSettings _settings = PageSettings.Default;
 
     // Pen gesture state
-    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Place, Ignored }
+    private enum Gesture { None, Ink, Erase, Lasso, MoveSelection, Place, Live, Ignored }
     private Gesture _gesture;
     private uint _gesturePointerId;
     private Stroke? _wet;
@@ -141,6 +141,7 @@ public sealed partial class InkSurface : Grid
         Document.Changed += OnDocumentChanged;
         HookCalcScope();
         InitBlocks();
+        InitLive();
     }
 
     public InkDocument Document { get; } = new();
@@ -231,8 +232,8 @@ public sealed partial class InkSurface : Grid
 
     // ------------------------------------------------------------------ commands
 
-    public void Undo() { ClearSelection(); Document.Undo(); }
-    public void Redo() { ClearSelection(); Document.Redo(); }
+    public void Undo() { if (PutBackLive()) return; ClearSelection(); Document.Undo(); }
+    public void Redo() { PutBackLive(); ClearSelection(); Document.Redo(); }
 
     /// <summary>Straightens the page and fits the sheet width, keeping the same place in view (Ctrl+0).</summary>
     public void ResetView() => ResetView(keepPlace: true);
@@ -271,6 +272,7 @@ public sealed partial class InkSurface : Grid
 
     public void DeleteSelection()
     {
+        PutBackLive();
         if (_selection.Count == 0) return;
         var removed = _selection.ToList();
         ClearSelection();
@@ -505,6 +507,7 @@ public sealed partial class InkSurface : Grid
                 DrawGroupEditFrame(ds);
                 DrawSelection(ds);
                 DrawEditing(ds);
+                DrawLive(ds);
                 DrawScratchPreview(ds);
 
                 ds.Transform = Matrix3x2.Identity;
@@ -986,6 +989,8 @@ public sealed partial class InkSurface : Grid
             return;
         }
 
+        if (TryPressLive(new Vector2((float)pt.Position.X, (float)pt.Position.Y), pen: true)) return;
+
         // A tap outside an open text or formula box finishes it first.
         CommitEdit();
 
@@ -1042,6 +1047,7 @@ public sealed partial class InkSurface : Grid
     private void ContinuePenGesture(PointerRoutedEventArgs e)
     {
         if (_gesture == Gesture.Ignored) return;
+        if (_gesture == Gesture.Live) { ContinueLive(e.GetCurrentPoint(this)); return; }
 
         // Every report since the last event, oldest first, so fast strokes keep their full shape.
         var points = e.GetIntermediatePoints(this).OrderBy(p => p.Timestamp).ToList();
@@ -1184,6 +1190,9 @@ public sealed partial class InkSurface : Grid
             case Gesture.Place:
                 EndPlace();
                 break;
+            case Gesture.Live:
+                LiveLifted();
+                break;
         }
 
         _wet = null;
@@ -1205,7 +1214,7 @@ public sealed partial class InkSurface : Grid
     {
         uint id = e.Pointer.PointerId;
         var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
-        if (_gesture == Gesture.None && !PenNear && TryTapChip(touchPos)) return;
+        if (_gesture == Gesture.None && !PenNear && (TryTapChip(touchPos) || TryPressLive(touchPos, pen: false))) return;
         if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
         var contact = pt.Properties.ContactRect;
         PalmCalibrationSample(contact);

@@ -11,35 +11,65 @@ namespace Squagle.Controls;
 /// </summary>
 public sealed partial class InkSurface
 {
-    private void HookCalcScope() => BlockRenderer.CalcScope = PriorCalculator;
+    private void HookCalcScope() => BlockRenderer.CalcScope = ScopeOf;
 
-    /// <summary>A calculator holding everything the calculation blocks above <paramref name="block"/> defined.</summary>
-    private Calculator PriorCalculator(CalcContent block)
+    private LiveSheet? _sheet;
+    private readonly List<Stroke> _sheetStrokes = new(); // the sheet's block ids are places in this list
+
+    /// <summary>The page's calculations, formulas and plots as one sheet, made again after one of them changes.</summary>
+    private LiveSheet Sheet
     {
-        var calc = new Calculator();
-        foreach (var s in CalcBlocksInOrder())
+        get
         {
-            if (ReferenceEquals(s.Block, block)) break;
-            Calculator.Run(((CalcContent)s.Block!).Source, calc);
+            if (_sheet is not null) return _sheet;
+            _sheetStrokes.Clear();
+            // Top to bottom; blocks side by side (within half a line) left to right.
+            _sheetStrokes.AddRange(Document.Strokes.Where(s => InSheet(s.Block)).OrderBy(PageOrder));
+            return _sheet = new LiveSheet(_sheetStrokes.Select((s, i) => s.Block switch
+            {
+                CalcContent c => new LiveBlock(i, LiveKind.Calc, c.Source),
+                MathContent m => new LiveBlock(i, LiveKind.Formula, m.Latex),
+                _ => new LiveBlock(i, LiveKind.Plot, ((PlotContent)s.Block!).Source),
+            }));
         }
-        return calc;
     }
 
-    /// <summary>Top to bottom; blocks side by side (within half a line) left to right.</summary>
-    private IEnumerable<Stroke> CalcBlocksInOrder() =>
-        Document.Strokes.Where(s => s.Block is CalcContent)
-            .OrderBy(s => MathF.Round(s.Bounds.Y / 12f))
-            .ThenBy(s => s.Bounds.X);
+    private static bool InSheet(BlockContent? b) => b is CalcContent or MathContent or PlotContent;
+    private static (float, float) PageOrder(Stroke s) => (MathF.Round(s.Bounds.Y / 12f), s.Bounds.X);
 
-    /// <summary>A calculation changed: the blocks below it may show different answers now.</summary>
+    /// <summary>
+    /// Everything the blocks above this one define. A block that isn't on the page yet (one being typed) counts
+    /// from where it is drawn.
+    /// </summary>
+    private Calculator ScopeOf(Stroke block)
+    {
+        if (_editing is not null && ReferenceEquals(block, _editPreview)) block = _editing;
+        var sheet = Sheet;
+        int id = _sheetStrokes.IndexOf(block);
+        if (id < 0)
+        {
+            var at = PageOrder(block);
+            id = _sheetStrokes.FindIndex(s => PageOrder(s).CompareTo(at) > 0);
+        }
+        return id < 0 ? sheet.ScopeBelow() : sheet.Scope(id);
+    }
+
+    /// <summary>The names the block in the open box can use.</summary>
+    private Calculator EditScope() =>
+        ScopeOf(_editing ?? Stroke.CreateBlock(new CalcContent("", CalcContent.DefaultFontSize, 1, 1), _editOrigin, 0));
+
+    /// <summary>A calculation or formula changed: answers and plots that use it may differ now.</summary>
     private void RefreshCalcBlocks(StrokeChange change)
     {
-        if (!change.Strokes.Any(s => s.Block is CalcContent)) return;
+        if (!change.Strokes.Any(s => InSheet(s.Block))) return;
+        _sheet = null;
+        PutBackLive(); // something else changed the page under a number being tried
+        var changed = change.Strokes.ToHashSet();
         foreach (var s in Document.Strokes)
         {
-            if (s.Block is not CalcContent || change.Strokes.Contains(s)) continue;
+            if (s.Block is not (CalcContent or PlotContent)) continue;
             s.InvalidateCache();
-            _tiles?.Invalidate(s.Bounds);
+            if (!changed.Contains(s)) _tiles?.Invalidate(s.Bounds);
         }
     }
 
