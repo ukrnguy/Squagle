@@ -161,6 +161,10 @@ jobs:
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           New-Item -ItemType Directory -Force screenshots | Out-Null
           $bmp.Save("screenshots/example.png")
+          "EXAMPLE-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/example.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "EXAMPLE-BASE64-END"
           Stop-Process -Id $p.Id
           Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
 
