@@ -275,6 +275,7 @@ Only when Documents is in OneDrive. Do it after the first start of this version.
    back after a restart. Your own notebooks have no such menu line.
 3. Settings, Help and about: Privacy and Licences open and scroll, with no internet needed.
 4. Send report shows the text first. Check that your name, folders and notebook names are not in it, then Copy it.
+5. Open email starts a message to the support address; Ctrl+V pastes the report. Nothing is sent until you send it.
 
 ## Drag a number: device test
 

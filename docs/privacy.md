@@ -18,6 +18,7 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   address, and your access token if you saved one. Turn it off in Settings, Backups and updates. The Microsoft Store
   updates its own version.
 - Send report: only when you press it. You see the whole text first, then copy it or open it in your own email app.
+  Email goes to zaxvlad10@gmail.com, from your own address.
   It holds the Squagle and Windows versions, the kind of processor, and the kinds of recent errors with the time and the
   place in Squagle's code. It holds nothing from your pages, no file names and not your name.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.
