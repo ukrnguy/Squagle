@@ -120,7 +120,11 @@ public sealed class PlotSpec
     }
 
     /// <summary>The y range: as written, or fitted to the curves (ignoring spikes) with a little margin.</summary>
-    public (double Min, double Max) YRange()
+    public (double Min, double Max) YRange() => _yRange ??= FitY();
+
+    private (double Min, double Max)? _yRange;
+
+    private (double Min, double Max) FitY()
     {
         if (YMin is { } a && YMax is { } b) return (a, b);
         var ys = new List<double>();

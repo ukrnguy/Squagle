@@ -366,7 +366,7 @@ internal static partial class BlockRenderer
             for (int i = 0; i < from.Curves.Count; i++)
             {
                 var c = faint ? NoteColor : CurveColors[i % CurveColors.Length];
-                foreach (var run in from.Sample(from.Curves[i], (int)Math.Clamp(w * 1.5f, 100, 1200), ymin, ymax))
+                foreach (var run in from.Sample(from.Curves[i], (int)Math.Clamp(w * (was is null ? 1.5f : 0.5f), 100, 1200), ymin, ymax))
                 {
                     if (run.Count < 2) continue;
                     using var builder = new CanvasPathBuilder(ds);

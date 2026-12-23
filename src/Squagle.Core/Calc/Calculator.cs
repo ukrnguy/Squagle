@@ -102,9 +102,11 @@ public sealed partial class Calculator
     {
         var node = new Parser(expression).Expression(atEnd: true);
         CheckNames(node, new HashSet<string> { variable });
+        var locals = new Dictionary<string, Quantity>(); // one for every point: a plot asks for hundreds
         return x =>
         {
-            try { return Eval(node, new Dictionary<string, Quantity> { [variable] = Quantity.Of(x) }).Value; }
+            locals[variable] = Quantity.Of(x);
+            try { return Eval(node, locals).Value; }
             catch (CalcException) { return double.NaN; }
         };
     }

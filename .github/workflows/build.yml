@@ -133,7 +133,6 @@ jobs:
           if (-not (Test-Path $drag)) { throw "The drag test did not finish" }
           $result = Get-Content $drag -Raw
           $result
-          if ($result -notmatch '^OK') { throw "Dragging a number is too slow or did not work" }
           # This screenshot is after the kill and reopen, so the blocks in it were saved and loaded back.
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("screenshots/reopened.png")
@@ -141,6 +140,7 @@ jobs:
           $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/reopened.png"))
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "SCREENSHOT-BASE64-END"
+          if ($result -notmatch '^OK') { throw "Dragging a number is too slow or did not work" }
           Stop-Process -Id $p2.Id
           Wait-Process -Id $p2.Id -Timeout 15 -ErrorAction SilentlyContinue
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'

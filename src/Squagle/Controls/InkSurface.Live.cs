@@ -174,8 +174,7 @@ public sealed partial class InkSurface
         var live = _live!;
         live.Change = Sheet.WithNumber(live.Id, live.Token, live.Drag.Text);
         live.Content = NewContent(live, measure: live.Block.Block is MathContent);
-        var boxes = BlockRenderer.NumberBoxes(live.Content);
-        live.NewBox = live.Token < boxes.Count ? boxes[live.Token] : live.Box;
+        live.NewBox = BlockRenderer.NumberBox(live.Content, live.Token) ?? live.Box;
         ForgetDrawn(live);
     }
 
@@ -486,11 +485,13 @@ public sealed partial class InkSurface
     }
 
     private static string _letterFont = PaperRenderer.IsoFont;
+    private static readonly Dictionary<(string, float), CanvasTextFormat> LetterFormats = new();
 
     /// <summary>Drafting lettering centred on a point, sized in page units so it zooms with the sheet.</summary>
     private static void Letter(CanvasDrawingSession ds, string text, Vector2 at, Color color, float size)
     {
-        using var format = new CanvasTextFormat
+        // Kept between frames: opening the font file for each word is slow.
+        if (!LetterFormats.TryGetValue((_letterFont, size), out var format)) LetterFormats[(_letterFont, size)] = format = new CanvasTextFormat
         {
             FontFamily = _letterFont, FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
             HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
@@ -513,16 +514,29 @@ public sealed partial class InkSurface
     {
         if (ChangeNumberByKeys() is { } none) return "FAILED " + none;
         var times = new List<double>();
+        var working = new List<double>();
+        var still = new List<double>();
+        RenderNow(0);
+        for (int i = 0; i < 30; i++)
+        {
+            // The same frame with nothing changed: what this machine needs just to show the page.
+            long t = Stopwatch.GetTimestamp();
+            RenderNow(0);
+            still.Add((Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency);
+        }
         for (int i = 0; i < 120; i++)
         {
             long t = Stopwatch.GetTimestamp();
             _live!.Drag.Step(i < 60 ? 10 : -9, fine: false);
             TryNumber();
+            working.Add((Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency);
             RenderNow(0);
             times.Add((Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency);
         }
         times.Sort();
-        string result = $"drag a number: {_live!.Change!.Results.Count} blocks, median {times[60]:0.0} ms, p95 {times[114]:0.0} ms a frame";
+        working.Sort();
+        still.Sort();
+        string result = $"drag a number: {_live!.Change!.Results.Count} blocks, median {times[60]:0.0} ms, p95 {times[114]:0.0} ms a frame ({working[60]:0.0} ms of it working out); a frame with no change {still[15]:0.0} ms";
         Render();
         return (times[60] < 16 ? "OK " : "SLOW ") + result;
     }

@@ -73,7 +73,14 @@ internal static partial class BlockRenderer
     /// <summary>
     /// Where the draggable numbers are, in the block's own coordinates, in the order the live sheet lists them.
     /// </summary>
-    public static IReadOnlyList<RectF> NumberBoxes(BlockContent content)
+    public static IReadOnlyList<RectF> NumberBoxes(BlockContent content) => Boxes(content, null);
+
+    /// <summary>One number's box; measures only that one, for every step of a drag.</summary>
+    public static RectF? NumberBox(BlockContent content, int token) =>
+        content is CalcContent ? (Boxes(content, token) is [var one] ? one : null)
+        : Boxes(content, null) is var all && token < all.Count ? all[token] : null;
+
+    private static IReadOnlyList<RectF> Boxes(BlockContent content, int? only)
     {
         switch (content)
         {
@@ -84,7 +91,7 @@ internal static partial class BlockRenderer
                 // A trailing space has no width on its own, so a bar is measured after it.
                 float bar = TextWidth("|", format);
                 float To(string text) => TextWidth(text + "|", format) - bar;
-                return NumberTokens.Find(k.Source).Select(t =>
+                return NumberTokens.Find(k.Source).Where((_, i) => only is null || i == only).Select(t =>
                 {
                     int lineStart = t.Start == 0 ? 0 : k.Source.LastIndexOf('\n', t.Start - 1) + 1;
                     int line = k.Source.AsSpan(0, t.Start).Count('\n');
