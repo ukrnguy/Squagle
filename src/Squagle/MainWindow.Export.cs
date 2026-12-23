@@ -39,6 +39,8 @@ public sealed partial class MainWindow
         _settings = AppSettings.Load(AppSettings.DefaultPath());
         ApplyEffects(_settings.UiEffects);
         _diagToggle.IsChecked = _settings.TestPanelAtStart;
+        // Checked and Unchecked only fire on a change, so the start state is set here too.
+        _hud.Visibility = _settings.TestPanelAtStart ? Visibility.Visible : Visibility.Collapsed;
         ApplyGestureSettings();
         RefreshPens();
         _backupTimer.Tick += (_, _) => _ = RunBackupsAsync(force: false, quiet: true);

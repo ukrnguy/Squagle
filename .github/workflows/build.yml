@@ -148,8 +148,9 @@ jobs:
           $home1 = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks'
           Move-Item $home1 "$home1-smoke"
           Remove-Item (Join-Path $data 'settings.json'), (Join-Path $data 'session.json') -ErrorAction SilentlyContinue
-          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
-          Start-Sleep -Seconds 12
+          $pdf = Join-Path $env:RUNNER_TEMP 'example.pdf'
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--export-pdf', "`"$pdf`"" -PassThru
+          Start-Sleep -Seconds 15
           $crash = Join-Path $data 'crash.log'
           if ($p.HasExited) { if (Test-Path $crash) { Get-Content $crash }; throw "Squagle exited on a clean first start ($($p.ExitCode))" }
           foreach ($name in 'Example.sqn', 'My notebook.sqn') {
@@ -165,6 +166,12 @@ jobs:
           $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/example.png"))
           for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
           "EXAMPLE-BASE64-END"
+          # The whole sheet, not only what fits on this small screen.
+          if (-not (Test-Path $pdf)) { throw "The example page was not exported" }
+          "EXAMPLE-PDF-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pdf))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "EXAMPLE-PDF-END"
           Stop-Process -Id $p.Id
           Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
 
