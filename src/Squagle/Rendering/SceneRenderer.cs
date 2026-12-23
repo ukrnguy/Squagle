@@ -119,7 +119,7 @@ internal static class SceneRenderer
         Curve(ds, coil, ink, 1.6f, Round);
         ds.DrawRectangle(x - half, end, L.MassSize, L.MassSize, ink, 2);
         if (!labels) return;
-        Middle(ds, Label(now, "m"), new Vector2(x, end + half), ink);
+        Middle(ds, now.Labels.TryGetValue("m", out var mass) ? mass : "m", new Vector2(x, end + half), ink);
         Text(ds, Label(now, "k"), x + 0.8f * G, (top + rest) / 2, Dimension);
         if (end - rest < 2) return;
         float dx = x + 2 * G;

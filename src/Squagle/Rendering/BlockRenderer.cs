@@ -524,6 +524,7 @@ internal static partial class BlockRenderer
         _pdfWorking = true;
         try
         {
+            await Task.Yield(); // after the frame that asked, see LoadAsync
             while (PdfQueue.Count > 0)
             {
                 var items = PdfQueue.ToList();
@@ -602,6 +603,9 @@ internal static partial class BlockRenderer
     {
         try
         {
+            // Drawing asks for the picture, so let that frame end first: a small picture can be ready at once, and
+            // showing it then would start a frame inside a frame.
+            await Task.Yield();
             var bytes = Assets?.Load(id);
             if (bytes is null) return;
             using var stream = new InMemoryRandomAccessStream();
