@@ -21,6 +21,7 @@ public sealed partial class InkSurface
     {
         CancelEdit();
         ForgetLive();
+        Sleep3D(keep: false);
         _gesture = Gesture.None;
         _wet = null;
         _snapped = null;

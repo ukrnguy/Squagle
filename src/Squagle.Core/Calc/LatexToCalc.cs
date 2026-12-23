@@ -37,7 +37,10 @@ public static class LatexToCalc
         }
     }
 
-    /// <summary>A plot block's text for an equation: "y = ..." (or the right side when it isn't y or f(x)).</summary>
+    /// <summary>
+    /// A plot block's text for an equation: "y = ..." (or the right side when it isn't y or f(x)). An equation for z
+    /// that uses both x and y keeps its "z = ...", for a 3D graph.
+    /// </summary>
     public static string? PlotSource(string latex)
     {
         var expr = Convert(latex);
@@ -46,10 +49,15 @@ public static class LatexToCalc
         if (eq < 0) return "y = " + expr;
         string left = expr[..eq].Trim(), right = expr[(eq + 1)..].Trim();
         if (right.Length == 0 || right.Contains('=')) return null;
+        var height = right == "z" ? left : left == "z" || Regex.IsMatch(left, @"^[A-Za-z_]\w*\(\s*x\s*,\s*y\s*\)$") ? right : null;
+        if (height is not null && SurfaceSpec.UsesXAndY(height)) return "z = " + SurfaceSpec.Split(height);
         if (left == "y" || Regex.IsMatch(left, @"^[A-Za-z_]\w*\(\s*x\s*\)$")) return left + " = " + right;
         if (right == "y") return "y = " + left;
         return "y = " + right;
     }
+
+    /// <summary>Whether a <see cref="PlotSource"/> text is a surface, drawn as a 3D graph.</summary>
+    public static bool IsSurface(string plotSource) => plotSource.StartsWith("z = ", StringComparison.Ordinal);
 
     private sealed class P(string s)
     {

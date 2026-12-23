@@ -111,6 +111,21 @@ public sealed partial class Calculator
         };
     }
 
+    /// <summary>A function of two variables from an expression, using this calculator's names.</summary>
+    public Func<double, double, double> Compile2(string expression, string first = "x", string second = "y")
+    {
+        var node = new Parser(expression).Expression(atEnd: true);
+        CheckNames(node, new HashSet<string> { first, second });
+        var locals = new Dictionary<string, Quantity>();
+        return (a, b) =>
+        {
+            locals[first] = Quantity.Of(a);
+            locals[second] = Quantity.Of(b);
+            try { return Eval(node, locals).Value; }
+            catch (CalcException) { return double.NaN; }
+        };
+    }
+
     /// <summary>The value of one expression, using this calculator's names.</summary>
     public double Value(string expression)
     {

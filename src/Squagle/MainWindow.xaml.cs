@@ -217,6 +217,7 @@ public sealed partial class MainWindow : Window
 
         StartDragTest();
         StartSceneTest();
+        StartGraph3DTest();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -485,6 +486,7 @@ public sealed partial class MainWindow : Window
         AddMenu(menu, "Axes, 3D (x, y, z)", () => Surface.PlaceFromMenu(Squagle.Objects.Graphs.Kind3D));
         menu.Items.Add(new MenuFlyoutSeparator());
         AddMenu(menu, "Plot of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
+        AddMenu(menu, "3D graph of z = f(x, y)", () => Surface.InsertPanelBlock(Ink.BlockKind.Graph3D));
         button.Flyout = menu;
         return Ring(button, "Graph: vector axes or a plot");
     }
@@ -1414,6 +1416,7 @@ public sealed partial class MainWindow : Window
         Item("Text (T)", () => SelectTool("text"));
         Item("LaTeX formula (M)", () => SelectTool("latex"));
         Item("Graph of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
+        Item("3D graph of z = f(x, y)", () => Surface.InsertPanelBlock(Ink.BlockKind.Graph3D));
         Item("Moving scene...", () => OpenSceneMenu(Surface));
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
@@ -1426,7 +1429,7 @@ public sealed partial class MainWindow : Window
 
         var button = ChromeButton(Icon("plus", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert: text, LaTeX, graph, moving scene, calculation, code, periodic table or a symbol");
+        return Ring(button, "Insert: text, LaTeX, graph, 3D graph, moving scene, calculation, code, periodic table or a symbol");
     }
 
     private async Task InsertPictureFromFileAsync()
@@ -1524,6 +1527,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
         Accel(VirtualKey.N, VirtualKeyModifiers.None, ChangeNumber);
+        Accel(VirtualKey.Number3, VirtualKeyModifiers.None, Turn3DGraph);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
