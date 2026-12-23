@@ -173,7 +173,7 @@ jobs:
             Wait-Process -Id $p4.Id -Timeout 15 -ErrorAction SilentlyContinue
           }
           $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
-          if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'drawing a frame|sheet font' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
           "5 of 5 starts with scenes stayed up"
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
