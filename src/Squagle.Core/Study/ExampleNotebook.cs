@@ -20,7 +20,7 @@ public static class ExampleNotebook
     public const string Title = "Example";
     public const string PageTitle = "Beam with a centre load";
     public const string CalcSource =
-        "# Live sums: change a number, the rest follows\nP = 12 kN\nL = 4 m\nS = 150 cm^3\nR = P / 2\nM = P L / 4\nsigma = M / S";
+        "# Live sums: try another P\nP = 12 kN\nL = 4 m\nS = 150 cm^3\nR = P / 2\nM = P L / 4\nsigma = M / S";
     public const string PlotSource = "y = 12 - 6 abs(x - 2)\nx = 0 .. 4\ny = 0 .. 14";
 
     private const uint Ink = 0xFFEDEBE6, Muted = 0xFF9C9890;
