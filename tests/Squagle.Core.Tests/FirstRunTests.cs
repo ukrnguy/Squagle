@@ -149,6 +149,7 @@ public sealed class FirstRunTests : IDisposable
     public void Privacy_and_licences_are_built_in()
     {
         Assert.Contains(AppDocs.Privacy(), l => l.Kind == DocLineKind.Heading && l.Text == "What can leave your PC");
+        Assert.Contains(AppDocs.Privacy(), l => l.Text.Contains(ProblemReport.SupportAddress));
         Assert.Contains(AppDocs.Licences(), l => l.Text.Contains("MFR 1.5"));
         Assert.DoesNotContain(AppDocs.Licences(), l => l.Text.Contains("@@"));
         Assert.Contains("Apache License", AppDocs.LicenceTexts());

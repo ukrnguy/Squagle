@@ -11,7 +11,7 @@ namespace Squagle.Diagnostics;
 public static partial class ProblemReport
 {
     /// <summary>Where "Open email" writes to. Blank hides the button.</summary>
-    public const string SupportAddress = "";
+    public const string SupportAddress = "zaxvlad10@gmail.com";
 
     public const int MaxCrashes = 5, MaxLines = 80;
 
