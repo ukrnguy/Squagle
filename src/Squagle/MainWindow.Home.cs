@@ -322,6 +322,7 @@ public sealed partial class MainWindow
         });
         AddMenu(menu, "Rename notebook", () => _ = RenameNotebookAsync(n).ContinueWith(_ => DispatcherQueue.TryEnqueue(RebuildHome)));
         menu.Items.Add(ShelfMenu(n));
+        AddDeleteExample(menu, n);
         b.ContextFlyout = menu;
         return b;
     }

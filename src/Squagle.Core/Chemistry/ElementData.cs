@@ -3,6 +3,7 @@
 // melting and boiling points (K), first ionization energy (kJ/mol) and atomic radius (pm, empirical) come from the
 // Periodic-Table-JSON compilation (CC BY-SA 3.0, github.com/Bowserinator/Periodic-Table-JSON); common oxidation
 // states are the usual textbook set, most common first.
+// This table is itself shared under CC BY-SA 3.0 (docs/licences.md). PubChem's public-domain table could replace it.
 namespace Squagle.Chemistry;
 
 public static partial class Elements

@@ -207,7 +207,7 @@ public sealed partial class MainWindow : Window
         OpenNotebook();
         Platform.StartupTrace.Mark("notebook");
         Closed += (_, _) => { SaveReport(); CloseNotebook(); Platform.SessionMarker.End(); };
-        App.Recovered += message => DispatcherQueue.TryEnqueue(() => ShowNotice("Something went wrong and was skipped. Your notes are saved. Details in crash.log"));
+        App.Recovered += message => DispatcherQueue.TryEnqueue(() => ShowNotice("Something went wrong and was skipped. Your notes are saved. To tell us, open Settings, Help and about, Send report."));
         StartReports();
         // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
         if (Environment.GetCommandLineArgs().Contains("--sample-blocks") && !Surface.Document.Strokes.Any(s => s.IsBlock))

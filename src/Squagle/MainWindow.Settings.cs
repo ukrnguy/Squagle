@@ -345,6 +345,7 @@ public sealed partial class MainWindow
                 ("Open test reports", () => OpenFolder(Squagle.Diagnostics.TestReports.DefaultFolder())),
                 ("Open notebooks folder", () => OpenFolder(_library?.Folder ?? NotebookPaths.DefaultFolder())))),
         });
+        rows.AddRange(HelpRows());
         return rows;
     }
 

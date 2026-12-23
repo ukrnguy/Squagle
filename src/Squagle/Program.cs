@@ -37,7 +37,7 @@ public static class Program
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(p =>
         {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+            var context = new Platform.QuietWaitContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
             _ = new App();
         });

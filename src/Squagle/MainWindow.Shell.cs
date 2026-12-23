@@ -198,6 +198,7 @@ public sealed partial class MainWindow
         new(CommandGroup.View, "Full screen", "F11", ToggleFullScreen),
         new(CommandGroup.View, "Settings", "Ctrl ,", () => _ = OpenSettingsAsync(), "preferences options"),
         new(CommandGroup.View, "Test panel", "F12", () => _diagToggle.IsChecked = _diagToggle.IsChecked != true, "diagnostics report"),
+        new(CommandGroup.View, "Send report", "", () => _ = SendReportAsync(), "problem bug crash help support"),
         new(CommandGroup.View, "Show the tour (Help)", "", () => ShowTour(), "help gestures tutorial"),
     ];
 
