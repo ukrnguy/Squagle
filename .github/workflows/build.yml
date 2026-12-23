@@ -140,6 +140,30 @@ jobs:
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 
+      - name: First start on a clean profile opens the example
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:LOCALAPPDATA 'Squagle'
+          $home1 = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks'
+          Move-Item $home1 "$home1-smoke"
+          Remove-Item (Join-Path $data 'settings.json'), (Join-Path $data 'session.json') -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          Start-Sleep -Seconds 12
+          $crash = Join-Path $data 'crash.log'
+          if ($p.HasExited) { if (Test-Path $crash) { Get-Content $crash }; throw "Squagle exited on a clean first start ($($p.ExitCode))" }
+          foreach ($name in 'Example.sqn', 'My notebook.sqn') {
+            if (-not (Test-Path (Join-Path $home1 $name))) { if (Test-Path $crash) { Get-Content $crash }; throw "A clean first start did not make $name" }
+          }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots/example.png")
+          Stop-Process -Id $p.Id
+          Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
+
       # The formula models (118 MB + 120 MB for MFR 1.5, compared in the self-test) are cached between runs, keyed on its pinned revision.
       - name: Cache formula model
         if: matrix.platform == 'x64'

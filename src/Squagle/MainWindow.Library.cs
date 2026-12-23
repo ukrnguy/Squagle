@@ -87,7 +87,7 @@ public sealed partial class MainWindow
                 _tabs.Add(new Tab(store, info.Id) { Title = info.Title, Thumb = store.LoadThumbnail(info.Id) });
         }
         int active = Math.Clamp(session.Active, 0, Math.Max(0, _tabs.Count - 1));
-        if (_tabs.Count == 0)
+        if (_tabs.Count == 0 && !OpenExampleOnFirstStart())
         {
             var notebooks = _library.Notebooks();
             var store = notebooks.FirstOrDefault(n => string.Equals(n.FilePath, System.IO.Path.GetFullPath(NotebookPaths.DefaultNotebook()), StringComparison.OrdinalIgnoreCase))
@@ -700,6 +700,7 @@ public sealed partial class MainWindow
             }
             nbMenu.Items.Add(colours);
             nbMenu.Items.Add(ShelfMenu(nb));
+            AddDeleteExample(nbMenu, nb);
             _libraryList.Children.Add(LibraryRow(nb.NotebookTitle, null, 0, spine, true, false, null, nbMenu));
 
             var sections = nb.Sections();

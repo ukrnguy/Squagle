@@ -266,3 +266,12 @@ Only when Documents is in OneDrive. Do it after the first start of this version.
 2. `%LOCALAPPDATA%\Squagle` holds `Notebooks-moved`, and Backups\Before updates holds a copy from today.
 3. Close and start Squagle again: no notice, and a line written before closing is still there.
 4. Settings > Help and about shows the new folder, and Open notebooks folder opens it.
+
+## First run and Send report: device test
+
+1. On a PC (or Windows account) that never had Squagle: it opens on "Beam with a centre load" in a notebook called
+   Example, with an empty My notebook in the next tab. Press T, tap the sums, change P: the answers follow.
+2. Home, hold or right-click the Example cover, Delete the example. It is in the Recycle Bin, and it doesn't come
+   back after a restart. Your own notebooks have no such menu line.
+3. Settings, Help and about: Privacy and Licences open and scroll, with no internet needed.
+4. Send report shows the text first. Check that your name, folders and notebook names are not in it, then Copy it.
