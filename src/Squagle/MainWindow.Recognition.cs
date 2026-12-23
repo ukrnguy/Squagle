@@ -53,8 +53,7 @@ public sealed partial class MainWindow
     private async Task<FormulaRecognizer?> GetFormulaRecognizerAsync(bool ask)
     {
         if (_formula is not null) return _formula;
-        var spec = FormulaModel.ByName(_settings.FormulaModel);
-        string dir = spec.Directory;
+        var (spec, dir) = FormulaModel.Locate(_settings.FormulaModel, AppContext.BaseDirectory);
         if (!FormulaModel.IsInstalled(dir))
         {
             if (ask && !await ConfirmModelDownloadAsync()) return null;

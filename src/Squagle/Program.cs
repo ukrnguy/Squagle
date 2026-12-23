@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+#if !STORE
 using Velopack;
+#endif
 
 namespace Squagle;
 
@@ -18,6 +20,7 @@ public static class Program
     public static int Main(string[] args)
     {
         Platform.StartupTrace.Mark("runtime");
+#if !STORE
         try
         {
             VelopackApp.Build().Run();
@@ -26,6 +29,7 @@ public static class Program
         {
             App.LogCrash("installer hooks", ex);
         }
+#endif
 
         Platform.SessionMarker.Begin(typeof(Program).Assembly.GetName().Version?.ToString() ?? "?");
         Platform.StartupTrace.Mark("installer check");

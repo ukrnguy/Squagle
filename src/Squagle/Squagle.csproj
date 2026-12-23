@@ -12,7 +12,7 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <!-- Unpackaged + self-contained: press F5 (or double-click Squagle.exe) with nothing else to install. -->
-    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsPackageType Condition="'$(Store)' != 'true'">None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
@@ -21,6 +21,18 @@
     <Version>0.17.0</Version>
     <!-- Program.cs is the entry point, so the installer (Velopack) can run its hooks before XAML starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <!-- -p:Store=true builds the Microsoft Store package: MSIX, unsigned (the Store signs it), no Velopack. -->
+  <PropertyGroup Condition="'$(Store)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE</DefineConstants>
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxBundle>Never</AppxBundle>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -32,7 +44,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
-    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Condition="'$(Store)' != 'true'" Include="Velopack" Version="1.2.161" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
 
@@ -43,6 +55,13 @@
     <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\osifont-lgpl3fe.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\osifont-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Store)' == 'true'">
+    <AppxManifest Include="Package.appxmanifest" SubType="Designer" />
+    <Content Include="Assets\Store\*.png" />
+    <!-- The formula model, put here by the store job in build.yml, so the Store app never downloads it. -->
+    <Content Include="Models\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -50,7 +50,9 @@ public sealed partial class MainWindow
             once.Stop();
             _ = RunBackupsAsync(force: false, quiet: true);
             // The update check waits too: it never competes with opening the page.
+#if !STORE
             if (_settings.CheckForUpdates) _ = CheckForUpdatesAsync(quiet: true);
+#endif
         };
         once.Start();
         var args = Environment.GetCommandLineArgs();
@@ -515,6 +517,7 @@ public sealed partial class MainWindow
         ApplyFormulaSettings();
     }
 
+#if !STORE // the Store updates its own copy
     // ---------------------------------------------------------------- updates
 
     /// <summary>The token is stored encrypted for this Windows user (DPAPI), never in plain text.</summary>
@@ -576,4 +579,5 @@ public sealed partial class MainWindow
             if (!quiet) ShowNotice("Couldn't check for updates. If the repository is private, add a token in Settings.");
         }
     }
+#endif
 }

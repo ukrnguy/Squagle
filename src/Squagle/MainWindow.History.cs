@@ -149,19 +149,40 @@ public sealed partial class MainWindow
                 Surface.Diagnostics.Log($"Restored {restored} notebook(s) from a backup; the replaced files are in Backups\\Replaced");
                 _startNotice = $"Restored {restored} notebook{(restored == 1 ? "" : "s")}. The files it replaced are kept in Backups\\Replaced.";
             }
+            bool copied = false;
             if (settings.LastRunVersion != AppVersion)
             {
                 // Also when no version was recorded yet (the first start of v0.14, which began recording it).
                 var copy = plan.CopyBeforeUpdate(library, AppVersion, DateTime.Now);
-                if (copy is not null) Surface.Diagnostics.Log($"Copied the library before this update to {copy}");
+                copied = copy is not null;
+                if (copied) Surface.Diagnostics.Log($"Copied the library before this update to {copy}");
                 (settings with { LastRunVersion = AppVersion }).Save(AppSettings.DefaultPath());
             }
+            MoveNotebooksHome(plan, copied);
         }
         catch (Exception ex)
         {
             Surface.Diagnostics.Log("Backup before update failed: " + ex.Message);
             App.LogCrash("backup before update", ex);
         }
+    }
+
+    /// <summary>Once, when Documents is in OneDrive: live notebooks move out of AppData, which a Store uninstall deletes.</summary>
+    private void MoveNotebooksHome(Backups plan, bool copied)
+    {
+        var folders = UserFolders.Current();
+        var move = new NotebookMove(folders, AppSettings.DefaultPath(), NotebookPaths.SessionFile(), AppVersion);
+        var result = move.Run(old =>
+        {
+            if (!copied) plan.CopyBeforeUpdate(old, AppVersion, DateTime.Now);
+        });
+        NotebookPaths.Refresh();
+        if (result != MoveResult.NotNeeded) Surface.Diagnostics.Log($"Notebook move to {folders.ProfileHome}: {result}");
+        if (move.Error is { } error) App.LogCrash("notebook move", error);
+        if (result == MoveResult.Moved)
+            _startNotice = $"Your notebooks now live in {folders.ProfileHome}. The old folder is kept as Notebooks-moved.";
+        else if (result == MoveResult.Failed)
+            _startNotice = "Squagle couldn't move your notebooks to a safer folder, so they stay where they were. It tries again after the next update.";
     }
 
     private string? _startNotice;

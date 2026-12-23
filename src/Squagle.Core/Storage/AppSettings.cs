@@ -13,6 +13,13 @@ public sealed record AppSettings
     public PaperSize NewPageSize { get; init; } = PaperSize.Letter;
     public PageTemplate NewPageTemplate { get; init; } = PageTemplate.None;
 
+    /// <summary>Where the live notebooks are; null means <see cref="NotebookPaths.Choose"/> decides.</summary>
+    public string? NotebookFolder { get; init; }
+    /// <summary>Set while <see cref="NotebookMove"/> is copying from this folder, so an interrupted move can finish.</summary>
+    public string? MoveFrom { get; init; }
+    /// <summary>The app version whose move failed; it isn't tried again until the next version.</summary>
+    public string? MoveFailedIn { get; init; }
+
     /// <summary>Null means <see cref="Backups.DefaultFolder"/>.</summary>
     public string? BackupFolder { get; init; }
     public int KeepDailyBackups { get; init; } = 14;
