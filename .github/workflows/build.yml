@@ -175,6 +175,20 @@ jobs:
           Stop-Process -Id $p.Id
           Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
 
+      # About 1 start in 3 used to crash here (XAML reentrancy, see Platform/QuietWaitContext.cs).
+      - name: Ten starts in a row
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          for ($n = 1; $n -le 10; $n++) {
+            $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) { throw "Start $n of 10 crashed (exit code $($p.ExitCode))" }
+            Stop-Process -Id $p.Id
+            Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
+          }
+          "10 of 10 starts stayed up"
+
       # The formula models (118 MB + 120 MB for MFR 1.5, compared in the self-test) are cached between runs, keyed on its pinned revision.
       - name: Cache formula model
         if: matrix.platform == 'x64'
