@@ -164,6 +164,17 @@ jobs:
           if ($result -notmatch '^OK') { throw "The moving scenes did not work" }
           Stop-Process -Id $p3.Id
           Wait-Process -Id $p3.Id -Timeout 15 -ErrorAction SilentlyContinue
+          # A page with drafting lettering used to crash while opening its font in the first frame (see Rendering/SheetFont.cs).
+          for ($n = 1; $n -le 5; $n++) {
+            $p4 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+            Start-Sleep -Seconds 5
+            if ($p4.HasExited) { throw "Start $n of 5 with scenes on the page crashed (exit code $($p4.ExitCode))" }
+            Stop-Process -Id $p4.Id
+            Wait-Process -Id $p4.Id -Timeout 15 -ErrorAction SilentlyContinue
+          }
+          $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'drawing a frame|sheet font' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
+          "5 of 5 starts with scenes stayed up"
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 

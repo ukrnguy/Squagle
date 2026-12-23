@@ -57,7 +57,7 @@ public sealed partial class InkSurface
         const float g = PageGeometry.GridSpacing;
         var used = InkDocument.Union(Document.Strokes);
         var at = Snapping.ToGrid(new Vector2(used.X, used.Bottom + 4 * g), _settings);
-        SetView(new ViewState(240 - at.X, 130 - at.Y, 1, 0), settled: true);
+        SetView(new ViewState(80 - at.X, 60 - at.Y, 1, 0), settled: true);
         PlaceScene(SceneKind.Beam, at);
         PlaceScene(SceneKind.Spring, at + new Vector2(0, 15 * g));
         PlaceScene(SceneKind.Cantilever, at + new Vector2(21 * g, 0));

@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         {
             wait.Stop();
             string result;
+            _diagToggle.IsChecked = false; // the test panel would cover the scenes
             try { result = Surface.RunSceneTest(); }
             catch (Exception ex) { result = "FAILED " + ex; }
             File.WriteAllText(args[at + 1], result);

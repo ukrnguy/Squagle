@@ -487,25 +487,9 @@ public sealed partial class InkSurface
         Letter(ds, "Put back", p.PutBack.Center, ChipText, 0.8f * u);
     }
 
-    private static string _letterFont = PaperRenderer.IsoFont;
-    private static readonly Dictionary<(string, float), CanvasTextFormat> LetterFormats = new();
-
     /// <summary>Drafting lettering centred on a point, sized in page units so it zooms with the sheet.</summary>
-    private static void Letter(CanvasDrawingSession ds, string text, Vector2 at, Color color, float size)
-    {
-        // Kept between frames: opening the font file for each word is slow.
-        if (!LetterFormats.TryGetValue((_letterFont, size), out var format)) LetterFormats[(_letterFont, size)] = format = new CanvasTextFormat
-        {
-            FontFamily = _letterFont, FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
-            HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
-        };
-        try { ds.DrawText(text, at, color, format); }
-        catch (Exception) when (_letterFont != "Segoe UI")
-        {
-            _letterFont = "Segoe UI";
-            Letter(ds, text, at, color, size);
-        }
-    }
+    private static void Letter(CanvasDrawingSession ds, string text, Vector2 at, Color color, float size) =>
+        SheetFont.Draw(ds, text, at, color, size, centred: true);
 
     // ------------------------------------------------------------------ CI
 

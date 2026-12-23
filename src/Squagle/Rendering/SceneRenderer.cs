@@ -1,7 +1,6 @@
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
-using Microsoft.Graphics.Canvas.Text;
 using Squagle.Calc;
 using Squagle.Ink;
 using Squagle.Pages;
@@ -23,27 +22,7 @@ internal static class SceneRenderer
     private static readonly CanvasStrokeStyle Round = new() { LineJoin = CanvasLineJoin.Round, StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round };
     private static readonly CanvasStrokeStyle Dashed = new() { DashStyle = CanvasDashStyle.Dash };
 
-    private static CanvasTextFormat? _format;
-
-    /// <summary>The sheet's lettering, or Segoe UI when the font file can't be opened.</summary>
-    private static CanvasTextFormat Format
-    {
-        get
-        {
-            if (_format is not null) return _format;
-            var f = new CanvasTextFormat { FontFamily = PaperRenderer.IsoFont, FontSize = Size, WordWrapping = CanvasWordWrapping.NoWrap };
-            try { using var probe = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), "0", f, 1000, 100); }
-            catch (Exception) { f = new CanvasTextFormat { FontFamily = "Segoe UI", FontSize = Size, WordWrapping = CanvasWordWrapping.NoWrap }; }
-            return _format = f;
-        }
-    }
-
-    private static float Width(string text)
-    {
-        if (text.Length == 0) return 0;
-        using var layout = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), text, Format, 100000, 1000);
-        return (float)layout.LayoutBounds.Width;
-    }
+    private static float Width(string text) => SheetFont.Width(text, Size);
 
     /// <param name="was">The scene before a number was tried: its bend stays as a dashed line, its answers struck through.</param>
     /// <param name="hide">Guess first: the new answers and bend wait for the pen to lift.</param>
@@ -199,15 +178,11 @@ internal static class SceneRenderer
         Text(ds, text, b + 0.3f * G, y, Dimension);
     }
 
-    private static void Middle(CanvasDrawingSession ds, string text, Vector2 at, Color color) => Text(ds, text, at.X - Width(text) / 2, at.Y, color);
+    private static void Middle(CanvasDrawingSession ds, string text, Vector2 at, Color color) => SheetFont.Draw(ds, text, at, color, Size, centred: true);
 
     /// <summary>Text starting at x, centred on a height.</summary>
-    private static void Text(CanvasDrawingSession ds, string text, float x, float middle, Color color)
-    {
-        if (text.Length == 0) return;
-        using var layout = new CanvasTextLayout(ds, text, Format, 100000, 1000);
-        ds.DrawTextLayout(layout, x, middle - (float)layout.LayoutBounds.Height / 2, color);
-    }
+    private static void Text(CanvasDrawingSession ds, string text, float x, float middle, Color color) =>
+        SheetFont.Draw(ds, text, new Vector2(x, middle), color, Size);
 
     /// <summary>Where the numbers written in the scene are, in the order <see cref="NumberTokens.Find"/> lists them.</summary>
     public static IReadOnlyList<RectF> NumberBoxes(SceneContent c, int? only)
