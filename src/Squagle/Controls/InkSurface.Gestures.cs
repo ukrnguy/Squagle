@@ -65,7 +65,7 @@ public sealed partial class InkSurface
         _pendingRing = null;
         _wetPathScreen = 0;
         _holdLast = screen;
-        if (!ShapeSnapping) return;
+        if (!ShapeSnapping && !OverLiveNumber(_view.ToWorld(screen))) return;
         _hold.Start(screen, ClockMs);
         if (_holdTick is null)
         {
@@ -120,7 +120,7 @@ public sealed partial class InkSurface
             HoldAtPenDown(_wet.Points[0].Position);
             return;
         }
-        if (_shading) return;
+        if (_shading || !ShapeSnapping) return;
         if (LooksLikeWriting())
         {
             WritingHoldsIgnored++;
@@ -146,6 +146,8 @@ public sealed partial class InkSurface
         _wet = null;
         _gesture = Gesture.Ignored;
         var picked = PickAt(world);
+        if (picked.Count == 1 && TryHoldNumber(picked[0], world)) return;
+        if (!ShapeSnapping) return;
         if (picked.Count > 0)
         {
             Select(picked);

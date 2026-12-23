@@ -119,7 +119,9 @@ jobs:
           $nb = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks\My notebook.sqn'
           if (-not (Test-Path $nb)) { throw "The notebook file was not created at $nb" }
           "Notebook file: $nb ($((Get-Item $nb).Length) bytes)"
-          $p2 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          # --drag-test slides a number on the sample page, writes the frame times, and leaves it open for the screenshot.
+          $drag = Join-Path $env:RUNNER_TEMP 'drag-test.txt'
+          $p2 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--drag-test', "`"$drag`"" -PassThru
           Start-Sleep -Seconds 12
           if ($p2.HasExited) {
             $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
@@ -128,6 +130,10 @@ jobs:
             throw "Squagle did not reopen its notebook after being killed (exit code $($p2.ExitCode))"
           }
           "Reopened after a kill: OK"
+          if (-not (Test-Path $drag)) { throw "The drag test did not finish" }
+          $result = Get-Content $drag -Raw
+          $result
+          if ($result -notmatch '^OK') { throw "Dragging a number is too slow or did not work" }
           # This screenshot is after the kill and reopen, so the blocks in it were saved and loaded back.
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("screenshots/reopened.png")

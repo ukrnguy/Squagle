@@ -27,7 +27,7 @@ public sealed record MathFigure(IReadOnlyList<MathShape> Shapes, float Width, fl
 /// the app only replays them with Win2D. Runs on any OS, which lets the formula test run in CI.
 /// Not thread-safe: call from one thread.
 /// </summary>
-public static class MathLayout
+public static partial class MathLayout
 {
     /// <summary>Space around the ink of the formula, in DIPs.</summary>
     public const float Padding = 4f;

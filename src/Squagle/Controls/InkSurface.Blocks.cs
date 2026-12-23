@@ -418,8 +418,8 @@ public sealed partial class InkSurface
             {
                 var old = _editing?.Block as CalcContent;
                 float size = old?.FontSize ?? CalcContent.DefaultFontSize;
-                var (w, h) = BlockRenderer.CalcSize(source, size);
-                var errors = Squagle.Calc.Calculator.Run(source).Count(l => l.Error is not null);
+                var (w, h) = BlockRenderer.CalcSize(source, size, EditScope());
+                var errors = Squagle.Calc.Calculator.Run(source, EditScope()).Count(l => l.Error is not null);
                 return (new CalcContent(source, size, w, h),
                     errors == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : $"{errors} line{(errors == 1 ? "" : "s")} can't be worked out yet", errors == 0);
             }
@@ -436,7 +436,7 @@ public sealed partial class InkSurface
             case BlockKind.Plot:
             {
                 var old = _editing?.Block as PlotContent;
-                var spec = Squagle.Calc.PlotSpec.Parse(source);
+                var spec = Squagle.Calc.PlotSpec.Parse(source, EditScope());
                 return (new PlotContent(source, old?.Width ?? PlotContent.DefaultWidth, old?.Height ?? PlotContent.DefaultHeight),
                     spec.Errors.Count == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : spec.Errors[0], spec.Errors.Count == 0);
             }
@@ -508,6 +508,7 @@ public sealed partial class InkSurface
     /// <summary>Saves the open text or formula box as one undo step. Empty text removes the block.</summary>
     public void CommitEdit()
     {
+        KeepLive();
         if (_editor is null || _committing) return;
         _committing = true;
         try
@@ -730,7 +731,7 @@ public sealed partial class InkSurface
         string calcSrc = "P = 2000\nL = 1.5\nE = 200e9\nI = 8.33e-6\ndelta = P L^3 / (3 E I)\nsin(30 deg)";
         var (cw, ch) = BlockRenderer.CalcSize(calcSrc, CalcContent.DefaultFontSize);
         var calc = Stroke.CreateBlock(new CalcContent(calcSrc, CalcContent.DefaultFontSize, cw, ch), at + new Vector2(width + 60, 0), 0xFFEDEBE6);
-        var plot = Stroke.CreateBlock(new PlotContent("y = sin(x)\ny = x^2 / 8 - 1\nx = -2pi .. 2pi", PlotContent.DefaultWidth, PlotContent.DefaultHeight),
+        var plot = Stroke.CreateBlock(new PlotContent("y = sin(x)\ny = P x^2 / 16000 - 1\nx = -2pi .. 2pi", PlotContent.DefaultWidth, PlotContent.DefaultHeight),
             at + new Vector2(width + 60, ch + 30), 0xFFEDEBE6);
         string py = "import math\n\n# deflection along the beam\nfor x in (0.5, 1.0, 1.5):\n    print(f\"x = {x} m: {2000 * x**2 / 6:.1f}\")";
         var (pw, ph) = BlockRenderer.CodeSize(py, "", CodeContent.DefaultFontSize);

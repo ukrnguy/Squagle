@@ -64,6 +64,10 @@ public sealed record AppSettings
     public int ScratchOutCap { get; init; } = 25;
     /// <summary>A closed loop drawn around ink offers to select it.</summary>
     public bool LoopSelect { get; init; } = true;
+    /// <summary>Holding a number in a calculation or formula lets it slide, and its answers follow.</summary>
+    public bool DragNumbers { get; init; } = true;
+    /// <summary>While a number slides, the answers stay hidden until the pen lifts.</summary>
+    public bool GuessFirst { get; init; }
     /// <summary>A hold that finds no clean shape offers likely shapes in a ring.</summary>
     public bool SuggestionRing { get; init; } = true;
     /// <summary>When the canvas crosshair shows (v0.16): never while writing; by default only for precise work.</summary>

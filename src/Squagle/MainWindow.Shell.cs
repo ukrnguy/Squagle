@@ -190,6 +190,7 @@ public sealed partial class MainWindow
         new(CommandGroup.Precision, "Snap to grid on or off", "S", () => _snapToggle.IsChecked = _snapToggle.IsChecked != true, "snapping"),
         new(CommandGroup.Precision, "Ortho: rotate in 15° steps", "F8", () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true, "angle rotation"),
         new(CommandGroup.Precision, "Measurements on or off", "D", () => _measureToggle.IsChecked = _measureToggle.IsChecked != true, "dimensions sizes length"),
+        new(CommandGroup.Precision, "Change a number", "N", ChangeNumber, "drag slide live answers what if"),
         // View: where you are and how the window looks.
         new(CommandGroup.View, "Home", "Ctrl H", ToggleHome, "recent notebooks"),
         new(CommandGroup.View, "Library: notebooks, sections, pages", "Ctrl L", ToggleLibrary, "notebook section"),

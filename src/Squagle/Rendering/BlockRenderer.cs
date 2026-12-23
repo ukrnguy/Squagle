@@ -19,7 +19,7 @@ namespace Squagle.Rendering;
 /// block's frame). Pictures load in the background: until then a placeholder is drawn and
 /// <see cref="PictureLoaded"/> asks the surface to redraw that area.
 /// </summary>
-internal static class BlockRenderer
+internal static partial class BlockRenderer
 {
     public const string FontFamily = "Segoe UI";
     private static readonly Color ErrorColor = Color.FromArgb(255, 0xFF, 0x4D, 0x5E);
@@ -97,10 +97,10 @@ internal static class BlockRenderer
                     DrawPdfPage(ds, pp);
                     break;
                 case CalcContent k:
-                    DrawCalc(ds, k, s.Color.ToColor());
+                    DrawCalc(ds, k, s.Color.ToColor(), new CalcLook(Calculator.Run(k.Source, CalcScope?.Invoke(s) ?? new Calculator())));
                     break;
                 case PlotContent pl:
-                    DrawPlot(ds, pl, s.Color.ToColor());
+                    DrawPlot(ds, pl, s.Color.ToColor(), PlotSpec.Parse(pl.Source, CalcScope?.Invoke(s)));
                     break;
                 case CodeContent cd:
                     DrawCode(ds, cd);
@@ -137,12 +137,12 @@ internal static class BlockRenderer
     /// The calculator a block starts from: what the blocks above it on the page defined (v0.17). The surface sets
     /// it; without it a block stands alone.
     /// </summary>
-    public static Func<CalcContent, Calculator>? CalcScope { get; set; }
+    public static Func<Stroke, Calculator>? CalcScope { get; set; }
 
     /// <summary>Size of a calculation block: inputs on the left, answers lined up on the right.</summary>
-    public static (float Width, float Height) CalcSize(string source, float fontSize)
+    public static (float Width, float Height) CalcSize(string source, float fontSize, Calculator? scope = null)
     {
-        var lines = Calculator.Run(source);
+        var lines = Calculator.Run(source, scope ?? new Calculator());
         using var format = CalcFormat(fontSize);
         float inputW = lines.Max(l => TextWidth(l.Input.TrimEnd(), format));
         float resultW = lines.Max(l => TextWidth(CalcRight(l), format));
@@ -152,18 +152,19 @@ internal static class BlockRenderer
 
     private static string CalcRight(CalcLine l) => l.Result is not null ? "= " + l.Result : l.Error is not null ? "⚠ " + l.Error : "";
 
-    private static void DrawCalc(CanvasDrawingSession ds, CalcContent k, Color color)
+    private static void DrawCalc(CanvasDrawingSession ds, CalcContent k, Color color, CalcLook look)
     {
-        var lines = Calculator.Run(k.Source, CalcScope?.Invoke(k) ?? new Calculator());
+        var lines = look.Lines;
         using var format = CalcFormat(k.FontSize);
         using var small = CalcFormat(k.FontSize * 0.8f);
         float lineH = k.FontSize * 1.45f;
         for (int i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
-            float y = i * lineH;
+            float y = i * lineH + (i > look.GapAfter ? look.Gap : 0);
             bool note = l.Input.TrimStart().StartsWith('#');
             ds.DrawText(l.Input.TrimEnd(), 0, y, note ? NoteColor : color, format);
+            if (look.Was is not null && DrawChangedAnswer(ds, k, look, i, y, format)) continue;
             if (l.Result is not null)
             {
                 string r = "= " + l.Result;
@@ -322,10 +323,15 @@ internal static class BlockRenderer
         Color.FromArgb(255, 0xFF, 0xC8, 0x3D), Color.FromArgb(255, 0xFF, 0x4D, 0x5E), Color.FromArgb(255, 0xC0, 0x8B, 0xF0),
     ];
 
-    private static void DrawPlot(CanvasDrawingSession ds, PlotContent p, Color color)
+    private static void DrawPlot(CanvasDrawingSession ds, PlotContent p, Color color, PlotSpec spec, PlotSpec? was = null, bool hide = false)
     {
-        var spec = PlotSpec.Parse(p.Source);
         var (ymin, ymax) = spec.YRange();
+        if (was is not null)
+        {
+            // Room for both, so the curve is seen to move and not the axis.
+            var (a, b) = was.YRange();
+            (ymin, ymax) = hide ? (a, b) : (Math.Min(a, ymin), Math.Max(b, ymax));
+        }
         const float left = 40, bottom = 22, top = 6, right = 8;
         float w = MathF.Max(20, p.Width - left - right), h = MathF.Max(20, p.Height - top - bottom);
         float X(double x) => left + (float)((x - spec.XMin) / (spec.XMax - spec.XMin) * w);
@@ -353,18 +359,23 @@ internal static class BlockRenderer
         ds.DrawRectangle(left, top, w, h, grid, 0.8f);
 
         using var clip = ds.CreateLayer(1f, new Windows.Foundation.Rect(left, top, w, h));
-        for (int i = 0; i < spec.Curves.Count; i++)
+        if (was is not null) Curves(was, Dashed, faint: true);
+        if (!hide) Curves(spec, Round, faint: false);
+        void Curves(PlotSpec from, CanvasStrokeStyle style, bool faint)
         {
-            var c = CurveColors[i % CurveColors.Length];
-            foreach (var run in spec.Sample(spec.Curves[i], (int)Math.Clamp(w * 1.5f, 100, 1200), ymin, ymax))
+            for (int i = 0; i < from.Curves.Count; i++)
             {
-                if (run.Count < 2) continue;
-                using var builder = new CanvasPathBuilder(ds);
-                builder.BeginFigure(X(run[0].X), Y(run[0].Y));
-                for (int j = 1; j < run.Count; j++) builder.AddLine(X(run[j].X), Y(run[j].Y));
-                builder.EndFigure(CanvasFigureLoop.Open);
-                using var geo = CanvasGeometry.CreatePath(builder);
-                ds.DrawGeometry(geo, c, 1.8f, new CanvasStrokeStyle { LineJoin = CanvasLineJoin.Round });
+                var c = faint ? NoteColor : CurveColors[i % CurveColors.Length];
+                foreach (var run in from.Sample(from.Curves[i], (int)Math.Clamp(w * 1.5f, 100, 1200), ymin, ymax))
+                {
+                    if (run.Count < 2) continue;
+                    using var builder = new CanvasPathBuilder(ds);
+                    builder.BeginFigure(X(run[0].X), Y(run[0].Y));
+                    for (int j = 1; j < run.Count; j++) builder.AddLine(X(run[j].X), Y(run[j].Y));
+                    builder.EndFigure(CanvasFigureLoop.Open);
+                    using var geo = CanvasGeometry.CreatePath(builder);
+                    ds.DrawGeometry(geo, c, faint ? 1.2f : 1.8f, style);
+                }
             }
         }
         float ly = top + 4;
