@@ -35,6 +35,9 @@ public static class Program
         Platform.StartupTrace.Mark("installer check");
         XamlCheckProcessRequirements();
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // Before there is any UI: opening the font lets window messages in (see SheetFont).
+        Rendering.SheetFont.Open();
+        Platform.StartupTrace.Mark("sheet font");
         Application.Start(p =>
         {
             var context = new Platform.QuietWaitContext(DispatcherQueue.GetForCurrentThread());

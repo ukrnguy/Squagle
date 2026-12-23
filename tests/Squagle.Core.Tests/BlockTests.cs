@@ -17,6 +17,18 @@ public sealed class BlockTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
+    [Fact]
+    public void Formulas_lay_out_from_several_threads()
+    {
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 1000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            string latex = Formulas[i % Formulas.Length];
+            if (MathLayout.Layout(latex, 24) is { Ok: false } f) bad.Add(latex + ": " + f.Error);
+        });
+        Assert.Empty(bad);
+    }
+
     /// <summary>M3 finish test: 50 formulas an engineering student writes, all laid out without error.</summary>
     public static readonly string[] Formulas =
     [

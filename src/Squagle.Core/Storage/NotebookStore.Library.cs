@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Squagle.Ink;
+using Squagle.Calc;
 using Squagle.Pages;
 
 namespace Squagle.Storage;
@@ -315,6 +316,7 @@ public sealed partial class NotebookStore
         MathContent m => m.Latex,
         CalcContent k => k.Source,
         PlotContent pl => pl.Source,
+        SceneContent sc => Scenes.Title(sc.Scene) + "\n" + sc.Source,
         CodeContent cd => cd.Source,
         _ => null,
     };

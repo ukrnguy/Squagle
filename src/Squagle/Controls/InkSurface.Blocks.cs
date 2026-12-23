@@ -104,7 +104,7 @@ public sealed partial class InkSurface
         for (int i = Document.Strokes.Count - 1; i >= 0; i--)
         {
             var s = Document.Strokes[i];
-            if (s.Block is TextContent or MathContent or CalcContent or PlotContent or CodeContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
+            if (s.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or CodeContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
             {
                 BeginEdit(s);
                 return;
@@ -161,18 +161,21 @@ public sealed partial class InkSurface
             case PlotContent pl:
                 OpenPanelEditor(block, block.Points[0].Position, BlockKind.Plot, pl.Source);
                 break;
+            case SceneContent sc:
+                OpenPanelEditor(block, block.Points[0].Position, BlockKind.Scene, sc.Source);
+                break;
             case CodeContent cd:
                 OpenPanelEditor(block, block.Points[0].Position, BlockKind.Code, cd.Source);
                 break;
         }
     }
 
-    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent or CodeContent;
+    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or CodeContent;
 
     /// <summary>Edits the one selected text or formula block (the selection bar's Edit button).</summary>
     public bool EditSelection()
     {
-        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent or CodeContent)) return false;
+        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent or SceneContent or CodeContent)) return false;
         BeginEdit(_selection[0]);
         return true;
     }
@@ -270,6 +273,7 @@ public sealed partial class InkSurface
         {
             BlockKind.Code => "Code: Python, MATLAB or C\nTab indents  ·  Ctrl+Enter places",
             BlockKind.Calc => "One line each, e.g.\nL = 1.5\nF = 2000\nM = F L",
+            BlockKind.Scene => "One number each, e.g.\nP = 10 kN\nNames left out come from the page",
             BlockKind.Plot => "Curves and ranges, e.g.\ny = x^2 / 4\nx = -5 .. 5",
             _ => @"LaTeX, e.g. \frac{a}{b}",
         };
@@ -440,6 +444,12 @@ public sealed partial class InkSurface
                 return (new PlotContent(source, old?.Width ?? PlotContent.DefaultWidth, old?.Height ?? PlotContent.DefaultHeight),
                     spec.Errors.Count == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : spec.Errors[0], spec.Errors.Count == 0);
             }
+            case BlockKind.Scene:
+            {
+                var scene = (SceneContent)_editing!.Block!;
+                string? note = Squagle.Calc.Scenes.Work(scene.Scene, source, EditScope()).Note;
+                return (SceneContent.Of(scene.Scene, source), note ?? "Ctrl+Enter to place  ·  Esc to cancel", note is null);
+            }
             default:
             {
                 float size = (_editing?.Block as MathContent)?.FontSize ?? MathContent.DefaultFontSize;
@@ -475,7 +485,7 @@ public sealed partial class InkSurface
             if (_editKind != BlockKind.Text) CancelEdit(); else CommitEdit();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot or BlockKind.Code &&
+        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot or BlockKind.Scene or BlockKind.Code &&
                  Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
         {
             CommitEdit();
@@ -569,6 +579,7 @@ public sealed partial class InkSurface
         (MathContent x, MathContent y) => x.Latex == y.Latex,
         (CalcContent x, CalcContent y) => x.Source == y.Source,
         (PlotContent x, PlotContent y) => x.Source == y.Source,
+        (SceneContent x, SceneContent y) => x.Source == y.Source,
         (CodeContent x, CodeContent y) => x.Source == y.Source && x.Language == y.Language,
         _ => false,
     };

@@ -79,7 +79,7 @@ public sealed partial class InkSurface
     /// <summary>The number of a block under a page position, or -1.</summary>
     private int NumberAt(Stroke block, Vector2 world)
     {
-        if (!DragNumbers || block.Block is not (CalcContent or MathContent)) return -1;
+        if (!DragNumbers || block.Block is not (CalcContent or MathContent or SceneContent)) return -1;
         int id = SheetId(block);
         if (id < 0 || Sheet.Tokens(id).Count == 0 || !Matrix3x2.Invert(block.BlockToWorld, out var toBlock)) return -1;
         var at = Vector2.Transform(world, toBlock);
@@ -94,7 +94,7 @@ public sealed partial class InkSurface
             if (!boxes[i].Inflate(slop).Contains(at) || d >= nearest) continue;
             (best, nearest) = (i, d);
         }
-        return best;
+        return best < 0 ? SceneLoadAt(block, at) : best;
     }
 
     private int SheetId(Stroke block)
@@ -196,6 +196,7 @@ public sealed partial class InkSurface
                 return k with { Source = source, Width = MathF.Max(w, k.Width), Height = h };
             }
             case CalcContent k: return k with { Source = source };
+            case SceneContent sc: return sc with { Source = source };
             default: return live.Block.Block!;
         }
     }
@@ -304,8 +305,9 @@ public sealed partial class InkSurface
         bool HasNumber(int i) => sheet.Tokens(i).Count > 0 && BlockRenderer.NumberBoxes(_sheetStrokes[i].Block!).Count == sheet.Tokens(i).Count;
         var ids = Enumerable.Range(0, _sheetStrokes.Count).Where(i => _selection.Count > 0
             ? _selectionSet.Contains(_sheetStrokes[i]) : _sheetStrokes[i].Bounds.Intersects(view));
+        if (NewSceneId() is var made and >= 0 && _selection.Count == 0) ids = ids.Prepend(made);
         int id = ids.Where(HasNumber).DefaultIfEmpty(-1).First();
-        if (id < 0) return "No calculation or formula with a number here";
+        if (id < 0) return "No calculation, formula or scene with a number here";
         OpenLive(_sheetStrokes[id], 0);
         Focus(FocusState.Programmatic);
         SayNumber();
@@ -358,8 +360,9 @@ public sealed partial class InkSurface
         if (_live is not { } live) return;
         string unit = Sheet.Tokens(live.Id)[live.Token].Unit is { } u ? " " + u : "";
         var answers = live.Change!.Results.Where(r => r.Value.Lines is not null).SelectMany(r => r.Value.Lines!
-            .Where((l, i) => l.Result is not null && l.Result != Sheet.Lines(r.Key)[i].Result)).Take(3)
-            .Select(l => l.Input.Split('=')[0].Trim() + " is " + l.Result);
+            .Where((l, i) => l.Result is not null && l.Result != Sheet.Lines(r.Key)[i].Result)
+            .Select(l => l.Input.Split('=')[0].Trim() + " is " + l.Result))
+            .Concat(SceneAnswersToSay(live)).Take(3);
         Say(live.Drag.Text + unit + ". " + string.Join(", ", answers) + (live.Drag.Changed ? ". Enter keeps it, Escape puts it back" : ". Arrow keys change it"));
     }
 
@@ -484,25 +487,9 @@ public sealed partial class InkSurface
         Letter(ds, "Put back", p.PutBack.Center, ChipText, 0.8f * u);
     }
 
-    private static string _letterFont = PaperRenderer.IsoFont;
-    private static readonly Dictionary<(string, float), CanvasTextFormat> LetterFormats = new();
-
     /// <summary>Drafting lettering centred on a point, sized in page units so it zooms with the sheet.</summary>
-    private static void Letter(CanvasDrawingSession ds, string text, Vector2 at, Color color, float size)
-    {
-        // Kept between frames: opening the font file for each word is slow.
-        if (!LetterFormats.TryGetValue((_letterFont, size), out var format)) LetterFormats[(_letterFont, size)] = format = new CanvasTextFormat
-        {
-            FontFamily = _letterFont, FontSize = size, WordWrapping = CanvasWordWrapping.NoWrap,
-            HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
-        };
-        try { ds.DrawText(text, at, color, format); }
-        catch (Exception) when (_letterFont != "Segoe UI")
-        {
-            _letterFont = "Segoe UI";
-            Letter(ds, text, at, color, size);
-        }
-    }
+    private static void Letter(CanvasDrawingSession ds, string text, Vector2 at, Color color, float size) =>
+        SheetFont.Draw(ds, text, at, color, size, centred: true);
 
     // ------------------------------------------------------------------ CI
 

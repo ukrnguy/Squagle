@@ -61,6 +61,7 @@ public sealed partial class InkSurface
 
     private void Select(IEnumerable<Stroke> strokes)
     {
+        if (_selection.Count == 0) _dims = _motion.Start();
         _selection = strokes.ToList();
         // Editing inside a group (tap a part of a selected group): parts of that group select on their own.
         if (_groupEdit is { } inside && !(_selection.Count > 0 && _selection.All(x => x.GroupId == inside))) _groupEdit = null;
@@ -412,6 +413,8 @@ public sealed partial class InkSurface
     private void DrawSnappedPreview(CanvasDrawingSession ds)
     {
         if (_snapped is null || _wet is null) return;
+        var rest = ds.Transform;
+        ds.Transform = SettleTransform() * rest;
         float pressure = _wet.Points.Average(p => p.Pressure);
         float width = _wet.IsHighlighter ? _wet.Width : Stroke.WidthFor(_wet.Width, false, pressure);
         var color = _wet.Color.ToColor();
@@ -424,6 +427,7 @@ public sealed partial class InkSurface
         {
             InkRenderer.DrawShape(ds, _snapped, color, width);
         }
+        ds.Transform = rest;
         DrawHints(ds);
     }
 

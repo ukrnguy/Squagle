@@ -333,7 +333,8 @@ public sealed partial class MainWindow
         rows.AddRange(new SettingRow[]
         {
             // ---------------------------------------------------------------- Window
-            new("Window", "Motion", "animation effects slide fade", () => SettingToggle("Motion: panels slide and chips fade", null, s.UiEffects, (x, v) => x with { UiEffects = v })),
+            new("Window", "Motion", "animation effects slide fade", () => SettingToggle("Motion: panels slide, shapes settle, answers count up", null, s.UiEffects, (x, v) => x with { UiEffects = v })),
+            new("Window", "Quiet tick", "sound tick click snap answer audio", () => SettingToggle("Quiet tick when a shape snaps or a final answer appears", null, s.TickSound, (x, v) => x with { TickSound = v })),
             new("Window", "Test panel", "diagnostics test panel f12 report", () => SettingToggle("Show the test panel at start (F12)",
                 "Test reports save themselves to Documents\\Squagle\\Test reports every 2 minutes and when Squagle closes.", s.TestPanelAtStart, (x, v) => x with { TestPanelAtStart = v })),
 

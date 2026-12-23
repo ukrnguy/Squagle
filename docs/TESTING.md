@@ -289,3 +289,18 @@ Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P 
 6. Keyboard: N, arrows, Shift+arrows, Tab, Enter, Esc. With Narrator on, the number and answers are read.
 7. Settings > Pen and gestures: "Guess first" shows "?" until you lift; "Drag a number" off makes a hold select again.
 8. Zoom out to 40% and slide: Keep and Put back are still easy to hit.
+
+## Moving scenes and motion: device test
+
+1. Insert > Moving scene shows three pictures. Pick the beam: it lands on the grid, drawn like the sheet.
+2. Hold the 10 of `P = 10 kN` and slide: the beam bends more, the old bend stays dashed, RA, RB and M max follow. Hold the
+   load arrow itself: the same number slides. Keep, then Undo once.
+3. Cantilever and mass on a spring: the same. Hold the hanging mass and slide.
+4. Tap a scene with the Text tool, delete the E and I lines, Ctrl+Enter: "needs E and I", and the beam still draws. Write
+   `E = 70 GPa` and `I = 8.33e-6 m^4` in a calculation above it: the scene picks them up.
+5. Keyboard: Ctrl+K, "cantilever", Enter, then N, Tab to the load, arrows, Enter. With Narrator on, the answers are read.
+6. Draw a rough circle and hold: the shape settles. Place `P = 6 kN`, `L = 4 m`, `M = P L`: the answers count up and a green
+   line closes under M. Start writing at once: nothing lags and nothing moves.
+7. Settings > Window: Motion off (or animation effects off in Windows) and all of that appears at once. Quiet tick on:
+   a soft tick on a snap and on a final answer.
+8. Close and reopen the notebook, and export the page as PDF: the scenes are there.

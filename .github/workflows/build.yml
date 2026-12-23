@@ -143,6 +143,38 @@ jobs:
           if ($result -notmatch '^OK') { throw "Dragging a number is too slow or did not work" }
           Stop-Process -Id $p2.Id
           Wait-Process -Id $p2.Id -Timeout 15 -ErrorAction SilentlyContinue
+          # --scene-test puts the three moving scenes on the page, tries another load on one, and leaves them for the screenshot.
+          $scene = Join-Path $env:RUNNER_TEMP 'scene-test.txt'
+          $p3 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--scene-test', "`"$scene`"" -PassThru
+          Start-Sleep -Seconds 12
+          if ($p3.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            throw "Squagle closed during the scene test (exit code $($p3.ExitCode))"
+          }
+          if (-not (Test-Path $scene)) { throw "The scene test did not finish" }
+          $result = Get-Content $scene -Raw
+          $result
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("screenshots/scenes.png")
+          "SCENES-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/scenes.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "SCENES-BASE64-END"
+          if ($result -notmatch '^OK') { throw "The moving scenes did not work" }
+          Stop-Process -Id $p3.Id
+          Wait-Process -Id $p3.Id -Timeout 15 -ErrorAction SilentlyContinue
+          # A page with drafting lettering used to crash while opening its font in the first frame (see Rendering/SheetFont.cs).
+          for ($n = 1; $n -le 5; $n++) {
+            $p4 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+            Start-Sleep -Seconds 5
+            if ($p4.HasExited) { throw "Start $n of 5 with scenes on the page crashed (exit code $($p4.ExitCode))" }
+            Stop-Process -Id $p4.Id
+            Wait-Process -Id $p4.Id -Timeout 15 -ErrorAction SilentlyContinue
+          }
+          $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
+          "5 of 5 starts with scenes stayed up"
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 

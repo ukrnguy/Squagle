@@ -36,6 +36,14 @@ public static partial class MathLayout
 
     public static MathFigure Layout(string latex, float fontSize)
     {
+        // CSharpMath keeps shared tables that two threads must not fill at once.
+        lock (OneAtATime) return LayOut(latex, fontSize);
+    }
+
+    private static readonly Lock OneAtATime = new();
+
+    private static MathFigure LayOut(string latex, float fontSize)
+    {
         if (string.IsNullOrWhiteSpace(latex)) return new MathFigure(Array.Empty<MathShape>(), 0, 0, "Empty formula");
         var painter = SharedPainter;
         painter.FontSize = fontSize;

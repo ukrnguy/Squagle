@@ -24,29 +24,8 @@ public static class PaperRenderer
     private static readonly Color TemplateLine = Color.FromArgb(255, 0x45, 0x42, 0x3D);
     private static readonly Color TemplateLabel = Color.FromArgb(255, 0x76, 0x72, 0x6C);
     private static readonly CanvasTextFormat LabelFormat = new() { FontFamily = "Segoe UI", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-    /// <summary>ISO 3098 drafting lettering (osifont, LGPL with font exception), only on the sheet.</summary>
-    /// <remarks>The app is unpackaged, so the font is named by its file path; Segoe UI stands in if it can't load.</remarks>
-    public static readonly string IsoFont =
-        Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "osifont-lgpl3fe.ttf") + "#osifont";
-    private static CanvasTextFormat ZoneFormat = new()
-    {
-        FontFamily = IsoFont, FontSize = 11,
-        HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
-    };
-
-    private static void DrawZoneLabel(CanvasDrawingSession ds, string text, Vector2 at)
-    {
-        try { ds.DrawText(text, at.X, at.Y, TemplateLabel, ZoneFormat); }
-        catch (Exception) when (ZoneFormat.FontFamily != "Segoe UI")
-        {
-            ZoneFormat = new CanvasTextFormat
-            {
-                FontFamily = "Segoe UI", FontSize = 11,
-                HorizontalAlignment = CanvasHorizontalAlignment.Center, VerticalAlignment = CanvasVerticalAlignment.Center,
-            };
-            ds.DrawText(text, at.X, at.Y, TemplateLabel, ZoneFormat);
-        }
-    }
+    private static void DrawZoneLabel(CanvasDrawingSession ds, string text, Vector2 at) =>
+        SheetFont.Draw(ds, text, at, TemplateLabel, 11, centred: true);
     private static readonly string[] Days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
     /// <param name="visible">World-space bounding box of the screen.</param>

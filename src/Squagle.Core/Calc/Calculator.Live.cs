@@ -18,6 +18,22 @@ public sealed partial class Calculator
         return c;
     }
 
+    internal void SetValue(string name, Quantity value) => _vars[name] = value;
+    internal void Forget(string name) => _vars.Remove(name);
+
+    /// <summary>
+    /// The line holding a calculation's final answer: the last one with a result, when it is worked out from other
+    /// names or functions and isn't just a given number. -1 when there is none.
+    /// </summary>
+    public static int FinalLine(IReadOnlyList<CalcLine> lines)
+    {
+        int last = -1;
+        for (int i = 0; i < lines.Count; i++) if (lines[i].Result is not null) last = i;
+        if (last < 1) return -1;
+        var above = lines.Take(last).Select(l => NamesOf(l.Input).Defines).ToHashSet();
+        return NamesOf(lines[last].Input).Uses.Any(u => above.Contains(u) || !Units.All.ContainsKey(u) && !Constants.ContainsKey(u)) ? last : -1;
+    }
+
     internal static Calculator ForPlot(Calculator? scope)
     {
         var c = scope?.Clone() ?? new Calculator();

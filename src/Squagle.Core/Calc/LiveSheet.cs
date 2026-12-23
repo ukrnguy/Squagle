@@ -1,12 +1,12 @@
 namespace Squagle.Calc;
 
-public enum LiveKind : byte { Calc, Formula, Plot }
+public enum LiveKind : byte { Calc, Formula, Plot, Scene }
 
 /// <summary>A block of the page as the live engine sees it: an id the caller picks, and its text.</summary>
-public readonly record struct LiveBlock(int Id, LiveKind Kind, string Source);
+public readonly record struct LiveBlock(int Id, LiveKind Kind, string Source, SceneKind Scene = default);
 
-/// <summary>What a block shows after a change: answers for a calculation, curves for a plot, neither for a formula.</summary>
-public sealed record LiveResult(IReadOnlyList<CalcLine>? Lines, PlotSpec? Plot);
+/// <summary>What a block shows after a change: answers for a calculation, curves for a plot, a scene, or none for a formula.</summary>
+public sealed record LiveResult(IReadOnlyList<CalcLine>? Lines, PlotSpec? Plot, SceneResult? Scene = null);
 
 /// <summary>A number tried out: the changed block's new text, and what it and every block that depends on it show.</summary>
 public sealed record LiveChange(string Source, IReadOnlyDictionary<int, LiveResult> Results);
@@ -28,13 +28,16 @@ public sealed class LiveSheet
         public CalcLine[] Lines = [];
         public IReadOnlyList<NumberToken>? Tokens;
         public PlotSpec? Plot;
+        public SceneResult? Scene;
+        /// <summary>Plots and scenes read the page's names but give none back.</summary>
+        public bool OnlyReads => Block.Kind is LiveKind.Plot or LiveKind.Scene;
     }
 
     private readonly List<Entry> _entries = new();
     private readonly Dictionary<int, int> _index = new();
     private readonly Calculator _end;
 
-    /// <param name="blocks">The page's calculations, formulas and plots, top to bottom.</param>
+    /// <param name="blocks">The page's calculations, formulas, plots and scenes, top to bottom.</param>
     public LiveSheet(IEnumerable<LiveBlock> blocks)
     {
         var calc = new Calculator();
@@ -42,7 +45,10 @@ public sealed class LiveSheet
         {
             var e = new Entry { Block = b, Before = calc.Clone(), Text = LinesOf(b.Kind, b.Source) };
             e.Names = e.Text.Select(t => b.Kind == LiveKind.Plot ? PlotSpec.NamesOf(t) : Calculator.NamesOf(t)).ToArray();
-            if (b.Kind != LiveKind.Plot)
+            // A scene also takes the names it doesn't write itself.
+            if (b.Kind == LiveKind.Scene)
+                e.Names = [.. e.Names, new Calculator.LineNames(null, false, Scenes.Names(b.Scene).ToHashSet())];
+            if (!e.OnlyReads)
             {
                 e.Lines = new CalcLine[e.Text.Length];
                 e.Traces = new Calculator.Trace[e.Text.Length];
@@ -78,13 +84,16 @@ public sealed class LiveSheet
     /// <summary>A plot as the page stands.</summary>
     public PlotSpec PlotOf(int id) => At(id) is var e ? e.Plot ??= PlotSpec.Parse(e.Block.Source, e.Before) : null!;
 
+    /// <summary>A scene as the page stands.</summary>
+    public SceneResult SceneOf(int id) => At(id) is var e ? e.Scene ??= Scenes.Work(e.Block.Scene, e.Block.Source, e.Before) : null!;
+
     /// <summary>The numbers of a block that can be dragged. None for plots, or a formula the calculator can't read.</summary>
     public IReadOnlyList<NumberToken> Tokens(int id)
     {
         var e = At(id);
         return e.Tokens ??= e.Block.Kind switch
         {
-            LiveKind.Calc => NumberTokens.Find(e.Block.Source),
+            LiveKind.Calc or LiveKind.Scene => NumberTokens.Find(e.Block.Source),
             LiveKind.Formula when e.Text.Length > 0 => NumberTokens.FindLatex(e.Block.Source),
             _ => [],
         };
@@ -123,10 +132,12 @@ public sealed class LiveSheet
         for (int n = first; n < _entries.Count; n++)
         {
             var e = _entries[n];
-            if (e.Block.Kind == LiveKind.Plot)
+            if (e.OnlyReads)
             {
-                if (n > first && PlotTouched(e, calc, changed))
-                    results[e.Block.Id] = new LiveResult(null, newSource is null ? null : PlotSpec.Parse(e.Block.Source, calc));
+                if (n > first ? Reached(e, calc, changed) : e.Block.Kind == LiveKind.Scene)
+                    results[e.Block.Id] = newSource is null ? new LiveResult(null, null)
+                        : e.Block.Kind == LiveKind.Plot ? new LiveResult(null, PlotSpec.Parse(e.Block.Source, calc))
+                        : new LiveResult(null, null, Scenes.Work(e.Block.Scene, n == first ? newSource : e.Block.Source, calc));
                 continue;
             }
             var text = n == first && newSource is not null ? LinesOf(e.Block.Kind, newSource) : e.Text;
@@ -154,7 +165,7 @@ public sealed class LiveSheet
         return results;
     }
 
-    private static bool PlotTouched(Entry e, Calculator calc, HashSet<string> changed)
+    private static bool Reached(Entry e, Calculator calc, HashSet<string> changed)
     {
         if (changed.Count == 0) return false;
         var left = new HashSet<string>(changed, StringComparer.Ordinal);

@@ -197,7 +197,7 @@ public sealed partial class MainWindow
             ds.FillRectangle(area.X, area.Y, area.Width, area.Height, PaperRenderer.Paper);
             PaperRenderer.Draw(ds, Surface.Settings, Surface.PageCount, area, scale, pattern);
             foreach (var x in strokes)
-                if (x.Block is TextContent or MathContent or CalcContent or PlotContent or CodeContent or SymbolContent) BlockRenderer.Draw(ds, x);
+                if (x.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or CodeContent or SymbolContent) BlockRenderer.Draw(ds, x);
         }
 
         var target = new CanvasRenderTarget(device, area.Width, area.Height, 96 * scale);
@@ -508,6 +508,8 @@ public sealed partial class MainWindow
         Surface.LoopSelectEnabled = _settings.LoopSelect;
         Surface.DragNumbers = _settings.DragNumbers;
         Surface.GuessFirst = _settings.GuessFirst;
+        Surface.MotionOn = _settings.UiEffects;
+        Surface.TickSound = _settings.TickSound;
         Surface.SuggestionRing = _settings.SuggestionRing;
         Surface.CrosshairMode = _settings.Crosshair;
         Surface.FirmPress = _settings.FirmPress;

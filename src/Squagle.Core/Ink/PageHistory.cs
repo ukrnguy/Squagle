@@ -45,6 +45,7 @@ public static class PageHistory
         ImageContent => "Picture",
         CalcContent => "Calculation",
         PlotContent => "Graph",
+        SceneContent => "Moving scene",
         _ => "Block",
     };
 

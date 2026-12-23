@@ -216,6 +216,7 @@ public sealed partial class MainWindow : Window
             Surface.FirstCompleteFrame += () => _ = RunRecognitionSelfTestAsync();
 
         StartDragTest();
+        StartSceneTest();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -1413,6 +1414,7 @@ public sealed partial class MainWindow : Window
         Item("Text (T)", () => SelectTool("text"));
         Item("LaTeX formula (M)", () => SelectTool("latex"));
         Item("Graph of y = f(x)", () => Surface.InsertPanelBlock(Ink.BlockKind.Plot));
+        Item("Moving scene...", () => OpenSceneMenu(Surface));
         Item("Calculation", () => Surface.InsertPanelBlock(Ink.BlockKind.Calc));
         Item("Code (Python, MATLAB, C)", () => Surface.InsertPanelBlock(Ink.BlockKind.Code));
         Item("Periodic table (Ctrl+E)", TogglePeriodicTable);
@@ -1424,7 +1426,7 @@ public sealed partial class MainWindow : Window
 
         var button = ChromeButton(Icon("plus", TextColor));
         button.Flyout = menu;
-        return Ring(button, "Insert: text, LaTeX, graph, calculation, code, periodic table or a symbol");
+        return Ring(button, "Insert: text, LaTeX, graph, moving scene, calculation, code, periodic table or a symbol");
     }
 
     private async Task InsertPictureFromFileAsync()
