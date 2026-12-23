@@ -21,7 +21,7 @@ public static class ExampleNotebook
     public const string PageTitle = "Beam with a centre load";
     public const string CalcSource =
         "# Live sums: try another P\nP = 12 kN\nL = 4 m\nS = 150 cm^3\nR = P / 2\nM = P L / 4\nsigma = M / S";
-    public const string PlotSource = "y = 12 - 6 abs(x - 2)\nx = 0 .. 4\ny = 0 .. 14";
+    public const string PlotSource = "y = M - P abs(x - L/2) / 2\nx = 0 .. L";
 
     private const uint Ink = 0xFFEDEBE6, Muted = 0xFF9C9890;
     private const float G = PageGeometry.GridSpacing;
@@ -89,13 +89,13 @@ public static class ExampleNotebook
         var (cw, ch) = measure.Calc(CalcSource, CalcContent.DefaultFontSize);
         items.Add(Stroke.CreateBlock(new CalcContent(CalcSource, CalcContent.DefaultFontSize, cw, ch), new Vector2(2, 30) * G, Ink));
 
-        Text("Bending moment along the beam (kN·m, x in m)", 2, 40.5f, 27, 14, Muted);
+        Text("Bending moment along the beam (N·m, x in m)", 2, 40.5f, 27, 14, Muted);
         items.Add(Stroke.CreateBlock(new PlotContent(PlotSource, 24 * G, 11 * G), new Vector2(2, 42) * G, Ink));
 
         // Three tips in the margin; a leader line points at what each one is about.
         Text("Draw it rough. Hold the pen still at the end of a shape and it snaps clean.", 31, 11.5f, 11, 13, Muted);
         Shape(ShapeKind.Line, 1f, Muted, null, new(30.6f, 12.5f), new(28.4f, 12.5f));
-        Text("Change a number. Press T, tap the sums and edit P. Every answer follows.", 31, 30.8f, 11, 13, Muted);
+        Text("Hold the pen on the 12 and slide. Every answer and the plot follow.", 31, 30.8f, 11, 13, Muted);
         float pRow = 30 + 1.5f * 1.45f * CalcContent.DefaultFontSize / G;
         Shape(ShapeKind.Line, 1f, Muted, null, new(30.6f, pRow), new(2.6f + cw / G, pRow));
         Text("Done here? Open Home, hold or right-click the Example cover and delete it. It won't come back.", 31, 42, 11, 13, Muted);

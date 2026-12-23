@@ -21,10 +21,15 @@ public sealed class PlotSpec
 
     private static readonly Regex Range = new(@"^\s*([xy])\s*(?:=|:|in)\s*(.+?)\s*(?:\.\.|\bto\b|,)\s*(.+?)\s*$");
 
-    public static PlotSpec Parse(string source)
+    /// <summary>
+    /// Reads a plot's text. <paramref name="scope"/> holds what the page defined above the plot; names the plot
+    /// defines itself win, and never leave the plot.
+    /// </summary>
+    public static PlotSpec Parse(string source, Calculator? scope = null)
     {
         var spec = new PlotSpec();
-        var calc = new Calculator();
+        var calc = Calculator.ForPlot(scope);
+        var own = new HashSet<string>();
         foreach (var raw in source.Replace("\r\n", "\n").Split('\n'))
         {
             string line = raw.Trim();
@@ -50,7 +55,7 @@ public sealed class PlotSpec
             if (eq > 0)
             {
                 string left = line[..eq].Trim();
-                if (left is "y" || Regex.IsMatch(left, @"^[A-Za-z_]\w*\(\s*x\s*\)$") && !calc.IsDefined(left[..left.IndexOf('(')]))
+                if (left is "y" || Regex.IsMatch(left, @"^[A-Za-z_]\w*\(\s*x\s*\)$") && own.Add(left[..left.IndexOf('(')].Trim()))
                 {
                     expr = line[(eq + 1)..];
                     if (left != "y") calc.RunLine(line); // f(x) = ... is plotted and also usable by later lines
@@ -59,6 +64,7 @@ public sealed class PlotSpec
                 {
                     var r = calc.RunLine(line);
                     if (r.Error is not null) spec.Errors.Add($"{line}: {r.Error}");
+                    else own.Add(left.Split('(')[0].Trim());
                     continue;
                 }
             }
@@ -72,6 +78,20 @@ public sealed class PlotSpec
             }
         }
         return spec;
+    }
+
+    /// <summary>The page names one line of a plot reads, and the one it defines; x is always the plot's own.</summary>
+    internal static Calculator.LineNames NamesOf(string raw)
+    {
+        string line = raw.Trim();
+        if (line.Length == 0 || line.StartsWith('#')) return Calculator.LineNames.None;
+        var m = Range.Match(line);
+        if (m.Success)
+            return new(null, false, Calculator.NamesOf(m.Groups[2].Value).Uses.Union(Calculator.NamesOf(m.Groups[3].Value).Uses).ToHashSet());
+        int eq = line.IndexOf('=');
+        bool curve = eq < 0 || line[..eq].Trim() == "y";
+        var names = Calculator.NamesOf(curve ? line[(eq + 1)..] : line);
+        return curve ? names with { Uses = names.Uses.Where(n => n != "x").ToHashSet() } : names;
     }
 
     /// <summary>
@@ -100,7 +120,11 @@ public sealed class PlotSpec
     }
 
     /// <summary>The y range: as written, or fitted to the curves (ignoring spikes) with a little margin.</summary>
-    public (double Min, double Max) YRange()
+    public (double Min, double Max) YRange() => _yRange ??= FitY();
+
+    private (double Min, double Max)? _yRange;
+
+    private (double Min, double Max) FitY()
     {
         if (YMin is { } a && YMax is { } b) return (a, b);
         var ys = new List<double>();

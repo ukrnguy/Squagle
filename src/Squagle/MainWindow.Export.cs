@@ -506,6 +506,8 @@ public sealed partial class MainWindow
         Surface.ScratchOutEnabled = _settings.ScratchOut;
         Surface.ScratchOutCap = _settings.ScratchOutCap;
         Surface.LoopSelectEnabled = _settings.LoopSelect;
+        Surface.DragNumbers = _settings.DragNumbers;
+        Surface.GuessFirst = _settings.GuessFirst;
         Surface.SuggestionRing = _settings.SuggestionRing;
         Surface.CrosshairMode = _settings.Crosshair;
         Surface.FirmPress = _settings.FirmPress;

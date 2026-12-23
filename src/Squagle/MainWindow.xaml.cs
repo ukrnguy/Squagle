@@ -215,6 +215,8 @@ public sealed partial class MainWindow : Window
         if (Environment.GetCommandLineArgs().Contains("--selftest-recognition"))
             Surface.FirstCompleteFrame += () => _ = RunRecognitionSelfTestAsync();
 
+        StartDragTest();
+
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
         _postureTimer.Tick += (_, _) => CheckPosture();
@@ -1519,6 +1521,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.A, VirtualKeyModifiers.Control, () => Surface.SelectAll());
         Accel(VirtualKey.S, VirtualKeyModifiers.None, () => _snapToggle.IsChecked = _snapToggle.IsChecked != true);
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
+        Accel(VirtualKey.N, VirtualKeyModifiers.None, ChangeNumber);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });

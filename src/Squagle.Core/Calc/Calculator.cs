@@ -11,7 +11,7 @@ public sealed record CalcLine(string Input, string? Result, string? Error);
 /// earlier names. Numbers can be written 2.5e-3; <c>2x</c>, <c>3(a+b)</c> and <c>30 deg</c> multiply.
 /// Angles are radians; <c>deg</c> is π/180, so <c>sin(30 deg)</c> works. Lines starting with # are notes.
 /// </summary>
-public sealed class Calculator
+public sealed partial class Calculator
 {
     private readonly Dictionary<string, Quantity> _vars = new(StringComparer.Ordinal);
     private bool _energy;
@@ -102,9 +102,11 @@ public sealed class Calculator
     {
         var node = new Parser(expression).Expression(atEnd: true);
         CheckNames(node, new HashSet<string> { variable });
+        var locals = new Dictionary<string, Quantity>(); // one for every point: a plot asks for hundreds
         return x =>
         {
-            try { return Eval(node, new Dictionary<string, Quantity> { [variable] = Quantity.Of(x) }).Value; }
+            locals[variable] = Quantity.Of(x);
+            try { return Eval(node, locals).Value; }
             catch (CalcException) { return double.NaN; }
         };
     }
@@ -143,18 +145,22 @@ public sealed class Calculator
         }
     }
 
+    private Quantity Lookup(Name v, Dictionary<string, Quantity>? locals)
+    {
+        if (locals is not null && locals.TryGetValue(v.Id, out var lv)) return lv;
+        if (_vars.TryGetValue(v.Id, out var gv)) return gv;
+        if (Constants.TryGetValue(v.Id, out var cv)) return v.Id == "g" ? new Quantity(cv, new Dim(1, 0, -2, 0, 0, 0)) : Quantity.Of(cv);
+        if (Units.All.TryGetValue(v.Id, out var uv)) return uv;
+        throw new CalcException($"{v.Id} isn't defined");
+    }
+
     private Quantity Eval(Node n, Dictionary<string, Quantity>? locals, int depth = 0)
     {
         if (depth > 200) throw new CalcException("A function calls itself too deeply");
         switch (n)
         {
             case Num k: return Quantity.Of(k.Value);
-            case Name v:
-                if (locals is not null && locals.TryGetValue(v.Id, out var lv)) return lv;
-                if (_vars.TryGetValue(v.Id, out var gv)) return gv;
-                if (Constants.TryGetValue(v.Id, out var cv)) return v.Id == "g" ? new Quantity(cv, new Dim(1, 0, -2, 0, 0, 0)) : Quantity.Of(cv);
-                if (Units.All.TryGetValue(v.Id, out var uv)) return uv;
-                throw new CalcException($"{v.Id} isn't defined");
+            case Name v: return _plain ? Quantity.Of(Lookup(v, locals).Value) : Lookup(v, locals);
             case Unary u:
             {
                 var a = Eval(u.Arg, locals, depth);

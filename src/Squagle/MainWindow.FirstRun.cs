@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            var example = ExampleNotebook.Create(_library, new ExampleMeasure(BlockRenderer.MeasureText, BlockRenderer.CalcSize));
+            var example = ExampleNotebook.Create(_library, new ExampleMeasure(BlockRenderer.MeasureText, (source, size) => BlockRenderer.CalcSize(source, size)));
             (settings with { ExampleNotebook = FileKey(example) }).Save(path);
             var page = example.OpenLastPage();
             _tabs.Add(new Tab(example, page.Id) { Title = page.Title });

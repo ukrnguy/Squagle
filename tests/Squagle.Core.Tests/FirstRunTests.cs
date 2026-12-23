@@ -53,12 +53,17 @@ public sealed class FirstRunTests : IDisposable
     [Fact]
     public void Example_sums_agree_with_the_worked_solution_and_the_plot()
     {
-        var lines = Calculator.Run(ExampleNotebook.CalcSource);
+        var page = new Calculator();
+        var lines = Calculator.Run(ExampleNotebook.CalcSource, page);
         Assert.All(lines, l => Assert.Null(l.Error));
         Assert.Equal(["6 kN", "12 kN·m", "80 MPa"], lines.TakeLast(3).Select(l => l.Result));
-        var plot = PlotSpec.Parse(ExampleNotebook.PlotSource);
+        var plot = PlotSpec.Parse(ExampleNotebook.PlotSource, page);
         Assert.Empty(plot.Errors);
-        Assert.Equal(12, Assert.Single(plot.Curves).F(2), 6);
+        Assert.Equal((0d, 4d), (plot.XMin, plot.XMax));
+        var moment = Assert.Single(plot.Curves);
+        Assert.Equal(0, moment.F(0), 6);
+        Assert.Equal(12000, moment.F(2), 6);
+        Assert.Equal(6000, moment.F(3), 6);
         foreach (var m in ExampleNotebook.Build(Measure).Select(s => s.Block).OfType<MathContent>())
             Assert.True(MathLayout.Layout(m.Latex, m.FontSize).Ok, m.Latex);
     }

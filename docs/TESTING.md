@@ -270,8 +270,22 @@ Only when Documents is in OneDrive. Do it after the first start of this version.
 ## First run and Send report: device test
 
 1. On a PC (or Windows account) that never had Squagle: it opens on "Beam with a centre load" in a notebook called
-   Example, with an empty My notebook in the next tab. Press T, tap the sums, change P: the answers follow.
+   Example, with an empty My notebook in the next tab. Hold the pen on the 12 in the sums and slide: the answers and the plot follow.
 2. Home, hold or right-click the Example cover, Delete the example. It is in the Recycle Bin, and it doesn't come
    back after a restart. Your own notebooks have no such menu line.
 3. Settings, Help and about: Privacy and Licences open and scroll, with no internet needed.
 4. Send report shows the text first. Check that your name, folders and notebook names are not in it, then Copy it.
+
+## Drag a number: device test
+
+Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P (L - x)` with `x = 0 .. L`.
+
+1. Hold the pen on the 6: a scale opens under it. Slide right quickly (whole steps), then slowly (tenths). M and the
+   plot follow without lag; the old answer is struck through and the old curve is dashed.
+2. Lift: Keep and Put back appear. Put back restores everything. Slide again, tap Keep, then Undo once: 6 is back.
+3. Slide again and write somewhere else on the page: the number is kept and the pen writes at once.
+4. Hold a number without sliding, and hold beside the numbers: the block is selected, as before.
+5. The same in a formula block `P = 6`, and with the mouse.
+6. Keyboard: N, arrows, Shift+arrows, Tab, Enter, Esc. With Narrator on, the number and answers are read.
+7. Settings > Pen and gestures: "Guess first" shows "?" until you lift; "Drag a number" off makes a hold select again.
+8. Zoom out to 40% and slide: Keep and Put back are still easy to hit.
