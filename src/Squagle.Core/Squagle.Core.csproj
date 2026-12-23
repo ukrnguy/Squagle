@@ -18,6 +18,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shown inside the app (Settings, Help and about), so they open offline. -->
+    <EmbeddedResource Include="..\..\docs\privacy.md" LogicalName="docs.privacy.md" />
+    <EmbeddedResource Include="..\..\docs\licences.md" LogicalName="docs.licences.md" />
+    <EmbeddedResource Include="..\..\docs\licence-texts.txt" LogicalName="docs.licence-texts.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Squagle.Core.Tests" />
   </ItemGroup>
 </Project>

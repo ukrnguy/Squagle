@@ -167,6 +167,55 @@ jobs:
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
 
+      - name: First start on a clean profile opens the example
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:LOCALAPPDATA 'Squagle'
+          $home1 = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks'
+          Move-Item $home1 "$home1-smoke"
+          Remove-Item (Join-Path $data 'settings.json'), (Join-Path $data 'session.json') -ErrorAction SilentlyContinue
+          $pdf = Join-Path $env:RUNNER_TEMP 'example.pdf'
+          $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--export-pdf', "`"$pdf`"" -PassThru
+          Start-Sleep -Seconds 15
+          $crash = Join-Path $data 'crash.log'
+          if ($p.HasExited) { if (Test-Path $crash) { Get-Content $crash }; throw "Squagle exited on a clean first start ($($p.ExitCode))" }
+          foreach ($name in 'Example.sqn', 'My notebook.sqn') {
+            if (-not (Test-Path (Join-Path $home1 $name))) { if (Test-Path $crash) { Get-Content $crash }; throw "A clean first start did not make $name" }
+          }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots/example.png")
+          "EXAMPLE-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/example.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "EXAMPLE-BASE64-END"
+          # The whole sheet, not only what fits on this small screen.
+          if (-not (Test-Path $pdf)) { throw "The example page was not exported" }
+          "EXAMPLE-PDF-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($pdf))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "EXAMPLE-PDF-END"
+          Stop-Process -Id $p.Id
+          Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
+
+      # About 1 start in 3 used to crash here (XAML reentrancy, see Platform/QuietWaitContext.cs).
+      - name: Ten starts in a row
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          for ($n = 1; $n -le 10; $n++) {
+            $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+            Start-Sleep -Seconds 5
+            if ($p.HasExited) { throw "Start $n of 10 crashed (exit code $($p.ExitCode))" }
+            Stop-Process -Id $p.Id
+            Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
+          }
+          "10 of 10 starts stayed up"
+
       # The formula models (118 MB + 120 MB for MFR 1.5, compared in the self-test) are cached between runs, keyed on its pinned revision.
       - name: Cache formula model
         if: matrix.platform == 'x64'

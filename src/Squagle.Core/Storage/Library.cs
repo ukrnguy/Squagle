@@ -178,6 +178,14 @@ public sealed class Library : IDisposable
         return Open(moved) ?? throw new IOException($"Could not reopen {moved}");
     }
 
+    /// <summary>Closes a notebook so its file can go to the Recycle Bin; it isn't deleted here.</summary>
+    public string Release(NotebookStore notebook)
+    {
+        string path = Path.GetFullPath(notebook.FilePath);
+        Close(path);
+        return path;
+    }
+
     private void Close(string path)
     {
         path = Path.GetFullPath(path);

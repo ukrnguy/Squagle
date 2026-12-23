@@ -94,6 +94,9 @@ public sealed record AppSettings
     /// <summary>The version whose first-run tour was seen or skipped ("0.14"); the tour shows after each major update.</summary>
     public string? TourSeen { get; init; }
 
+    /// <summary>File name of the example notebook; "" once it was deleted or was never needed, null before the first start.</summary>
+    public string? ExampleNotebook { get; init; }
+
     public bool UiEffects { get; init; } = true;
     /// <summary>Old setting (on by default before v0.15); kept so old settings files still read.</summary>
     public bool ShowTestPanel { get; init; } = true;
