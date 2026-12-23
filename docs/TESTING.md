@@ -317,3 +317,20 @@ Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P 
 7. Keyboard: 3, arrows, Shift+arrows, F, T, S, + and -, Enter or Esc. With Narrator on, each view is read.
 8. Settings > Pen and gestures > Turn 3D graphs off: a tap draws a dot, and 3 still works.
 9. Close and reopen the notebook, and export the page as PDF: the graphs are there, seen from where you left them.
+
+## 3D vectors and solids: device test
+
+1. Insert > 3D vectors, Ctrl+Enter: two white arrows, an orange sum and a table of sizes and angles land on the grid.
+2. Tap it: small orange squares sit on the two tips. Drag one: it moves along one axis at a time, a dashed line shows which, and
+   the table follows. Drag anywhere else and the picture turns. Tap outside, then Undo once: the old numbers and view are back.
+3. Edit it to `r = (2, 1, 0) m`, `F = 3i + 4j + 5k kN at r`, `M = r x F`: M is yellow with square corners at its start.
+4. Insert > 3D solid. Try `box 2 1 1`, `cone r=1 h=2`, `sphere r=1`, `tube R=1 r=0.8 h=2` too. Turn each: hidden edges stay
+   dashed and the size labels stay level. Volume, surface and centroid are listed.
+5. Write `a = 2 m` in a calculation and `cylinder r=a h=3 m` below it. Hold the 2 and slide: the cylinder follows.
+6. Write `F = 3i + 4`: the picture says "Worth another look" and why.
+7. Keyboard: 3, Tab to a tip, X, Y, Z (Shift for shorter), arrows, Enter or Esc. With Narrator on, the sizes are read.
+8. Close and reopen the notebook, and export the page as PDF: the pictures are there.
+
+## v0.18: device test
+
+Do these four lists above, in this order: Drag a number, Moving scenes and motion, 3D graphs, 3D vectors and solids.

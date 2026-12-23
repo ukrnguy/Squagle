@@ -1,0 +1,5 @@
+- **Drag a number:** hold any number and slide it; every answer and plot that uses it follows.
+- **Moving scenes:** a beam, a cantilever and a mass on a spring that bend and stretch with your numbers.
+- **3D graphs:** write `z = x^2 - y^2`, tap the surface and turn it with the pen.
+- **3D vectors and solids:** forces, moments, sums, boxes, cylinders, cones, spheres and tubes, with sizes, angles and volumes.
+- **Safer notebooks:** they now live in your own folder instead of the app's, and the random crash at start is fixed.

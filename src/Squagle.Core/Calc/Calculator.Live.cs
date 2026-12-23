@@ -18,6 +18,10 @@ public sealed partial class Calculator
         return c;
     }
 
+    /// <summary>The value of one expression with its units, with some names standing for something else in it.</summary>
+    internal Quantity Measure(string expression, Dictionary<string, Quantity> locals) =>
+        Eval(new Parser(expression).Expression(atEnd: true), locals);
+
     internal void SetValue(string name, Quantity value) => _vars[name] = value;
     internal void Forget(string name) => _vars.Remove(name);
 

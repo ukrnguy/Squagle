@@ -43,6 +43,9 @@ internal static partial class BlockRenderer
                 case Graph3DContent g when now.Surface is { } surface:
                     View3DRenderer.DrawChanged(ds, g, s.Color.ToColor(), surface, sheet.SurfaceOf(id), hide);
                     break;
+                case Scene3DContent g when now.Space is { } space:
+                    Scene3DRenderer.DrawChanged(ds, g, space, sheet.SpaceOf(id), hide);
+                    break;
                 case MathContent m:
                     DrawMath(ds, m, s.Color.ToColor());
                     break;

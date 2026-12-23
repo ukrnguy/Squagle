@@ -16,13 +16,13 @@ using Windows.System;
 namespace Squagle.Controls;
 
 /// <summary>
-/// Turning a 3D graph (build 5): a tap wakes it, dragging turns it, the corner cube and cells set the view, and a tap
+/// Turning a 3D graph, or a picture of vectors and solids (build 6; dragging tips is in InkSurface.Scene3D.cs): a tap wakes it, dragging turns it, the corner cube and cells set the view, and a tap
 /// outside lets it sleep. The page changes once, when it falls asleep, as one undo step. While awake it is left out of
 /// the ink tiles and drawn on top.
 /// </summary>
 public sealed partial class InkSurface
 {
-    /// <summary>A tap wakes a 3D graph. Off: a tap draws, as on any block; the keyboard still turns it.</summary>
+    /// <summary>A tap wakes a 3D picture. Off: a tap draws, as on any block; the keyboard still turns it.</summary>
     public bool TurnGraphs { get; set; } = true;
 
     private const float DegreesPerDip = 0.5f, TapSlop = 5;
@@ -30,14 +30,15 @@ public sealed partial class InkSurface
     private sealed class Awake3D
     {
         public required Stroke Block;
-        public required View3D View;
+        public required Turnable3D Now;  // as turned and dragged so far
+        public View3D View { get => Now.View; set => Now = Now with { View = value }; }
+        public Tip3D? Tip;               // the vector tip picked, or held by the pen
         public Graph3DPart Pressed;
         public bool Turning;             // the pen is down and has moved: draw fewer patches
         public Vector2 From, Last;       // screen
         public CanvasCommandList? Drawn;
         public CanvasDevice? DrawnOn;
-        public Graph3DContent Content => (Graph3DContent)Block.Block!;
-        public bool Changed => View != Content.View;
+        public bool Changed => Now != (Turnable3D)Block.Block!;
     }
 
     private Awake3D? _awake;
@@ -58,13 +59,13 @@ public sealed partial class InkSurface
         {
             if (_awake is { } a) Look(Graph3DLayout.After(a.View, part), say: true);
         }
-        Cell("See the 3D graph from the front", () => Press(Graph3DPart.Front));
-        Cell("See the 3D graph from the top", () => Press(Graph3DPart.Top));
-        Cell("See the 3D graph from the side", () => Press(Graph3DPart.Side));
-        Cell("Make the 3D graph larger", () => Press(Graph3DPart.Larger));
-        Cell("Make the 3D graph smaller", () => Press(Graph3DPart.Smaller));
-        Cell("Keep this view", () => Sleep3D(keep: true));
-        Cell("Put the old view back", () => Sleep3D(keep: false));
+        Cell("See the 3D picture from the front", () => Press(Graph3DPart.Front));
+        Cell("See the 3D picture from the top", () => Press(Graph3DPart.Top));
+        Cell("See the 3D picture from the side", () => Press(Graph3DPart.Side));
+        Cell("Make the 3D picture larger", () => Press(Graph3DPart.Larger));
+        Cell("Make the 3D picture smaller", () => Press(Graph3DPart.Smaller));
+        Cell("Keep the picture like this", () => Sleep3D(keep: true));
+        Cell("Put the old picture back", () => Sleep3D(keep: false));
         Children.Add(_view3DButtons);
         PreviewKeyDown += OnView3DKey;
     }
@@ -76,16 +77,17 @@ public sealed partial class InkSurface
         CommitEdit(); // also puts another graph to sleep
         ClearSelection();
         HideChips();
-        _awake = new Awake3D { Block = block, View = ((Graph3DContent)block.Block!).View };
+        _awake = new Awake3D { Block = block, Now = (Turnable3D)block.Block! };
         _view3DButtons.Visibility = Visibility.Visible;
         _tiles?.Invalidate(block.Bounds);
         InvalidateDry();
         Focus(FocusState.Programmatic);
-        Say("3D graph. Arrow keys turn it, F, T and S show the front, top and side, plus and minus zoom. Enter keeps the view, Escape puts it back");
+        Say((block.Block is Scene3DContent ? "3D picture. " + Scene3DLayout.Say(SpaceNow(_awake)) + ". Tab picks an arrow, X, Y and Z make it longer that way, with Shift shorter" : "3D graph")
+            + ". Arrow keys turn it, F, T and S show the front, top and side, plus and minus zoom. Enter keeps it, Escape puts it back");
         Render();
     }
 
-    /// <summary>Ends turning. True when a changed view was put back, so Undo undoes just that.</summary>
+    /// <summary>Ends turning. True when a changed picture was put back, so Undo undoes just that.</summary>
     private bool Sleep3D(bool keep)
     {
         if (_awake is not { } awake) return false;
@@ -95,7 +97,7 @@ public sealed partial class InkSurface
         if (_gesture == Gesture.Turn3D) _gesture = Gesture.Ignored;
         _tiles?.Invalidate(awake.Block.Bounds);
         InvalidateDry();
-        if (keep && awake.Changed) Swap(awake.Block, awake.Block.WithContent(awake.Content with { View = awake.View }));
+        if (keep && awake.Changed) Swap(awake.Block, awake.Block.WithContent(awake.Now));
         Render();
         return !keep && awake.Changed;
     }
@@ -107,6 +109,7 @@ public sealed partial class InkSurface
         if (!Document.Strokes.Contains(awake.Block)) { Sleep3D(keep: false); return; }
         awake.Drawn?.Dispose();
         awake.Drawn = null;
+        if (awake.Tip is not null) DropTip(awake);
     }
 
     /// <summary>A pen stroke that was only a tap: wakes the 3D graph under it, or just ends turning another.</summary>
@@ -114,7 +117,7 @@ public sealed partial class InkSurface
     {
         var at = stroke.Points[0].Position;
         if (MsSince(_penDownAt3D) > 350 || stroke.Points.Any(p => Vector2.Distance(p.Position, at) * _view.Scale > TapSlop)) return false;
-        if (TurnGraphs && Enumerable.Reverse(Document.Strokes).FirstOrDefault(s => s.IsBlock && InkGeometry.HitBlock(s, at, 0)) is { Block: Graph3DContent } graph)
+        if (TurnGraphs && Enumerable.Reverse(Document.Strokes).FirstOrDefault(s => s.IsBlock && InkGeometry.HitBlock(s, at, 0)) is { Block: Turnable3D } graph)
         {
             Wake3D(graph);
             return true;
@@ -128,7 +131,7 @@ public sealed partial class InkSurface
 
     private Graph3DPart Part3DAt(Awake3D awake, Vector2 screen) =>
         Matrix3x2.Invert(awake.Block.BlockToWorld, out var toBlock)
-            ? Graph3DLayout.PartAt(Vector2.Transform(_view.ToWorld(screen), toBlock)) : Graph3DPart.None;
+            ? Graph3DLayout.PartAt(Vector2.Transform(_view.ToWorld(screen), toBlock), awake.Now.Height) : Graph3DPart.None;
 
     /// <summary>
     /// A press while a graph is awake. Outside it, the pen puts it to sleep and goes on to write. A finger works the
@@ -153,7 +156,8 @@ public sealed partial class InkSurface
         }
         _gesture = Gesture.Turn3D;
         (awake.Pressed, awake.From, awake.Last) = (part, screen, screen);
-        Diagnostics.Gesture = "Turning a 3D graph";
+        Diagnostics.Gesture = "Turning a 3D picture";
+        if (part == Graph3DPart.Turn) TryHoldTip(awake, screen);
         return true;
     }
 
@@ -167,6 +171,7 @@ public sealed partial class InkSurface
             if (Vector2.Distance(screen, awake.From) < TapSlop) return;
             awake.Turning = true;
         }
+        if (awake.Tip is { Held: true }) { SlideTip(awake, screen); return; }
         var by = screen - awake.Last;
         awake.Last = screen;
         // Along the block's own sides, so a turned page or block still follows the pen.
@@ -178,6 +183,7 @@ public sealed partial class InkSurface
     private void Turn3DLifted()
     {
         if (_awake is not { } awake) return;
+        if (awake.Tip is { Held: true }) { TipLifted(awake); return; }
         bool tap = !awake.Turning;
         awake.Turning = false;
         Look(tap ? Graph3DLayout.After(awake.View, awake.Pressed) : awake.View, say: true);
@@ -202,14 +208,14 @@ public sealed partial class InkSurface
 
     // ------------------------------------------------------------------ keyboard
 
-    /// <summary>3: wakes the selected 3D graph, or the first one in view. Returns what to tell the user when there is none.</summary>
+    /// <summary>3: wakes the selected 3D picture, or the first one in view. Returns what to tell the user when there is none.</summary>
     public string? Turn3DByKeys()
     {
         if (_awake is not null || _editor is not null) return null;
         var view = new RectF(0, 0, (float)ActualWidth, (float)ActualHeight).Transform(_view.ScreenToWorld);
-        var graph = Document.Strokes.Where(s => s.Block is Graph3DContent && (_selection.Count > 0 ? _selectionSet.Contains(s) : s.Bounds.Intersects(view)))
+        var graph = Document.Strokes.Where(s => s.Block is Turnable3D && (_selection.Count > 0 ? _selectionSet.Contains(s) : s.Bounds.Intersects(view)))
             .OrderBy(PageOrder).FirstOrDefault();
-        if (graph is null) return "No 3D graph here";
+        if (graph is null) return "No 3D picture here";
         Wake3D(graph);
         return null;
     }
@@ -217,6 +223,7 @@ public sealed partial class InkSurface
     private void OnView3DKey(object sender, KeyRoutedEventArgs e)
     {
         if (_awake is not { Turning: false } awake || KeyHeld(VirtualKey.Control)) return;
+        if (TipKey(awake, e.Key)) { e.Handled = true; return; }
         float step = KeyHeld(VirtualKey.Shift) ? 1 : 5;
         var view = awake.View;
         switch (e.Key)
@@ -230,7 +237,7 @@ public sealed partial class InkSurface
             case VirtualKey.S: Look(view.From(ViewSide.Side), say: true); break;
             case VirtualKey.Add or (VirtualKey)187: Look(Graph3DLayout.After(view, Graph3DPart.Larger), say: true); break;
             case VirtualKey.Subtract or (VirtualKey)189: Look(Graph3DLayout.After(view, Graph3DPart.Smaller), say: true); break;
-            case VirtualKey.Enter: Sleep3D(keep: true); Say("Kept the view"); break;
+            case VirtualKey.Enter: Sleep3D(keep: true); Say("Kept"); break;
             case VirtualKey.Escape: Sleep3D(keep: false); Say("Put back"); break;
             default: return;
         }
@@ -246,6 +253,7 @@ public sealed partial class InkSurface
         if (awake.Drawn is null)
         {
             // Drawn once per view, so other frames only replay it.
+            if (awake.Now is Scene3DContent) { DrawAwakeScene(ds, awake); return; }
             var spec = Sheet.SurfaceOf(SheetId(awake.Block));
             awake.Drawn = new CanvasCommandList(_device);
             using var into = awake.Drawn.CreateDrawingSession();

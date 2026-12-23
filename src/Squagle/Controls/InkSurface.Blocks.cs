@@ -104,7 +104,7 @@ public sealed partial class InkSurface
         for (int i = Document.Strokes.Count - 1; i >= 0; i--)
         {
             var s = Document.Strokes[i];
-            if (s.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Graph3DContent or CodeContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
+            if (s.Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Turnable3D or CodeContent && InkGeometry.HitBlock(s, _placeStart, 2 / _view.Scale))
             {
                 BeginEdit(s);
                 return;
@@ -164,8 +164,8 @@ public sealed partial class InkSurface
             case SceneContent sc:
                 OpenPanelEditor(block, block.Points[0].Position, BlockKind.Scene, sc.Source);
                 break;
-            case Graph3DContent g:
-                OpenPanelEditor(block, block.Points[0].Position, BlockKind.Graph3D, g.Source);
+            case Turnable3D g:
+                OpenPanelEditor(block, block.Points[0].Position, g.Kind, g.Source);
                 break;
             case CodeContent cd:
                 OpenPanelEditor(block, block.Points[0].Position, BlockKind.Code, cd.Source);
@@ -173,12 +173,12 @@ public sealed partial class InkSurface
         }
     }
 
-    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Graph3DContent or CodeContent;
+    public bool CanEditSelection => _selection.Count == 1 && _selection[0].Block is TextContent or MathContent or CalcContent or PlotContent or SceneContent or Turnable3D or CodeContent;
 
     /// <summary>Edits the one selected text or formula block (the selection bar's Edit button).</summary>
     public bool EditSelection()
     {
-        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent or SceneContent or Graph3DContent or CodeContent)) return false;
+        if (_selection.Count != 1 || _selection[0].Block is not (TextContent or MathContent or CalcContent or PlotContent or SceneContent or Turnable3D or CodeContent)) return false;
         BeginEdit(_selection[0]);
         return true;
     }
@@ -236,13 +236,13 @@ public sealed partial class InkSurface
         OpenPanelEditor(existing, origin, BlockKind.Math, latex);
 
     /// <summary>Opens a calculation or plot at a page point (the Insert menu), ready to type.</summary>
-    public void InsertPanelBlock(BlockKind kind, Vector2? at = null)
+    public void InsertPanelBlock(BlockKind kind, Vector2? at = null, string? text = null)
     {
         CommitEdit();
         ClearSelection();
         var origin = at ?? _view.ToWorld(new Vector2((float)ActualWidth * 0.35f, (float)ActualHeight * 0.3f));
-        if (kind == BlockKind.Graph3D) origin = Squagle.Precision.Snapping.ToGrid(origin, _settings);
-        string starter = kind switch
+        if (kind is BlockKind.Graph3D or BlockKind.Scene3D) origin = Squagle.Precision.Snapping.ToGrid(origin, _settings);
+        string starter = text ?? kind switch
         {
             BlockKind.Plot => "y = sin(x)\nx = -2pi .. 2pi",
             BlockKind.Graph3D => "z = x^2 - y^2\nx = -3 .. 3\ny = -3 .. 3",
@@ -284,6 +284,7 @@ public sealed partial class InkSurface
             BlockKind.Calc => "One line each, e.g.\nL = 1.5\nF = 2000\nM = F L",
             BlockKind.Scene => "One number each, e.g.\nP = 10 kN\nNames left out come from the page",
             BlockKind.Graph3D => "A surface and ranges, e.g.\nz = sin(x) cos(y)\nx = -3 .. 3\ny = -3 .. 3",
+            BlockKind.Scene3D => "One a line, e.g.\nF = 3i + 4j + 5k kN at (0, 0, 2)\nr = (2, 1, 0) m\nM = r x F\nsum\nbox 2 1 1\ncylinder r=1 h=3\ntube R=1 r=0.8 h=2",
             BlockKind.Plot => "Curves and ranges, e.g.\ny = x^2 / 4\nx = -5 .. 5",
             _ => @"LaTeX, e.g. \frac{a}{b}",
         };
@@ -423,6 +424,7 @@ public sealed partial class InkSurface
             {
                 BlockKind.Calc => "Type a calculation  ·  Esc to cancel",
                 BlockKind.Graph3D => "Type a surface  ·  Esc to cancel",
+                BlockKind.Scene3D => "Type a vector or a solid  ·  Esc to cancel",
                 BlockKind.Plot => "Type a curve  ·  Esc to cancel",
                 BlockKind.Code => "Type or paste code  ·  Esc to cancel",
                 _ => "Type a formula  ·  Esc to cancel",
@@ -460,6 +462,12 @@ public sealed partial class InkSurface
                 var spec = Squagle.Calc.SurfaceSpec.Parse(source, EditScope());
                 return (Graph3DContent.Of(source, (_editing?.Block as Graph3DContent)?.View),
                     spec.Errors.Count == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : spec.Errors[0], spec.Errors.Count == 0);
+            }
+            case BlockKind.Scene3D:
+            {
+                var space = Squagle.Calc.Scene3D.Parse(source, EditScope());
+                return (Scene3DContent.Of(source, (_editing?.Block as Scene3DContent)?.View),
+                    space.Errors.Count == 0 ? "Ctrl+Enter to place  ·  Esc to cancel" : space.Errors[0], space.Errors.Count == 0);
             }
             case BlockKind.Scene:
             {
@@ -502,7 +510,7 @@ public sealed partial class InkSurface
             if (_editKind != BlockKind.Text) CancelEdit(); else CommitEdit();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot or BlockKind.Scene or BlockKind.Graph3D or BlockKind.Code &&
+        else if (e.Key == VirtualKey.Enter && _editKind is BlockKind.Calc or BlockKind.Plot or BlockKind.Scene or BlockKind.Graph3D or BlockKind.Scene3D or BlockKind.Code &&
                  Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
         {
             CommitEdit();
@@ -598,7 +606,7 @@ public sealed partial class InkSurface
         (CalcContent x, CalcContent y) => x.Source == y.Source,
         (PlotContent x, PlotContent y) => x.Source == y.Source,
         (SceneContent x, SceneContent y) => x.Source == y.Source,
-        (Graph3DContent x, Graph3DContent y) => x.Source == y.Source,
+        (Turnable3D x, Turnable3D y) => x.Source == y.Source,
         (CodeContent x, CodeContent y) => x.Source == y.Source && x.Language == y.Language,
         _ => false,
     };

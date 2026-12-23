@@ -317,7 +317,7 @@ public sealed partial class NotebookStore
         CalcContent k => k.Source,
         PlotContent pl => pl.Source,
         SceneContent sc => Scenes.Title(sc.Scene) + "\n" + sc.Source,
-        Graph3DContent g => g.Source,
+        Turnable3D g => g.Source,
         CodeContent cd => cd.Source,
         _ => null,
     };

@@ -33,6 +33,10 @@ public readonly record struct View3D
     public float Tilt { get; }
     public float Zoom { get; }
 
+    /// <summary>The model's directions that run to the right and up on the picture.</summary>
+    public Vector3 Right => _right;
+    public Vector3 Up => _up;
+
     /// <summary>A point on the picture: x to the right, y down, both in the size of the model times the zoom.</summary>
     public Vector2 Project(Vector3 p) => new Vector2(Vector3.Dot(p, _right), -Vector3.Dot(p, _up)) * Zoom;
 

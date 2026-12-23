@@ -32,7 +32,7 @@ public sealed partial class InkSurface
         else if (change.Op is ReplaceOp { Removed: [var old], Added: [var edited] }) CountAnswers(edited, old);
     };
 
-    /// <summary>What the ink tiles leave out: blocks being edited or dragged, the one counting, and the 3D graph being turned.</summary>
+    /// <summary>What the ink tiles leave out: blocks being edited or dragged, the one counting, and the 3D picture being turned.</summary>
     private HashSet<Stroke>? LeftOut
     {
         get

@@ -76,16 +76,19 @@ internal static class View3DRenderer
         float room = (awake ? L.Smaller.X : L.Width) - 2 * Pad, middle = L.PictureHeight + 0.5f * G;
         bool ok = spec.Errors.Count == 0;
         SheetFont.Draw(ds, Fitted(ok ? spec.Label : "Worth another look: " + spec.Errors[0], room), new Vector2(Pad, middle), ok ? ink : Dimension, Text);
-        if (awake)
-        {
-            foreach (var (cell, sign) in new[] { (L.Smaller, "−"), (L.Larger, "+") })
-            {
-                ds.DrawLine(cell.X, cell.Y, cell.X, cell.Bottom, Rule, 1);
-                SheetFont.Draw(ds, sign, cell.Center, ink, 0.8f * G, centred: true);
-            }
-            Cube(ds, view);
-        }
+        if (awake) Controls(ds, view, ink);
         ds.DrawRectangle(0, 0, L.Width, L.Height, awake ? Active : Rule, awake ? 1.6f : 1);
+    }
+
+    /// <summary>The zoom cells and the corner cube of an awake picture.</summary>
+    internal static void Controls(CanvasDrawingSession ds, View3D view, Color ink)
+    {
+        foreach (var (cell, sign) in new[] { (L.Smaller, "−"), (L.Larger, "+") })
+        {
+            ds.DrawLine(cell.X, cell.Y, cell.X, cell.Bottom, Rule, 1);
+            SheetFont.Draw(ds, sign, cell.Center, ink, 0.8f * G, centred: true);
+        }
+        Cube(ds, view);
     }
 
     private static void Label(CanvasDrawingSession ds, Axis3D axis)
@@ -117,7 +120,7 @@ internal static class View3DRenderer
         }
     }
 
-    private static string Fitted(string text, float room)
+    internal static string Fitted(string text, float room)
     {
         if (SheetFont.Width(text, Text) <= room) return text;
         int keep = text.Length;
