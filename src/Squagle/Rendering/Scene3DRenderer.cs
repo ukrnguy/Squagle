@@ -67,7 +67,7 @@ internal static class Scene3DRenderer
         {
             var cell = cells[i];
             // The zoom cells take the end of the first row.
-            if (awake && cell.Row == 0 && cell.X + cell.Room > Graph3DLayout.Smaller.X) continue;
+            if (awake && cell.Row == 0 && cell.X + Pad + SheetFont.Width(cell.Text, Text) > Graph3DLayout.Smaller.X) continue;
             bool secret = before is not null && (i >= before.Count || before[i].Text != cell.Text);
             var color = cell.Heading ? Muted : cell.X > 0 ? BlockRenderer.ResultColor : cell.Role == VectorRole.Sum ? Accent : Light;
             SheetFont.Draw(ds, secret ? "?" : View3DRenderer.Fitted(cell.Text, cell.Room - Pad), new Vector2(cell.X + Pad, L.PictureHeight + (cell.Row + 0.5f) * L.Row), color, Text);

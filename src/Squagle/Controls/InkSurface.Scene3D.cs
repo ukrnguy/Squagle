@@ -201,7 +201,8 @@ public sealed partial class InkSurface
         }
         RenderNow(0);
         var still = Frames(30, _ => { });
-        var turning = Frames(60, i => Look(_awake!.View.Turned(i < 30 ? 6 : -6, 0), say: false));
+        // Not through Look, which shows a frame of its own.
+        var turning = Frames(60, i => { _awake!.View = _awake.View.Turned(i < 30 ? 6 : -6, 0); _awake.Drawn?.Dispose(); _awake.Drawn = null; });
         TipKey(_awake!, VirtualKey.Tab);
         RenderNow(0);
         return (turning[30] < Math.Max(16, still[15] * 1.2) ? "OK " : "SLOW ") +
