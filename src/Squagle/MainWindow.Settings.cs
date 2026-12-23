@@ -293,7 +293,7 @@ public sealed partial class MainWindow
 
             // ---------------------------------------------------------------- Recognition
             new("Recognition", "Math model", "latex formula math recognition model pix2text compare mfr", () => SettingButtons(
-                $"Handwritten math becomes LaTeX on this PC with {Squagle.Recognition.FormulaModel.ByName(s.FormulaModel).Title}. It keeps five guesses and takes the most likely one that renders cleanly; several lines are read one at a time. Nothing is sent anywhere. " +
+                $"Handwritten math becomes LaTeX on this PC with {Squagle.Recognition.FormulaModel.Locate(s.FormulaModel, AppContext.BaseDirectory).Model.Title}. It keeps five guesses and takes the most likely one that renders cleanly; several lines are read one at a time. Nothing is sent anywhere. " +
                 "Compare reads your recorded math samples with the other model (about 120 MB download) and keeps whichever is clearly better, deleting the other.",
                 ("Compare formula models", () => { CloseSettings(); _ = CompareFormulaModelsAsync(); }))),
             new("Recognition", "Handwriting search", "handwriting search index find written words ink", () => SettingToggle(
@@ -369,6 +369,7 @@ public sealed partial class MainWindow
                 }
             })));
         yield return new(Cat, "Copy before updates", "restore update copy safety", () => UpdateCopyRow(plan));
+#if !STORE
         yield return new(Cat, "Check for updates", "update automatic start", () => SettingToggle("Check for updates when Squagle starts",
             "Updates come from the repository's Releases. Installed copies (Setup.exe) update themselves; the zip build only tells you.", s.CheckForUpdates, (x, v) => x with { CheckForUpdates = v }));
         yield return new(Cat, "GitHub access token", "token private repository update github", () =>
@@ -391,6 +392,7 @@ public sealed partial class MainWindow
                 ("Check now", () => _ = CheckForUpdatesAsync(quiet: false))));
             return WithNote(panel, null);
         });
+#endif
     }
 
     private FrameworkElement UpdateCopyRow(Backups plan)

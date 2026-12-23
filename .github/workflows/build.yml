@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      store:
+        description: Make the unsigned Microsoft Store packages instead of the normal build
+        type: boolean
+        default: false
 
 # Pushes to main publish the installer as a GitHub release, which installed copies update from.
 permissions:
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.store }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -219,3 +225,71 @@ jobs:
           name: Squagle-${{ matrix.platform }}
           path: publish/Squagle-${{ matrix.platform }}
           retention-days: 7
+
+  # Only by hand (Run workflow > store), to save Windows minutes. The package is unsigned: the Store signs it.
+  store:
+    if: ${{ inputs.store }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The Store refuses versions that start with 0 and keeps the fourth number for itself, so 0.18.200 is
+      # packaged as 1.18.200.0, and 1.0.x will be 2.0.x.0.
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $base = ([regex]::Match((Get-Content -Raw src/Squagle/Squagle.csproj), '<Version>(\d+)\.(\d+)')).Groups
+          $app = "$($base[1].Value).$($base[2].Value).${{ github.run_number }}"
+          $pkg = "$([int]$base[1].Value + 1).$($base[2].Value).${{ github.run_number }}.0"
+          "version=$app" >> $env:GITHUB_OUTPUT
+          $m = 'src/Squagle/Package.appxmanifest'
+          (Get-Content -Raw $m).Replace('Version="1.0.0.0"', "Version=`"$pkg`"") | Set-Content $m -NoNewline
+          "App $app, package $pkg"
+
+      - name: Formula model (Pix2Text MFR 1.5, MIT) into the package
+        shell: pwsh
+        run: |
+          $src = Get-Content -Raw src/Squagle.Core/Recognition/FormulaModel.cs
+          $spec = [regex]::Match($src, 'Mfr15 = new\("mfr-1\.5", "([^"]+)", "([0-9a-f]{40})"')
+          if (-not $spec.Success) { throw "Mfr15 not found in FormulaModel.cs" }
+          $repo = $spec.Groups[1].Value; $rev = $spec.Groups[2].Value
+          $dir = "src/Squagle/Models/$($repo.Split('/')[1])-$($rev.Substring(0, 7))"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          foreach ($f in 'tokenizer.json','generation_config.json','config.json','preprocessor_config.json','encoder_model.onnx','decoder_model.onnx') {
+            Invoke-WebRequest "https://huggingface.co/$repo/resolve/$rev/$f" -OutFile "$dir/$f" -MaximumRetryCount 3 -RetryIntervalSec 5
+          }
+          $rev | Set-Content "$dir/complete" -NoNewline
+          Get-ChildItem $dir | Format-Table Name, Length
+
+      - name: Build the package
+        run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Store=true -p:Platform=${{ matrix.platform }} -p:Version=${{ steps.ver.outputs.version }} -p:AppxPackageDir=${{ github.workspace }}\msix\
+
+      - name: Check what is inside
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem msix -Recurse -Filter *.msix | Where-Object FullName -notmatch 'Dependencies' | Select-Object -First 1
+          if (-not $msix) { throw "No .msix was made" }
+          "$($msix.Name): $([math]::Round($msix.Length / 1MB)) MB"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $names = [IO.Compression.ZipFile]::OpenRead($msix.FullName).Entries.FullName | ForEach-Object { [uri]::UnescapeDataString($_) -replace '\\', '/' }
+          foreach ($need in 'AppxManifest.xml', 'Squagle.exe', 'resources.pri', 'decoder_model.onnx', 'JetBrainsMono-Regular.ttf', 'Square44x44Logo') {
+            if (-not ($names -match [regex]::Escape($need))) { throw "$need is missing from the package" }
+          }
+          if ($names -match 'Velopack') { throw "Velopack is still in the Store package" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $msix.FullName out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Squagle-Store-${{ matrix.platform }}
+          path: out/*.msix
+          retention-days: 14

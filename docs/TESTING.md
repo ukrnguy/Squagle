@@ -257,3 +257,12 @@ Earlier checklists: [v0.13](TESTING-v0.13.md), [polish](TESTING-polish.md), [fla
 
 Squagle updates itself from the newest release (restart it once the update is downloaded), or install
 **Squagle-Setup-x64** from the newest green **Build** run.
+
+## Notebook home: device test
+
+Only when Documents is in OneDrive. Do it after the first start of this version.
+
+1. A notice says notebooks now live in `C:\Users\<you>\Squagle\Notebooks`. The same tabs, shelves and pages open.
+2. `%LOCALAPPDATA%\Squagle` holds `Notebooks-moved`, and Backups\Before updates holds a copy from today.
+3. Close and start Squagle again: no notice, and a line written before closing is still there.
+4. Settings > Help and about shows the new folder, and Open notebooks folder opens it.

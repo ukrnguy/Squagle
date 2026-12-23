@@ -14,7 +14,12 @@ public static class FormulaModel
     {
         public string Directory => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Squagle", "Models",
-            Repo.Split('/')[1] + "-" + Revision[..7]);
+            FolderName);
+
+        private string FolderName => Repo.Split('/')[1] + "-" + Revision[..7];
+
+        /// <summary>The copy that ships inside the Store package, if there is one: Models\... beside the app.</summary>
+        public string BundledDirectory(string appFolder) => Path.Combine(appFolder, "Models", FolderName);
 
         public string Url(string file) => $"https://huggingface.co/{Repo}/resolve/{Revision}/{file}";
     }
@@ -29,6 +34,20 @@ public static class FormulaModel
     public static readonly Spec Mfr15 = new("mfr-1.5", "breezedeus/pix2text-mfr-1.5", "1cef9f0bdcd6a4c63df7de1311fb0894593340cc", 120_000_000, "Pix2Text MFR 1.5");
 
     public static Spec ByName(string? name) => name == Mfr15.Name ? Mfr15 : Mfr;
+
+    /// <summary>
+    /// The model to read with and its folder: the chosen one if it is on this PC (in the package or downloaded),
+    /// else any model that came in the package, else the chosen one's download folder.
+    /// </summary>
+    public static (Spec Model, string Directory) Locate(string? name, string appFolder)
+    {
+        var chosen = ByName(name);
+        if (IsInstalled(chosen.BundledDirectory(appFolder))) return (chosen, chosen.BundledDirectory(appFolder));
+        if (IsInstalled(chosen.Directory)) return (chosen, chosen.Directory);
+        foreach (var spec in new[] { Mfr15, Mfr })
+            if (IsInstalled(spec.BundledDirectory(appFolder))) return (spec, spec.BundledDirectory(appFolder));
+        return (chosen, chosen.Directory);
+    }
 
     /// <summary>"Clearly better": right on at least two more samples and a tenth more of them, and never fewer.</summary>
     public static bool ClearlyBetter(int newHits, int oldHits, int total) =>

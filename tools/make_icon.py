@@ -1,4 +1,4 @@
-"""Builds src/Squagle/Assets/Squagle.ico from the same paths as the in-app logo (MainWindow.BuildLogo).
+"""Builds src/Squagle/Assets/Squagle.ico and the Store logos from the same paths as the in-app logo (MainWindow.BuildLogo).
 
 Orange feather nib drawing a squiggle on a near-black rounded square. Run: python tools/make_icon.py
 """
@@ -69,6 +69,18 @@ def main():
     images[-1].save(assets / "Squagle.ico", sizes=[(s, s) for s in sizes], append_images=images[:-1])
     images[-1].save(assets / "Squagle.png")
     print("wrote", assets / "Squagle.ico")
+    store_logos(assets / "Store")
+
+
+def store_logos(folder):
+    """Tiles and taskbar icons for the Store package (Package.appxmanifest)."""
+    folder.mkdir(exist_ok=True)
+    render(50).save(folder / "StoreLogo.png")
+    for size in (44, 150):
+        render(size).save(folder / f"Square{size}x{size}Logo.png")
+        render(size * 2).save(folder / f"Square{size}x{size}Logo.scale-200.png")
+    for size in (16, 24, 32, 48, 256):
+        render(size).save(folder / f"Square44x44Logo.targetsize-{size}_altform-unplated.png")
 
 
 if __name__ == "__main__":

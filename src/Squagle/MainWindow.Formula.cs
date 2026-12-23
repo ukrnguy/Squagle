@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         _comparingModels = true;
         try
         {
-            var current = FormulaModel.ByName(_settings.FormulaModel);
+            var current = FormulaModel.Locate(_settings.FormulaModel, AppContext.BaseDirectory).Model;
             var other = current == FormulaModel.Mfr ? FormulaModel.Mfr15 : FormulaModel.Mfr;
             if (await GetFormulaRecognizerAsync(ask: true) is not { } now) return;
             if (!FormulaModel.IsInstalled(other.Directory))

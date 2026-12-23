@@ -9,3 +9,5 @@ BundleArtifacts/
 *.binlog
 TestResults/
 artifacts/
+# The formula model, downloaded by the store job
+src/Squagle/Models/
