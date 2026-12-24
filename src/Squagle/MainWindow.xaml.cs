@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window
         ["unlock"] = ["M5,9 H15 V17 H5 Z M7,9 V6.5 A3,3 0 0 1 13,5.5"],
         ["history"] = ["M4,10 A6,6 0 1 0 6,5.5 M4,3 V6 H7 M10,7 V10 L12.5,11.5"],
         ["settings"] = ["M12.5,10 A2.5,2.5 0 1 1 7.5,10 A2.5,2.5 0 1 1 12.5,10 Z M10,2.5 V4.5 M10,15.5 V17.5 M2.5,10 H4.5 M15.5,10 H17.5 M4.7,4.7 L6.1,6.1 M13.9,13.9 L15.3,15.3 M4.7,15.3 L6.1,13.9 M13.9,6.1 L15.3,4.7 M15,10 A5,5 0 1 1 5,10 A5,5 0 1 1 15,10 Z"],
+        ["table"] = ["M4,9 H16 M6,9 V16 M14,9 V16", "M8.2,4.8 A1.8,1.8 0 1 1 4.6,4.8 A1.8,1.8 0 1 1 8.2,4.8 Z M15.4,4.8 A1.8,1.8 0 1 1 11.8,4.8 A1.8,1.8 0 1 1 15.4,4.8 Z"],
         ["help"] = ["M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 Z M8,8 A2,2 0 1 1 11,9.7 C10.2,10.2 10,10.6 10,11.5 M10,13.8 V14"],
     };
 
@@ -206,7 +207,7 @@ public sealed partial class MainWindow : Window
         FileSafetyAtStart();
         OpenNotebook();
         Platform.StartupTrace.Mark("notebook");
-        Closed += (_, _) => { SaveReport(); CloseNotebook(); Platform.SessionMarker.End(); };
+        Closed += (_, _) => { LeaveTable(); SaveReport(); CloseNotebook(); Platform.SessionMarker.End(); };
         App.Recovered += message => DispatcherQueue.TryEnqueue(() => ShowNotice("Something went wrong and was skipped. Your notes are saved. To tell us, open Settings, Help and about, Send report."));
         StartReports();
         // CI's first launch adds text, a formula and a picture; the screenshot and the relaunch check them.
@@ -219,6 +220,7 @@ public sealed partial class MainWindow : Window
         StartSceneTest();
         StartGraph3DTest();
         StartScene3DTest();
+        StartTableTest();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
         _hudTimer.Start();
@@ -515,6 +517,7 @@ public sealed partial class MainWindow : Window
         left.Children.Add(BuildFileButton());
         left.Children.Add(BuildInsertButton());
         left.Children.Add(BuildSettingsButton());
+        if (TableReady) left.Children.Add(BuildTableButton());
         Grid.SetColumn(left, 0);
         TopBarGrid.Children.Add(left);
 
@@ -558,8 +561,8 @@ public sealed partial class MainWindow : Window
     {
         double w = TopBarGrid.ActualWidth;
         double target = _tablet ? 44 : 40;
-        // 19 buttons, 3 dividers and padding.
-        double free = w - 19 * (target + 2) - 3 * 13 - 8;
+        // 19 buttons (20 with the study table), 3 dividers and padding.
+        double free = w - (TableOffered ? 20 : 19) * (target + 2) - 3 * 13 - 8;
         bool wide = free > 300;
         foreach (var child in _commandLabel.Children.Skip(1))
             child.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
@@ -1535,7 +1538,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Number3, VirtualKeyModifiers.None, Turn3DGraph);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
-        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
+        Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } if (StopWatching()) return; CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });
         Accel(VirtualKey.Number0, VirtualKeyModifiers.Control, () => Surface.ResetView());
         Accel(VirtualKey.F11, VirtualKeyModifiers.None, ToggleFullScreen);
         Accel(VirtualKey.K, VirtualKeyModifiers.Control, OpenSearch);
@@ -1545,6 +1548,7 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control, () => _ = CycleTabAsync(1));
         Accel(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = CycleTabAsync(-1));
         Accel(VirtualKey.E, VirtualKeyModifiers.Control, TogglePeriodicTable);
+        Accel(VirtualKey.T, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, ToggleTable);
         Accel(VirtualKey.L, VirtualKeyModifiers.Control, ToggleLibrary);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control, ToggleHome);
         Accel(VirtualKey.H, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => OpenHistory());
@@ -1562,6 +1566,7 @@ public sealed partial class MainWindow : Window
             if (FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox) return;
             // The settings page covers the canvas: only Esc and Ctrl+, act there, so letters never switch tools.
             if (SettingsOpen && key != VirtualKey.Escape && key != (VirtualKey)188) return;
+            if (HiddenByTable(key)) return;
             action();
             e.Handled = true;
         };

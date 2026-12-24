@@ -203,6 +203,7 @@ public sealed partial class MainWindow
         new(CommandGroup.View, "Library: notebooks, sections, pages", "Ctrl L", ToggleLibrary, "notebook section"),
         new(CommandGroup.View, "Reset view", "Ctrl 0", () => Surface.ResetView(), "zoom 100 fit"),
         new(CommandGroup.View, "Full screen", "F11", ToggleFullScreen),
+        .. TableCommands(),
         new(CommandGroup.View, "Settings", "Ctrl ,", () => _ = OpenSettingsAsync(), "preferences options"),
         new(CommandGroup.View, "Test panel", "F12", () => _diagToggle.IsChecked = _diagToggle.IsChecked != true, "diagnostics report"),
         new(CommandGroup.View, "Send report", "", () => _ = SendReportAsync(), "problem bug crash help support"),

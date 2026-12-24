@@ -159,6 +159,7 @@ public sealed partial class MainWindow
         store.Attach(rec.Id, Surface.Document);
         Surface.PageLoaded(rec.Settings, rec.View);
         _thumbSaves = store.SavesCompleted;
+        TablePageLoaded();
         UpdatePath();
         UpdatePaperChecks();
         SaveSession();
@@ -171,6 +172,7 @@ public sealed partial class MainWindow
     private async Task LeavePageAsync()
     {
         if (_store is null || _page is null) return;
+        TablePageLeaving();
         var store = _store;
         var pageId = _page.Id;
         var tab = _active;

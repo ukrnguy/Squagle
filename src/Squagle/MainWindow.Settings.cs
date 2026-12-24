@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 
     private static readonly string[] SettingCategories =
     [
-        "Pen and gestures", "Palm rejection", "Recognition", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Window", "Help and about",
+        "Pen and gestures", "Palm rejection", "Recognition", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Study table", "Window", "Help and about",
     ];
 
     private Grid? _settingsPage;
@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         left.Children.Add(_settingsSearch);
         foreach (var category in SettingCategories)
         {
+            if (category == TableCategory && !TableReady) continue;
             var b = new Button
             {
                 Content = new TextBlock { Text = category, FontSize = 13 },
@@ -348,6 +349,7 @@ public sealed partial class MainWindow
                 ("Open test reports", () => OpenFolder(Squagle.Diagnostics.TestReports.DefaultFolder())),
                 ("Open notebooks folder", () => OpenFolder(_library?.Folder ?? NotebookPaths.DefaultFolder())))),
         });
+        rows.AddRange(TableRows(s));
         rows.AddRange(HelpRows());
         return rows;
     }
