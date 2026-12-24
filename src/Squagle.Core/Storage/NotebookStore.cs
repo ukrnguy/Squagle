@@ -235,7 +235,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
             PurgeUnreferenced(null, pageId);
             var all = new Dictionary<string, (Stroke Stroke, bool Deleted)>();
             using (var cmd = Command(_db, null,
-                "SELECT id, z, color, width, flags, body, deleted, type, content, grp FROM elements WHERE page_id = $p",
+                StrokeSql,
                 ("$p", pageId)))
             using (var r = cmd.ExecuteReader())
             {
@@ -244,21 +244,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                     string id = r.GetString(0);
                     try
                     {
-                        long flags = r.GetInt64(4);
-                        int type = r.GetInt32(7);
-                        BlockContent? block = null;
-                        if (type != ElementStroke)
-                        {
-                            if (r.IsDBNull(8)) continue;
-                            block = BlockCodec.Decode((byte[])r.GetValue(8));
-                        }
-                        var s = new Stroke(Guid.Parse(id), r.GetInt64(1), (uint)r.GetInt64(2), r.GetFloat(3),
-                            (flags & FlagHighlighter) != 0, (flags & FlagShape) != 0, block);
-                        if ((flags & FlagSmart) != 0 && type == ElementStroke && !r.IsDBNull(8))
-                            s.Smart = SmartCodec.Decode((byte[])r.GetValue(8));
-                        if (!r.IsDBNull(9) && Guid.TryParse(r.GetString(9), out var grp)) s.GroupId = grp;
-                        s.AddRange(StrokeCodec.Decode((byte[])r.GetValue(5)));
-                        if (s.Points.Count == 0) continue;
+                        if (ReadStroke(r) is not { } s) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
                     }
                     catch (Exception ex) when (ex is FormatException or InvalidDataException)
@@ -657,7 +643,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
         _writer.Join(2000);
         lock (_dbLock)
         {
-            try { Exec(_db, null, "PRAGMA wal_checkpoint(TRUNCATE)"); } catch (SqliteException) { }
+            if (!_readOnly) try { Exec(_db, null, "PRAGMA wal_checkpoint(TRUNCATE)"); } catch (SqliteException) { }
             _db.Dispose();
         }
         _signal.Dispose();

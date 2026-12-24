@@ -43,6 +43,14 @@ jobs:
         if: matrix.platform == 'x64'
         run: dotnet test tests/Squagle.Core.Tests/Squagle.Core.Tests.csproj -c Release
 
+      # The connector goes into the app as one file, so the app build must find it.
+      - name: Claude connector bundle
+        shell: pwsh
+        run: |
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          python tools/make-connector.py $rid ${{ steps.ver.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { throw "The connector was not made" }
+
       - name: Build
         run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Platform=${{ matrix.platform }} -p:Version=${{ steps.ver.outputs.version }}
 
@@ -255,6 +263,15 @@ jobs:
           Stop-Process -Id $p.Id
           Wait-Process -Id $p.Id -Timeout 15 -ErrorAction SilentlyContinue
 
+      # Unpacks the bundle that ships in the app folder and asks it about the example notebook, as Claude would.
+      - name: Claude connector answers
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $nb = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Squagle\Notebooks\Example.sqn'
+          python tools/check-connector.py "publish/Squagle-x64/Claude/Squagle for Claude.mcpb" $nb
+          if ($LASTEXITCODE -ne 0) { throw "The Claude connector did not work" }
+
       # About 1 start in 3 used to crash here (XAML reentrancy, see Platform/QuietWaitContext.cs).
       - name: Ten starts in a row
         if: matrix.platform == 'x64'
@@ -399,6 +416,14 @@ jobs:
           $rev | Set-Content "$dir/complete" -NoNewline
           Get-ChildItem $dir | Format-Table Name, Length
 
+      # The connector goes into the app as one file, so the app build must find it.
+      - name: Claude connector bundle
+        shell: pwsh
+        run: |
+          $rid = if ('${{ matrix.platform }}' -eq 'x64') { 'win-x64' } else { 'win-arm64' }
+          python tools/make-connector.py $rid ${{ steps.ver.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { throw "The connector was not made" }
+
       - name: Build the package
         run: dotnet build src/Squagle/Squagle.csproj -c Release -p:Store=true -p:Platform=${{ matrix.platform }} -p:Version=${{ steps.ver.outputs.version }} -p:AppxPackageDir=${{ github.workspace }}\msix\
 
@@ -410,7 +435,7 @@ jobs:
           "$($msix.Name): $([math]::Round($msix.Length / 1MB)) MB"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $names = [IO.Compression.ZipFile]::OpenRead($msix.FullName).Entries.FullName | ForEach-Object { [uri]::UnescapeDataString($_) -replace '\\', '/' }
-          foreach ($need in 'AppxManifest.xml', 'Squagle.exe', 'resources.pri', 'decoder_model.onnx', 'JetBrainsMono-Regular.ttf', 'Square44x44Logo') {
+          foreach ($need in 'AppxManifest.xml', 'Squagle.exe', 'resources.pri', 'decoder_model.onnx', 'JetBrainsMono-Regular.ttf', 'Square44x44Logo', 'Squagle for Claude.mcpb') {
             if (-not ($names -match [regex]::Escape($need))) { throw "$need is missing from the package" }
           }
           if ($names -match 'Velopack') { throw "Velopack is still in the Store package" }

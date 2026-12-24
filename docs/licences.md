@@ -12,6 +12,8 @@ Squagle is built with the work of others. Thank you. The full licence texts are 
 - CSharpMath: MIT, © CSharpMath Contributors.
 - PdfPig: Apache 2.0, UglyToad.
 - Clipper2: Boost Software License 1.0, © Angus Johnson.
+- Model Context Protocol C# SDK (in the Claude connector): Apache 2.0, © Model Context Protocol a Series of LF Projects, LLC.
+- Microsoft.Extensions.AI and Logging abstractions (in the Claude connector): MIT, © Microsoft Corporation.
 - Velopack (not in the Microsoft Store version): MIT, © Velopack Ltd.
 
 ## Formula model

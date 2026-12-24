@@ -29,7 +29,7 @@ public sealed record FocusSession(DateTime Start, int Minutes, string Kind)
 /// What was finished, what needed another look and how long was spent (build 7). It stays on this computer, in
 /// study.db beside the notebooks folder, and goes into the backups. Everything in it can be removed.
 /// </summary>
-public sealed class StudyRecord : IDisposable
+public sealed partial class StudyRecord : IDisposable
 {
     public const string FileName = "study.db";
 

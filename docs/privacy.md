@@ -21,13 +21,20 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   Email goes to zaxvlad10@gmail.com, from your own address.
   It holds the Squagle and Windows versions, the kind of processor, and the kinds of recent errors with the time and the
   place in Squagle's code. It holds nothing from your pages, no file names and not your name.
+- Claude connector: off until you turn it on in Settings, Claude, and install it in the Claude app. Then Claude can
+  search and read the notebooks you tick, and nothing else. When you ask Claude about your notes, the pages it reads
+  (typed text, formulas, sizes of shapes, handwriting as words) go to Anthropic with your chat, under your own Claude
+  account and its privacy settings. Pictures are not sent. Claude can't change your notes. Untick a notebook or turn it
+  off, and Claude can't read it from the next question on; what is already in a chat stays there.
+  The list of ticked notebooks is in connector.json, in the Squagle folder of your Windows user folder.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.
 
 ## Not in this version
 
-Study tables, the study feed, the Claude connector and Ask Claude are planned. Each will be off until you turn it on,
+Study tables, the study feed and Ask Claude are planned. Each will be off until you turn it on,
 and this page will say what it sends before it ships.
 
 ## Removing everything
 
-Uninstall Squagle, then delete your notebooks folder, Documents\Squagle, and the Squagle folder in %LOCALAPPDATA%.
+Uninstall Squagle, then delete your notebooks folder, Documents\Squagle, the Squagle folder in your Windows user folder,
+and the Squagle folder in %LOCALAPPDATA%. If you installed the connector, remove Squagle in Claude too: Settings, Extensions.

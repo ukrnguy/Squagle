@@ -97,6 +97,7 @@ public sealed partial class MainWindow
             active = 0;
         }
         LoadPage(_tabs[active]);
+        SyncClaude();
         ApplyRailWidth();
         _hudTimer.Tick += (_, _) => OnLibraryTick();
     }
@@ -822,6 +823,7 @@ public sealed partial class MainWindow
         var title = await PromptAsync("Rename notebook", nb.NotebookTitle);
         if (string.IsNullOrEmpty(title)) return;
         nb.RenameNotebook(title);
+        SyncClaude();
         if (_store == nb) UpdatePath();
         RebuildRail();
         RebuildLibrary();

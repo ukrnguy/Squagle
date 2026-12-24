@@ -335,3 +335,16 @@ Make a calculation `P = 6 kN`, `L = 4 m`, `M = P L`, and under it a plot `y = P 
 ## v0.18: device test
 
 Do these four lists above, in this order: Drag a number, Moving scenes and motion, 3D graphs, 3D vectors and solids.
+
+## Claude connector (v0.19): device test
+
+Needs Claude for Windows. Installing works on any plan as far as we know; note it here if the free plan refuses.
+
+1. Settings > Claude: it is off. Turn it on, tick one notebook, press Install in Claude. Claude opens an install window with
+   the Squagle icon; press Install. If a Windows warning appears instead, write down its words.
+2. In a new Claude chat ask "What is on my beam page?" with your own page name. It finds and reads the page.
+3. Ask about a notebook you did not tick: Claude says it isn't shared.
+4. Untick the notebook and ask again in the same chat: not shared, with no restart. Turn the switch off: nothing is shared.
+5. In Claude, + > Squagle > "Give me a hint, not the answer": one hint, and no finished solution.
+6. Write in the notebook while Claude reads it: no lag and nothing lost. Move it to another shelf, ask again: it still works.
+7. By keyboard only: Tab through Settings > Claude, Space ticks a notebook. Narrator reads each name and its state.

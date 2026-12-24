@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 
     private static readonly string[] SettingCategories =
     [
-        "Pen and gestures", "Palm rejection", "Recognition", "Notebooks and paper", "Export", "Backups and updates", "Window", "Help and about",
+        "Pen and gestures", "Palm rejection", "Recognition", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Window", "Help and about",
     ];
 
     private Grid? _settingsPage;
@@ -331,6 +331,7 @@ public sealed partial class MainWindow
                 ("Export sheet as PNG...", () => { CloseSettings(); _ = ExportPngAsync(); }))),
         };
         rows.AddRange(BackupRows(s));
+        rows.AddRange(ClaudeRows(s));
         rows.AddRange(new SettingRow[]
         {
             // ---------------------------------------------------------------- Window
