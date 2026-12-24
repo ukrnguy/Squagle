@@ -26,6 +26,8 @@ Device checks go in a short list at the end of `docs/TESTING.md`.
   `Connector` (what Claude can read: `NoteReader`, `PageText`, `ConnectorList`).
   `Table` (study table: `TableRoom` people and sync, `TableMessages` the format, `TableRelay` sealing, `SharedPage`, `WatchedPage`, `AnswerBoxes`, `SessionGoal`; address in `TableConfig`).
 - App: `Controls/InkSurface.*` (canvas), `Rendering/BlockRenderer.cs`, `MainWindow.*` (panels, one file each).
+- `web/table`: the study table in a browser (plain TypeScript, `npm test`, `npm run e2e`). It reads the same messages: change `TableMessages.cs`, `src/messages.ts` and
+  `tests/table-samples` together (`WRITE_SAMPLES=1` on both tests).
 - `src/Squagle.Connector`: the program inside the Claude bundle, only wiring. `tools/make-connector.py` packs it, `tools/check-connector.py` asks it questions.
 - A new block kind = enum + record + encode + decode in `Ink/Blocks.cs`, and a case in `Connector/PageText.cs`; older apps can't read it, so only in a new minor version.
 - An extra table without a schema bump: copy `EnsureInkIndex` in `Storage/NotebookStore.Ink.cs`.

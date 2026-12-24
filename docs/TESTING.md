@@ -374,3 +374,15 @@ Needs two PCs with Squagle (or one PC and a friend). The Table button shows once
    shows to others only after you turn it on. At 3 a short note shows on both; save the card and look at it.
 6. End a goal before it is met: it says what got done and offers a smaller one.
 7. By keyboard only, with Narrator: M puts a ring in the middle of a friend's page, Ctrl K > Keep friends' marks, set a goal.
+
+### Web page for iPad and Mac (after the two lists above)
+
+Needs GitHub Pages switched on (Settings > Pages > Source: GitHub Actions) and an iPad or Mac.
+
+1. Copy the table's link in Squagle and open it on the iPad: the codes are filled in. Type a name, Join: the shared page opens.
+2. Write in Squagle: the ink arrives on the iPad within about two seconds, and formulas and drawings look the same.
+3. Apple Pencil marks at once, one finger moves the page, two fingers zoom. Marker lets a finger draw. No page scroll or zoom
+   of Safari itself, and no text selection.
+4. Lock the iPad for a minute and unlock it: it comes back to the table by itself.
+5. A sixth person, a wrong second code, Mute, Report and Leave all say what they do. Try it on a phone, upright.
+6. With VoiceOver: join, look at a friend's page, count a problem, leave.

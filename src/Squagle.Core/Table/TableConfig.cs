@@ -10,7 +10,7 @@ public static class TableConfig
     public const string PublicKey = "";
 
     /// <summary>The page a join link opens, with the codes after its "#".</summary>
-    public const string WebPage = "https://ukrnguy.github.io/squagle/table/";
+    public const string WebPage = "https://ukrnguy.github.io/Squagle/table/";
 
     public static bool Ready => ProjectUrl.Length > 0 && PublicKey.Length > 0;
 }

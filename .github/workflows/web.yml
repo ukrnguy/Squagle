@@ -1,0 +1,58 @@
+name: Study table page
+
+# The page friends without Windows open (web/table). Tested on every change to it or to the messages; published to
+# GitHub Pages from main once the relay's address is in TableConfig.cs. Needs Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    paths: ['web/**', 'tests/table-samples/**', 'src/Squagle.Core/Table/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web/table
+    outputs:
+      ready: ${{ steps.site.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/table/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium webkit
+      # The iPad and phone runs use WebKit, the engine inside Safari.
+      - run: npm run e2e
+      - id: site
+        run: |
+          mkdir -p ../../site && cp -r dist ../../site/table
+          node -e 'const c = JSON.parse(require("fs").readFileSync("dist/config.json")); console.log("ready=" + (c.url && c.key ? "yes" : "no"))' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && steps.site.outputs.ready == 'yes'
+        with:
+          path: site
+
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.ready == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}table/
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         _goalMoment = RaisedPanel(row, new Thickness(14, 8, 8, 8));
         _goalMoment.HorizontalAlignment = HorizontalAlignment.Center;
         _goalMoment.VerticalAlignment = VerticalAlignment.Top;
-        _goalMoment.Margin = new Thickness(0, 48, 0, 0);
+        _goalMoment.Margin = new Thickness(0, 48, _tablePanel?.Visibility == Visibility.Visible ? TablePanelWidth : 0, 0); // beside the panel, not over it
         Stage.Children.Insert(Stage.Children.IndexOf(WheelLayer), _goalMoment);
         AnimateIn(_goalMoment, 6);
         // Short, and it never needs an answer: the card stays in the panel.
