@@ -52,23 +52,24 @@ public sealed partial class MainWindow
         var jonas = new TableRoom(hub.Connect(), mine.Code, "Jonas", false);
         friends.Add(jonas);
         await Task.Delay(1500);
+        await UntilAsync(() => mine.Members.Count == 3 && maya.Members.Count == 3 && jonas.Members.Count == 3);
         if (mine.Members.Count != 3) return $"FAILED {mine.Members.Count} at the table";
 
         mine.SetGoal(12, each: false, "4.12, 4.31, 4.35");
-        await Task.Delay(400);
+        await UntilAsync(() => maya.Goal is not null && jonas.Goal is not null); // nobody can count before they hear of it
         mine.AddByHand(3); // what is checked comes from the study record, and there is none here
         maya.SetChecked(4);
         jonas.AddByHand(2);
         jonas.ShowMyCount = true;
         jonas.Watch(maya.MyId);
         WatchFriend(maya.MyId);
-        await Task.Delay(1500);
+        await UntilAsync(() => mine.Watching is { Arrived: true } && jonas.Watching is { Arrived: true });
         page.Add(Word(120, 330, 3)); // Maya keeps writing
-        await Task.Delay(2000);
+        await UntilAsync(() => mine.Watching is { Strokes.Count: 5 } && _watchView!.PicturesShown >= 1);
         var seen = mine.Watching;
         jonas.Mark(Ring(210, 292)); // Jonas points at something on Maya's page
         _watchView!.MarkMiddle();
-        await Task.Delay(400);
+        await UntilAsync(() => mine.Marks.Count == 2 && maya.Marks.Count == 2 && maya.Progress is { Done: 9 } && mine.Progress is { Done: 9 });
         string watched = $"{mine.Marks.Count} marks, {maya.Marks.Count} on the page itself, goal {mine.Progress?.Done} of {mine.Progress?.Target}, {seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
         bool ok = seen is { Strokes.Count: 5, Covers.Count: 1 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3
             && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 8 && maya.Progress is { Done: 9, Checked: 4, ByHand: 5 };
@@ -84,22 +85,23 @@ public sealed partial class MainWindow
             await Task.Delay(1200);
             jonas.Watch(mine.MyId);
             maya.Watch(mine.MyId);
-            await Task.Delay(1500);
+            await UntilAsync(() => jonas.Watching is { Arrived: true } && maya.Watching is { Arrived: true });
             if (jonas.Watching is { Arrived: true, Sheets.Count: > 0 } j) j.Look(j.Sheets[0].Area);
-            await Task.Delay(1500);
+            await UntilAsync(() => jonas.Watching?.Sheets.FirstOrDefault()?.Picture is not null);
             // Maya's mark is kept and undone, Jonas's stays on screen for the picture.
             int before = Surface.Document.Strokes.Count;
             var middle = Surface.View.ToWorld(new Vector2(260, 200)); // where the picture is taken
             maya.Mark(Ring(middle.X + 200, middle.Y));
             jonas.Mark(Ring(middle.X, middle.Y));
-            await Task.Delay(500);
+            await UntilAsync(() => mine.Marks.Count == 2);
             KeepMarks(maya.MyId);
             int kept = Surface.Document.Strokes.Count;
             Surface.Undo();
             string marks = $"marks {before} {kept} {Surface.Document.Strokes.Count}, left {mine.Marks.Count}, ";
             bool marksOk = kept == before + 1 && Surface.Document.Strokes.Count == before && mine.Marks.Count == 1 && _keeps.Count == 1;
             jonas.AddByHand(3);
-            await Task.Delay(500);
+            await UntilAsync(() => _goalCard is not null);
+            await Task.Delay(300); // the panel is drawn again
             ((ScrollViewer)_tablePanel!.Child).ChangeView(null, 560, null, true);
             bool met = _goalCard is not null && _goalMoment is not null;
             if (_goalCard is { } card) await File.WriteAllBytesAsync(Path.ChangeExtension(ResultPath(), ".png"), await CardImage.DrawAsync(card));
@@ -110,6 +112,12 @@ public sealed partial class MainWindow
         };
         later.Start();
         return "OK watching: " + watched;
+    }
+
+    /// <summary>Waits for messages to arrive, up to five seconds: CI machines have slow moments, so fixed waits aren't enough.</summary>
+    private static async Task UntilAsync(Func<bool> done)
+    {
+        for (int i = 0; i < 50 && !done(); i++) await Task.Delay(100);
     }
 
     private static string ResultPath() => Environment.GetCommandLineArgs() is var args ? args[Array.IndexOf(args, "--table-test") + 1] : "";
