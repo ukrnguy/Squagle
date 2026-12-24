@@ -28,4 +28,23 @@ public sealed partial class StudyRecord
                 mistakes.Add(new PageMistake(r.GetString(0), r.GetString(1), reason, state));
         return (problems, mistakes);
     }
+
+    /// <summary>
+    /// For a table's shared goal: problems the app checked and problems marked by hand since a moment, and how many
+    /// mistakes are fixed in all (the caller remembers how many were fixed before). Never makes or changes the file.
+    /// </summary>
+    public static (int Checked, int ByHand, int Fixed) Since(string path, DateTime since)
+    {
+        if (!File.Exists(path)) return default;
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString());
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.Parameters.AddWithValue("$t", Text(since));
+        int Count(string sql)
+        {
+            cmd.CommandText = "SELECT COUNT(*) FROM " + sql;
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+        return (Count("problems WHERE finished >= $t AND checked_by = 'app'"), Count("problems WHERE finished >= $t AND checked_by = 'self'"), Count("mistakes WHERE state = 'fixed'"));
+    }
 }

@@ -362,3 +362,15 @@ Needs two PCs with Squagle (or one PC and a friend). The Table button shows once
 6. Turn Wi-Fi off for 20 seconds: "Table is paused", notes keep working. Turn it on: the page catches up by itself.
 7. A sixth person is told the table is full. Mute hides someone only for you. Only the starter can take someone off.
 8. By keyboard only, with Narrator: start, share, look at a friend's page (arrows, + and -), Esc, leave.
+
+### Marker and session goal (after the list above)
+
+1. Look at a friend's page and circle something with the pen: it shows on both PCs in your colour and is gone after 30
+   seconds. A finger still moves the page, and two fingers zoom. The Marker button lets the mouse and a finger draw too.
+2. On the marked page press "Keep Maya's marks": they become ink in one go, and one undo takes them away.
+3. Two people mark at once while the owner writes fast: the ink must feel the same as alone.
+4. In a friend's menu hide their marker. In Settings > Study table turn all markers off. Neither tells anyone.
+5. Set a goal of 3, press "I finished one" on both PCs: one bar, "by hand" shown apart from "checked", and your own count
+   shows to others only after you turn it on. At 3 a short note shows on both; save the card and look at it.
+6. End a goal before it is met: it says what got done and offers a smaller one.
+7. By keyboard only, with Narrator: M puts a ring in the middle of a friend's page, Ctrl K > Keep friends' marks, set a goal.

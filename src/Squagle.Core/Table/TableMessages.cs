@@ -19,6 +19,7 @@ namespace Squagle.Table;
 [JsonDerivedType(typeof(AskMessage), "ask")]
 [JsonDerivedType(typeof(SheetMessage), "sheet")]
 [JsonDerivedType(typeof(ThumbMessage), "thumb")]
+[JsonDerivedType(typeof(MarkMessage), "mark")]
 public abstract record Message;
 
 /// <summary>Someone wants to sit down. Try counts up while nobody answers, so the next person in line answers.</summary>
@@ -29,8 +30,19 @@ public sealed record TableMessage(int Version, string? Starter, IReadOnlyList<Se
 
 public sealed record Seat(string Id, string Name, int Colour);
 
-/// <summary>"Still here", every ten seconds and whenever something in it changes.</summary>
-public sealed record HereMessage(string Name, string? Share = null, string? Title = null, int Rev = 0, string? Watch = null) : Message;
+/// <summary>
+/// "Still here", every ten seconds and whenever something in it changes. Parts is how much each person did for the goal,
+/// by person: the sender's own is certain, the rest is there for people who already left. Show lets others see the
+/// sender's own count.
+/// </summary>
+public sealed record HereMessage(string Name, string? Share = null, string? Title = null, int Rev = 0, string? Watch = null,
+    GoalInfo? Goal = null, IReadOnlyDictionary<string, GoalPart>? Parts = null, bool Show = false) : Message;
+
+/// <summary>What the table is working towards. The highest version wins; a target of 0 means there is no goal now.</summary>
+public sealed record GoalInfo(string Id, int Ver, int Target, bool Each, string Topic);
+
+/// <summary>What one person did: C checked by the app (and mistakes fixed), H marked by hand.</summary>
+public sealed record GoalPart(int C, int H);
 
 public sealed record ByeMessage : Message;
 
@@ -51,6 +63,9 @@ public sealed record AskMessage(string Owner, string Share, IReadOnlyList<int> S
 public sealed record SheetMessage(string Share, int Index, int Version, string Type, byte[] Data) : Message;
 
 public sealed record ThumbMessage(string Share, string Type, byte[] Data) : Message;
+
+/// <summary>One line of a watcher's marker on someone's page. Everyone looking sees it, it fades, and it is never part of the page.</summary>
+public sealed record MarkMessage(string Owner, string Share, InkStroke S) : Message;
 
 /// <summary>Where a sheet lies on the page, in page units (96 to the inch), and the version of its picture.</summary>
 public sealed record SheetInfo(float X, float Y, float W, float H, int V);

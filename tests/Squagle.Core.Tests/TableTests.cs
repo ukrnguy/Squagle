@@ -453,4 +453,192 @@ public class TableTests
         Assert.False(f.Rooms[2].IsMuted(f.Rooms[1].MyId));
         Assert.Equal(3, f.Rooms[1].Members.Count);
     }
+
+    // ------------------------------------------------------------ markers
+
+    private static (Friends F, InkDocument Doc) Watched()
+    {
+        var f = Friends.With("Maya", "Jonas", "Priya");
+        var (doc, page) = Sheet(Ink(100, 100));
+        f.Rooms[0].Share(page);
+        f.Run(1);
+        f.Rooms[1].Watch(f.Rooms[0].MyId);
+        f.Rooms[2].Watch(f.Rooms[0].MyId);
+        f.Run(3);
+        return (f, doc);
+    }
+
+    [Fact]
+    public void Two_markers_at_once_show_for_everyone_and_fade_after_thirty_seconds()
+    {
+        var (f, doc) = Watched();
+        f.Rooms[1].Mark(Ink(200, 200).Points);
+        f.Rooms[2].Mark(Ink(300, 200).Points);
+        f.Run(1);
+        Assert.All(f.Rooms, r => Assert.Equal(2, r.Marks.Count));
+        Assert.Equal(2, f.Rooms[0].Marks.Select(m => m.Colour).Distinct().Count());
+        Assert.Equal(1, f.Rooms[0].Marks[0].Strength(f.Now));
+        f.Run(27);
+        Assert.InRange(f.Rooms[0].Marks[0].Strength(f.Now), 0.05, 0.9);
+        f.Run(4);
+        Assert.All(f.Rooms, r => Assert.Empty(r.Marks));
+        Assert.Single(doc.Strokes); // never part of the page
+        Assert.Equal(0, doc.UndoCount);
+    }
+
+    [Fact]
+    public void Keeping_a_friends_marks_gives_ink_in_their_colour()
+    {
+        var (f, _) = Watched();
+        f.Rooms[1].Mark(Ink(200, 200).Points);
+        f.Rooms[1].Mark(Ink(200, 220).Points);
+        f.Rooms[2].Mark(Ink(300, 200).Points);
+        f.Run(1);
+        var kept = f.Rooms[0].KeepMarks(f.Rooms[1].MyId);
+        Assert.Equal(2, kept.Count);
+        Assert.All(kept, s => Assert.Equal(TableRoom.Colours[f.Rooms[0].Members[1].Colour], s.Color));
+        Assert.Equal(200, kept[0].Points[0].X, 0.1);
+        Assert.Single(f.Rooms[0].Marks);
+    }
+
+    [Fact]
+    public void A_mark_for_a_page_that_is_gone_is_dropped_but_one_on_a_changed_page_stays()
+    {
+        var (f, doc) = Watched();
+        doc.Add(Ink(100, 300)); // changed, not sent yet
+        f.Rooms[1].Mark(Ink(200, 200).Points);
+        f.Rooms[0].Tick(); f.Hub.Deliver(); f.Rooms[0].Tick();
+        f.Rooms[1].Tick(); f.Hub.Deliver(); f.Rooms[0].Tick();
+        Assert.Single(f.Rooms[0].Marks);
+        f.Rooms[1].Mark(Ink(200, 200).Points);
+        f.Rooms[1].Tick();
+        var (_, next) = Sheet(Ink(1, 1));
+        f.Rooms[0].Share(next); // before the mark arrives
+        f.Hub.Deliver();
+        f.Rooms[0].Tick();
+        Assert.Empty(f.Rooms[0].Marks);
+    }
+
+    [Fact]
+    public void The_owner_can_mute_one_marker_or_all()
+    {
+        var (f, _) = Watched();
+        f.Rooms[0].MuteMarker(f.Rooms[1].MyId, true);
+        f.Rooms[1].Mark(Ink(200, 200).Points);
+        f.Rooms[2].Mark(Ink(200, 200).Points);
+        f.Run(1);
+        Assert.Equal(f.Rooms[2].MyId, Assert.Single(f.Rooms[0].Marks).From);
+        f.Rooms[0].MarkersOff = true;
+        Assert.Empty(f.Rooms[0].Marks);
+        f.Rooms[2].Mark(Ink(200, 200).Points);
+        f.Run(1);
+        Assert.Empty(f.Rooms[0].Marks);
+    }
+
+    // ------------------------------------------------------------ session goal
+
+    [Fact]
+    public void A_shared_goal_adds_everyone_up_and_is_reached_once()
+    {
+        var f = Friends.With("Maya", "Jonas", "Priya");
+        var reached = new int[3];
+        for (int i = 0; i < 3; i++) { int k = i; f.Rooms[k].GoalReached += () => reached[k]++; }
+        f.Rooms[1].SetGoal(5, each: false, "4.1 to 4.35");
+        f.Run(1);
+        Assert.All(f.Rooms, r => Assert.Equal("4.1 to 4.35", r.Goal!.Topic));
+        f.Rooms[0].SetChecked(2);
+        f.Rooms[1].AddByHand(1);
+        f.Run(1);
+        var g = f.Rooms[2].Progress!;
+        Assert.Equal((3, 5, 2, 1, 2, 3), (g.Done, g.Target, g.Checked, g.ByHand, g.Added, g.People));
+        f.Rooms[2].AddByHand(2);
+        f.Run(25);
+        Assert.Equal([1, 1, 1], reached);
+        Assert.True(f.Rooms[0].Progress!.Reached);
+        // Someone who comes later isn't told about a goal that was met before.
+        var sam = f.Add("Sam");
+        int late = 0;
+        sam.GoalReached += () => late++;
+        f.Run(12);
+        Assert.True(sam.Progress!.Reached);
+        Assert.Equal(0, late);
+        // Taking one back and adding it again is no second party. A bigger goal is a new one to reach.
+        f.Rooms[1].AddByHand(-1); f.Run(1); f.Rooms[1].AddByHand(1); f.Run(1);
+        Assert.Equal([1, 1, 1], reached);
+        f.Rooms[0].SetGoal(6, false, ""); f.Run(1); f.Rooms[1].AddByHand(1); f.Run(1);
+        Assert.Equal([2, 2, 2], reached);
+    }
+
+    [Fact]
+    public void What_someone_finished_stays_when_they_leave_and_their_share_of_an_each_goal_goes()
+    {
+        var f = Friends.With("Maya", "Jonas", "Priya");
+        f.Rooms[0].SetGoal(3, each: true, "");
+        f.Run(1);
+        f.Rooms[2].AddByHand(1);
+        f.Rooms[0].AddByHand(5); // more than their own three counts as three
+        f.Run(2);
+        Assert.Equal((4, 9), (f.Rooms[1].Progress!.Done, f.Rooms[1].Progress!.Target));
+        f.Rooms[2].Leave();
+        f.Run(1);
+        Assert.Equal((4, 7), (f.Rooms[1].Progress!.Done, f.Rooms[1].Progress!.Target));
+        var sam = f.Add("Sam");
+        f.Run(12);
+        Assert.Equal((4, 10), (sam.Progress!.Done, sam.Progress!.Target)); // the leaver's one reaches people who never met them
+    }
+
+    [Fact]
+    public void A_persons_own_count_shows_only_when_they_say_so()
+    {
+        var f = Friends.With("Maya", "Jonas");
+        f.Rooms[0].SetGoal(6, false, "");
+        f.Rooms[0].AddByHand(2);
+        f.Run(1);
+        Assert.Null(f.Rooms[1].CountOf(f.Rooms[0].MyId));
+        f.Rooms[0].ShowMyCount = true;
+        f.Run(1);
+        Assert.Equal(2, f.Rooms[1].CountOf(f.Rooms[0].MyId));
+    }
+
+    [Fact]
+    public void A_goal_can_be_changed_corrected_and_ended()
+    {
+        var f = Friends.With("Maya", "Jonas");
+        f.Rooms[0].SetGoal(6, false, "");
+        f.Run(1);
+        f.Rooms[0].AddByHand(1); f.Rooms[0].AddByHand(1); f.Rooms[0].AddByHand(-1); f.Rooms[1].AddByHand(-1);
+        f.Rooms[1].SetGoal(4, false, "dams"); // a new size keeps what is done
+        f.Run(2);
+        Assert.Equal((1, 4), (f.Rooms[0].Progress!.Done, f.Rooms[0].Progress!.Target));
+        f.Rooms[0].EndGoal();
+        f.Run(2);
+        Assert.All(f.Rooms, r => Assert.Null(r.Goal));
+        f.Rooms[0].SetGoal(3, false, ""); // a fresh one starts from nothing
+        f.Run(1);
+        Assert.Equal(0, f.Rooms[1].Progress!.Done);
+    }
+
+    [Fact]
+    public void A_missed_goal_suggests_a_smaller_one()
+    {
+        Assert.Equal(8, new GoalProgress(7, 12, 5, 2, 3, 4).NextTime);
+        Assert.Equal(3, new GoalProgress(0, 12, 0, 0, 0, 4).NextTime);
+        Assert.Equal(1, new GoalProgress(0, 1, 0, 0, 0, 1).NextTime);
+        Assert.Equal(12, new GoalProgress(12, 12, 5, 7, 3, 4).NextTime);
+    }
+
+    [Fact]
+    public void The_goal_is_said_in_plain_words()
+    {
+        GoalInfo between = new("a", 1, 12, false, ""), each = new("a", 1, 3, true, ""), one = new("a", 1, 1, true, "");
+        Assert.Equal("12 problems between us", GoalWords.Title(between));
+        Assert.Equal("3 problems each", GoalWords.Title(each));
+        Assert.Equal("1 problem each", GoalWords.Title(one));
+        Assert.Equal("12 problems, finished between four of us.", GoalWords.Met(between, 4));
+        Assert.Equal("3 problems each, finished by two of us.", GoalWords.Met(each, 2));
+        Assert.Equal("12 problems, finished.", GoalWords.Met(between, 1));
+        Assert.Equal("9 of 12 done. Try 10 next time?", GoalWords.Missed(new GoalProgress(9, 12, 7, 2, 3, 4)));
+        Assert.Equal("3 of 4 people added something.", GoalWords.Added(new GoalProgress(9, 12, 7, 2, 3, 4)));
+        Assert.Equal("1 of 1 person added something.", GoalWords.Added(new GoalProgress(1, 12, 1, 0, 1, 1)));
+    }
 }

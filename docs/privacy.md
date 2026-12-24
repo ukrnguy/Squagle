@@ -31,7 +31,9 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   typed go to the people at your table through a relay run by Supabase. A page is sent only while someone looks at it; a
   small picture of it goes to the table when you share. Everything is sealed on your PC with the table's second code, so the
   relay sees only the first code, internet addresses, sizes and times. The relay stores nothing from the table. Friends can
-  take a screenshot of what they see, like anyone looking at your screen.
+  take a screenshot of what they see, like anyone looking at your screen. What you draw with the marker goes to the table
+  too. With a session goal, the number of problems you add goes along; Squagle shows friends your own count only if you
+  turn that on.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.
 
 ## Not in this version

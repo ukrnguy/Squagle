@@ -1,9 +1,19 @@
 using System.Collections.Concurrent;
+using Squagle.Ink;
 
 namespace Squagle.Table;
 
 /// <summary>Joining: looking for the table. Open: sitting at it. Paused: the line is down; it comes back by itself. The rest are final.</summary>
 public enum TableState { Joining, Open, Paused, Full, NotFound, WrongCode, Removed, Left }
+
+/// <summary>One line of someone's marker. It is full for most of its time, then fades.</summary>
+public sealed record TableMark(string From, int Colour, Stroke Line, DateTime Born)
+{
+    public static readonly TimeSpan Life = TimeSpan.FromSeconds(30), Fade = TimeSpan.FromSeconds(8);
+
+    /// <summary>1 when new, 0 when gone.</summary>
+    public double Strength(DateTime now) => Math.Clamp((Life - (now - Born)) / Fade, 0, 1);
+}
 
 public sealed class Member(string id, string name, int colour)
 {
@@ -15,6 +25,7 @@ public sealed class Member(string id, string name, int colour)
     public string? PageTitle { get; internal set; }
     public TablePicture? Thumb { get; internal set; }
 
+    internal bool Show { get; set; }
     internal string? Share { get; set; }
     internal int Rev { get; set; }
     internal string? Watch { get; set; }
@@ -29,6 +40,10 @@ public sealed class Member(string id, string name, int colour)
 public sealed class TableRoom : IDisposable
 {
     public const int MaxPeople = 5, MaxName = 24;
+    private const int MaxMarks = 80;
+
+    /// <summary>One colour a person, 0xAARRGGBB: quiet, and none of them the app's own orange or yellow.</summary>
+    public static readonly uint[] Colours = [0xFF6FA8D6, 0xFF5DBB77, 0xFFB08BD9, 0xFFD98BA8, 0xFF8FB8B0];
 
     private static readonly TimeSpan
         HereEvery = TimeSpan.FromSeconds(10), GoneAfter = TimeSpan.FromSeconds(35), AskAgain = TimeSpan.FromSeconds(4),
@@ -107,6 +122,7 @@ public sealed class TableRoom : IDisposable
     {
         Mine?.Dispose();
         Mine = page;
+        if (_page is null) _marks.Clear();
         _askedSheets.Clear();
         (_wantSnapshot, _thumbEdits, _lastThumb, _sendHere) = (false, -1, default, true);
         Changed?.Invoke();
@@ -117,6 +133,7 @@ public sealed class TableRoom : IDisposable
         if (Mine is null) return;
         Mine.Dispose();
         Mine = null;
+        if (_page is null) _marks.Clear();
         _slow.Clear(); // parts of the page still waiting to go
         _fast.Clear();
         _sendHere = true;
@@ -128,6 +145,7 @@ public sealed class TableRoom : IDisposable
     {
         _watch = id == MyId ? null : id;
         _page = null;
+        _marks.Clear();
         _sendHere = true;
         FollowWatched();
         Changed?.Invoke();
@@ -175,6 +193,157 @@ public sealed class TableRoom : IDisposable
         Channel.Dispose();
     }
 
+    // ------------------------------------------------------------ markers
+
+    private readonly List<TableMark> _marks = new();
+    private readonly HashSet<string> _markersMuted = new();
+    private bool _markersOff;
+
+    /// <summary>Marks on the page I look at, or on mine. They fade by themselves and are never saved.</summary>
+    public IReadOnlyList<TableMark> Marks => _marks;
+
+    /// <summary>Draws one line with my marker on the page I look at.</summary>
+    public void Mark(IReadOnlyList<InkPoint> points)
+    {
+        if (_page is not { Arrived: true } page || points.Count == 0 || State != TableState.Open || _members.Find(m => m.Id == MyId) is not { } me) return;
+        var line = new Stroke(Colours[me.Colour], 3, false);
+        line.AddRange(points);
+        AddMark(new TableMark(MyId, me.Colour, line, _now()));
+        Say(new MarkMessage(page.Owner, page.Share, new InkStroke(line.Id.ToString("N"), 0, line.Color, line.Width, false, InkPoints.Pack(line.Points))));
+    }
+
+    /// <summary>Someone's marks on my page as ink in their colour, ready to add in one undoable step. They stop being marks.</summary>
+    public List<Stroke> KeepMarks(string from)
+    {
+        var kept = _marks.Where(m => m.From == from).Select(m => m.Line).ToList();
+        _marks.RemoveAll(m => m.From == from);
+        return kept.Select(l => { var s = new Stroke(l.Color, 2.4f, false); s.AddRange(l.Points); return s; }).ToList();
+    }
+
+    /// <summary>Lets marks go before their time.</summary>
+    public void DropMarks(string from) => _marks.RemoveAll(m => m.From == from);
+
+    public void MuteMarker(string id, bool on)
+    {
+        if (on) { _markersMuted.Add(id); DropMarks(id); } else _markersMuted.Remove(id);
+        Changed?.Invoke();
+    }
+
+    public bool IsMarkerMuted(string id) => _markersMuted.Contains(id) || _muted.Contains(id);
+
+    /// <summary>No markers from anyone, on my screen.</summary>
+    public bool MarkersOff
+    {
+        get => _markersOff;
+        set { _markersOff = value; if (value) _marks.RemoveAll(m => m.From != MyId); Changed?.Invoke(); }
+    }
+
+    private void AddMark(TableMark mark)
+    {
+        _marks.Add(mark);
+        if (_marks.Count(m => m.From == mark.From) > MaxMarks) _marks.Remove(_marks.First(m => m.From == mark.From));
+    }
+
+    private void Hear(Member who, MarkMessage m, DateTime now)
+    {
+        bool here = m.Owner == MyId ? Mine is not null && Mine.Id == m.Share && _page is null : _page is not null && _page.Owner == m.Owner && _page.Share == m.Share;
+        if (!here || _markersOff || IsMarkerMuted(who.Id) || m.S?.P is not { Length: >= 3 and < 30_000 }) return;
+        var line = new Stroke(Colours[who.Colour], 3, false);
+        line.AddRange(InkPoints.Unpack(m.S.P));
+        AddMark(new TableMark(who.Id, who.Colour, line, now));
+    }
+
+    // ------------------------------------------------------------ the shared goal
+
+    private readonly SessionGoal _goal = new();
+    private GoalPart _myPart = new(0, 0);
+    private string? _openGoal, _metGoal;
+    private bool _showMine;
+
+    public GoalInfo? Goal => _goal.Open;
+    public GoalProgress? Progress => _goal.Progress(_members.Select(m => m.Id));
+    /// <summary>When this goal started for me: what I finished earlier doesn't count.</summary>
+    public DateTime GoalSince { get; private set; }
+    public GoalPart MyPart => _myPart;
+    /// <summary>Raised once for a goal, for everyone who was there while it was still open.</summary>
+    public event Action? GoalReached;
+
+    public bool ShowMyCount
+    {
+        get => _showMine;
+        set { _showMine = value; _sendHere = true; Changed?.Invoke(); }
+    }
+
+    /// <summary>Anyone can set or change the goal. Changing it keeps what is done.</summary>
+    public void SetGoal(int target, bool each, string topic)
+    {
+        if (!AtTable) return;
+        bool fresh = Goal is null;
+        _goal.Set(target, each, topic);
+        if (fresh) StartCounting();
+        GoalChanged();
+    }
+
+    public void EndGoal()
+    {
+        _goal.End();
+        GoalChanged();
+    }
+
+    /// <summary>Problems I marked done myself: one more, or one back.</summary>
+    public void AddByHand(int n) => Count(_myPart with { H = Math.Max(0, _myPart.H + n) });
+
+    /// <summary>What the app checked for me since <see cref="GoalSince"/>, fixed mistakes included.</summary>
+    public void SetChecked(int n) => Count(_myPart with { C = Math.Max(0, n) });
+
+    /// <summary>What someone did, or null when they keep it to themselves.</summary>
+    public int? CountOf(string id)
+    {
+        var who = _members.Find(m => m.Id == id);
+        return Goal is not null && (id == MyId || who is { Show: true }) ? _goal.Parts.GetValueOrDefault(id) is { } p ? p.C + p.H : 0 : null;
+    }
+
+    private void Count(GoalPart part)
+    {
+        if (Goal is null || part == _myPart) return;
+        _myPart = part;
+        GoalChanged();
+    }
+
+    private static string Met(GoalInfo goal) => $"{goal.Id} {goal.Target}"; // a bigger goal can be reached again
+
+    private void StartCounting()
+    {
+        _myPart = new GoalPart(0, 0);
+        GoalSince = _now();
+    }
+
+    private void GoalChanged(bool tell = true)
+    {
+        if (Goal is not null) _goal.Put(MyId, _myPart);
+        _sendHere |= tell;
+        if (Goal is { } goal && Progress is { } p)
+        {
+            if (!p.Reached) _openGoal = goal.Id;
+            else if (_openGoal == goal.Id && _metGoal != Met(goal)) { _metGoal = Met(goal); GoalReached?.Invoke(); }
+        }
+        Changed?.Invoke();
+    }
+
+    private void HearGoal(string from, HereMessage m)
+    {
+        if (m.Goal is null) return;
+        var (before, was) = (Progress, Goal);
+        if (_goal.Hear(m.Goal))
+        {
+            StartCounting();
+            _goal.Merge(from, m.Parts, id => id == MyId); // new to me: take the whole list as it is told
+            if (Progress is { Reached: true }) _metGoal = Met(m.Goal); // met before I came
+        }
+        if (m.Goal.Id == _goal.Info?.Id) _goal.Merge(from, m.Parts, id => _members.Any(x => x.Id == id));
+        if (Progress != before || Goal != was) GoalChanged(tell: false);
+    }
+
     // ------------------------------------------------------------ the beat
 
     public void Tick()
@@ -198,12 +367,13 @@ public sealed class TableRoom : IDisposable
             Drop(m.Id);
             if (First || answering) SendTable();
         }
+        _marks.RemoveAll(m => now - m.Born >= TableMark.Life);
         SendPage(now);
         AskForPage(now);
         if (_sendHere || Mine?.Title != _saidTitle || now - _lastHere >= HereEvery)
         {
             (_sendHere, _lastHere, _saidTitle) = (false, now, Mine?.Title);
-            Say(new HereMessage(_name, Mine?.Id, Mine?.Title, Mine?.Rev ?? 0, _watch));
+            Say(new HereMessage(_name, Mine?.Id, Mine?.Title, Mine?.Rev ?? 0, _watch, _goal.Info, Goal is null ? null : _goal.Parts, _showMine));
         }
         Flush();
     }
@@ -296,6 +466,7 @@ public sealed class TableRoom : IDisposable
             case PageMessage m when OnMyScreen(from, m.Share): _page!.Apply(m); Changed?.Invoke(); break;
             case InkMessage m when OnMyScreen(from, m.Share): _page!.Apply(m); break;
             case SheetMessage m when OnMyScreen(from, m.Share): _page!.Apply(m); break;
+            case MarkMessage m when who is not null: Hear(who, m, now); break;
             case ThumbMessage m when who is not null && who.Share == m.Share:
                 who.Thumb = new TablePicture(m.Type, m.Data);
                 Changed?.Invoke();
@@ -307,9 +478,10 @@ public sealed class TableRoom : IDisposable
 
     private void Hear(Member who, HereMessage m)
     {
-        bool same = who.Share == m.Share && who.PageTitle == m.Title && who.Watch == m.Watch;
+        bool same = who.Share == m.Share && who.PageTitle == m.Title && who.Watch == m.Watch && who.Show == m.Show;
         if (who.Share != m.Share) who.Thumb = null;
-        (who.Share, who.PageTitle, who.Rev, who.Watch) = (m.Share, m.Share is null ? null : m.Title ?? "", m.Rev, m.Watch);
+        (who.Share, who.PageTitle, who.Rev, who.Watch, who.Show) = (m.Share, m.Share is null ? null : m.Title ?? "", m.Rev, m.Watch, m.Show);
+        HearGoal(who.Id, m);
         if (who.Id == _watch) FollowWatched();
         if (!same) Changed?.Invoke();
     }
@@ -425,8 +597,9 @@ public sealed class TableRoom : IDisposable
     private void FollowWatched()
     {
         var who = _members.Find(m => m.Id == _watch);
-        if (who?.Share is not { } share) { if (_page is not null) { _page = null; Changed?.Invoke(); } return; }
+        if (who?.Share is not { } share) { if (_page is not null) { _page = null; _marks.Clear(); Changed?.Invoke(); } return; }
         if (_page?.Share == share) return;
+        _marks.Clear();
         _page = new WatchedPage(who.Id, share);
         Want(_now());
         Changed?.Invoke();
