@@ -1,0 +1,211 @@
+[
+  {
+    "t": "hello",
+    "name": "Zo\u00EB \u0026 S\u00F8ren \u0022Z\u0022",
+    "try": 2
+  },
+  {
+    "t": "table",
+    "version": 4,
+    "starter": "aaaaaaaa",
+    "seats": [
+      {
+        "id": "aaaaaaaa",
+        "name": "Maya",
+        "colour": 0
+      },
+      {
+        "id": "bbbbbbbb",
+        "name": "Jonas",
+        "colour": 3
+      }
+    ],
+    "full": "cccccccc"
+  },
+  {
+    "t": "here",
+    "name": "Maya",
+    "share": "share1",
+    "title": "4.12 Cantilever \u2192 beam",
+    "rev": 12,
+    "watch": "bbbbbbbb",
+    "goal": {
+      "id": "goal0001",
+      "ver": 3,
+      "target": 12,
+      "each": true,
+      "topic": "4.12, 4.31"
+    },
+    "parts": {
+      "aaaaaaaa": {
+        "c": 3,
+        "h": 1
+      },
+      "bbbbbbbb": {
+        "c": 0,
+        "h": 2
+      }
+    },
+    "show": true
+  },
+  {
+    "t": "here",
+    "name": "Jonas",
+    "rev": 0,
+    "show": false
+  },
+  {
+    "t": "bye"
+  },
+  {
+    "t": "remove",
+    "who": "cccccccc"
+  },
+  {
+    "t": "want",
+    "owner": "aaaaaaaa",
+    "share": "share1"
+  },
+  {
+    "t": "page",
+    "share": "share1",
+    "title": "4.12",
+    "rev": 12,
+    "sheets": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 816,
+        "h": 1056,
+        "v": 2
+      },
+      {
+        "x": 0,
+        "y": 1080.5,
+        "w": 816,
+        "h": 1056,
+        "v": 1
+      }
+    ],
+    "strokes": [
+      {
+        "id": "0123456789abcdef0123456789abcdef",
+        "q": 7,
+        "c": 4293782502,
+        "w": 2.4,
+        "h": false,
+        "p": [
+          1205,
+          3300,
+          128,
+          14,
+          -9,
+          6,
+          13,
+          0,
+          -20
+        ]
+      }
+    ],
+    "covers": [
+      {
+        "id": "box1",
+        "x": 120,
+        "y": 330.25,
+        "w": 200,
+        "h": 32
+      }
+    ]
+  },
+  {
+    "t": "ink",
+    "share": "share1",
+    "rev": 13,
+    "add": [
+      {
+        "id": "0123456789abcdef0123456789abcdef",
+        "q": 8,
+        "c": 2164246589,
+        "w": 2.4,
+        "h": true,
+        "p": [
+          1205,
+          3300,
+          128,
+          14,
+          -9,
+          6,
+          13,
+          0,
+          -20
+        ]
+      }
+    ],
+    "gone": [
+      "fedcba9876543210fedcba9876543210"
+    ],
+    "sheets": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 816,
+        "h": 1056,
+        "v": 3
+      }
+    ],
+    "covers": []
+  },
+  {
+    "t": "ink",
+    "share": "share1",
+    "rev": 14,
+    "add": [],
+    "gone": []
+  },
+  {
+    "t": "ask",
+    "owner": "aaaaaaaa",
+    "share": "share1",
+    "sheets": [
+      0,
+      1
+    ]
+  },
+  {
+    "t": "sheet",
+    "share": "share1",
+    "index": 1,
+    "version": 3,
+    "type": "image/png",
+    "data": "iVBORwD/"
+  },
+  {
+    "t": "thumb",
+    "share": "share1",
+    "type": "image/jpeg",
+    "data": "/9j/"
+  },
+  {
+    "t": "mark",
+    "owner": "aaaaaaaa",
+    "share": "share1",
+    "s": {
+      "id": "0123456789abcdef0123456789abcdef",
+      "q": 7,
+      "c": 4293782502,
+      "w": 2.4,
+      "h": false,
+      "p": [
+        1205,
+        3300,
+        128,
+        14,
+        -9,
+        6,
+        13,
+        0,
+        -20
+      ]
+    }
+  }
+]

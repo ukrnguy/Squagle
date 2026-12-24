@@ -1,0 +1,16 @@
+{
+  "name": "squagle-table",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node build.mjs",
+    "test": "tsc && node --test test/*.test.mjs",
+    "e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "ws": "^8.18.0"
+  }
+}

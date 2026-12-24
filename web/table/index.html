@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' CONNECT; base-uri 'none'; form-action 'none'">
+<title>Squagle study table</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main id="door">
+  <form id="form" class="sheet">
+    <h1>Study table</h1>
+    <p>See a friend's page live and point at things on it. You watch and mark here; sharing your own page needs Squagle on Windows.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="24" autocomplete="nickname" placeholder="What friends call you">
+    <label for="code">Link, or both codes</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234 ABCD-EFGH-JKMN">
+    <button id="join" class="main" disabled>Join</button>
+    <p id="note" role="status"></p>
+    <h2>At the table</h2>
+    <ul class="rules">
+      <li>Point to where, don't hand over the answer.</li>
+      <li>Check what your assignment allows.</li>
+      <li>Nobody can change a page here. Marks fade after 30 seconds, and boxed answers stay covered until their owner shows them.</li>
+      <li>Anyone can mute, report or leave, no reason needed.</li>
+    </ul>
+    <p class="quiet">Everything is sealed with the table's second code, so the relay in between can't read it. Nothing is stored. <button type="button" class="link report">Report a problem</button></p>
+  </form>
+</main>
+<div id="table" hidden>
+  <header>
+    <i id="chip"></i><h1 id="title">Study table</h1>
+    <button id="marker" type="button" aria-pressed="false" title="Draw with a finger or the mouse. A pencil always draws, and two fingers zoom">Marker</button>
+    <button id="leave" type="button">Leave</button>
+  </header>
+  <p id="live" role="status"></p>
+  <section id="stage" aria-label="Page">
+    <canvas id="page" tabindex="0" role="application" hidden></canvas>
+    <p id="empty">Pick a friend to see their page.</p>
+  </section>
+  <aside aria-label="People and goal">
+    <h2>At this table</h2>
+    <ul id="people"></ul>
+    <section id="goal" hidden aria-labelledby="goal-title">
+      <h2>Session goal</h2>
+      <h3 id="goal-title"></h3>
+      <p id="goal-topic" class="quiet"></p>
+      <div id="goal-bar" role="img"></div>
+      <p><b id="goal-done"></b> <span id="goal-kinds" class="quiet"></span></p>
+      <p id="goal-added" class="quiet"></p>
+      <button id="goal-one" type="button">I finished one</button> <button id="goal-back" type="button" hidden>Take one back</button>
+      <label class="check"><input id="goal-show" type="checkbox"> Show my own count to the table</label>
+    </section>
+    <p class="quiet">Point to where, don't hand over the answer. <button type="button" class="link report">Report</button></p>
+  </aside>
+</div>
+</body>
+</html>

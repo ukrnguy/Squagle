@@ -34,6 +34,8 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   take a screenshot of what they see, like anyone looking at your screen. What you draw with the marker goes to the table
   too. With a session goal, the number of problems you add goes along; Squagle shows friends your own count only if you
   turn that on.
+- The study table's web page, for friends without Windows, works the same way and keeps only your name, in your browser.
+  GitHub hosts the page, so it sees internet addresses like any website. The codes in a link never reach GitHub.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.
 
 ## Not in this version
