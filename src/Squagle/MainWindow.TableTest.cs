@@ -56,7 +56,7 @@ public sealed partial class MainWindow
 
         mine.SetGoal(12, each: false, "4.12, 4.31, 4.35");
         await Task.Delay(400);
-        mine.SetChecked(3);
+        mine.AddByHand(3); // what is checked comes from the study record, and there is none here
         maya.SetChecked(4);
         jonas.AddByHand(2);
         jonas.ShowMyCount = true;
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         await Task.Delay(400);
         string watched = $"{mine.Marks.Count} marks, {maya.Marks.Count} on the page itself, goal {mine.Progress?.Done} of {mine.Progress?.Target}, {seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
         bool ok = seen is { Strokes.Count: 5, Covers.Count: 1 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3
-            && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 8 && maya.Progress is { Done: 9, Checked: 7, ByHand: 2 };
+            && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 8 && maya.Progress is { Done: 9, Checked: 4, ByHand: 5 };
         if (!ok) return "FAILED watching: " + watched;
 
         // The second picture: my own page with its edge, after CI has taken the first one.
