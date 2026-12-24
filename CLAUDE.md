@@ -22,7 +22,7 @@ Device checks go in a short list at the end of `docs/TESTING.md`.
 ## Map
 - Core: `Calc` (calculator, units, plots), `Ink` (strokes, blocks, codec), `Formulas` (LaTeX layout),
   `Recognition` (handwriting to LaTeX), `Precision` (snaps, shape fitting), `Storage` (notebooks, backups,
-  settings, `NotebookPaths`, `NotebookMove`), `Study` (flashcards, streak), `Export`, `Pdf`.
+  settings, `NotebookPaths`, `NotebookMove`), `Study` (flashcards, streak, `StepChecker`: which lines follow, `StudyRecord`: study.db), `Export`, `Pdf`.
 - App: `Controls/InkSurface.*` (canvas), `Rendering/BlockRenderer.cs`, `MainWindow.*` (panels, one file each).
 - A new block kind = enum + record + encode + decode in `Ink/Blocks.cs`; older apps can't read it, so only in a new minor version.
 - An extra table without a schema bump: copy `EnsureInkIndex` in `Storage/NotebookStore.Ink.cs`.

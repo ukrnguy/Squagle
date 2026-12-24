@@ -22,7 +22,7 @@ public sealed partial class Calculator
         ["pi"] = Math.PI, ["π"] = Math.PI, ["e"] = Math.E, ["g"] = 9.80665, ["deg"] = Math.PI / 180, ["inf"] = double.PositiveInfinity,
     };
 
-    private static readonly Dictionary<string, Func<double[], double>> Builtins = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, Func<double[], double>> Builtins = new(StringComparer.Ordinal)
     {
         ["sin"] = a => Math.Sin(a[0]), ["cos"] = a => Math.Cos(a[0]), ["tan"] = a => Math.Tan(a[0]),
         ["asin"] = a => Math.Asin(a[0]), ["acos"] = a => Math.Acos(a[0]), ["atan"] = a => Math.Atan(a[0]),

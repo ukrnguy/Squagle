@@ -1,0 +1,778 @@
+[
+ {
+  "name": "linear",
+  "lines": [
+   "3(x-2)+4=2x+7",
+   "3x-6+4=2x+7",
+   "3x-2=2x+7",
+   "x=9"
+  ]
+ },
+ {
+  "name": "quadratic by formula",
+  "lines": [
+   "2x^{2}-7x+3=0",
+   "x=\\frac{7\\pm\\sqrt{49-24}}{4}",
+   "x=\\frac{7\\pm 5}{4}",
+   "x=3 \\text{ or } x=0.5"
+  ]
+ },
+ {
+  "name": "two answers on two lines",
+  "lines": [
+   "x^2-x-6=0",
+   "(x-3)(x+2)=0",
+   "x=3",
+   "x=-2"
+  ]
+ },
+ {
+  "name": "pair of equations",
+  "lines": [
+   "x+y=5",
+   "x-y=1",
+   "2x=6",
+   "x=3",
+   "3+y=5",
+   "y=2"
+  ]
+ },
+ {
+  "name": "substitution",
+  "lines": [
+   "y=2x+1",
+   "3x+y=11",
+   "3x+2x+1=11",
+   "5x=10",
+   "x=2",
+   "y=2(2)+1",
+   "=5"
+  ]
+ },
+ {
+  "name": "expression carried on",
+  "lines": [
+   "(x+1)^2-(x-1)^2",
+   "=x^2+2x+1-(x^2-2x+1)",
+   "=x^2+2x+1-x^2+2x-1",
+   "=4x"
+  ]
+ },
+ {
+  "name": "beam reactions",
+  "given": [
+   "P=10 kN",
+   "L=6 m"
+  ],
+  "lines": [
+   "\\Sigma M_A=0: B_y(6)-10(2)-4(5)=0",
+   "6B_y=40",
+   "B_y=6.67 kN",
+   "\\Sigma F_y=0: A_y+B_y-10-4=0",
+   "A_y=14-6.67",
+   "A_y=7.33 kN"
+  ]
+ },
+ {
+  "name": "block on a slope",
+  "given": [
+   "m=20 kg",
+   "g=9.81 m/s^2",
+   "\\theta=25^\\circ",
+   "\\mu=0.3"
+  ],
+  "lines": [
+   "W=mg",
+   "W=20(9.81)=196.2 N",
+   "N=W\\cos\\theta",
+   "N=196.2\\cos 25^\\circ",
+   "N=177.8 N",
+   "f=\\mu N",
+   "f=0.3(177.8)=53.3 N",
+   "W\\sin\\theta-f=ma",
+   "82.9-53.3=20a",
+   "a=\\frac{29.6}{20}",
+   "a=1.48 m/s^2"
+  ]
+ },
+ {
+  "name": "kinematics",
+  "given": [
+   "u=5 m/s",
+   "a=2 m/s^2",
+   "s=36 m"
+  ],
+  "lines": [
+   "v^2=u^2+2as",
+   "v^2=5^2+2(2)(36)",
+   "v^2=169",
+   "v=13 m/s",
+   "v=u+at",
+   "t=\\frac{v-u}{a}",
+   "t=\\frac{13-5}{2}=4 s"
+  ]
+ },
+ {
+  "name": "stress",
+  "given": [
+   "F=30 kN",
+   "d=20 mm"
+  ],
+  "lines": [
+   "A=\\frac{\\pi d^2}{4}",
+   "A=\\frac{\\pi (20 mm)^2}{4}",
+   "A=314 mm^2",
+   "\\sigma=\\frac{F}{A}",
+   "\\sigma=\\frac{30 kN}{314 mm^2}=95.5 MPa"
+  ]
+ },
+ {
+  "name": "circuit",
+  "given": [
+   "V=12 V"
+  ],
+  "lines": [
+   "R_T=4+\\frac{(6)(3)}{6+3}",
+   "R_T=4+2",
+   "R_T=6 ohm",
+   "I=\\frac{V}{R_T}",
+   "I=\\frac{12}{6}=2 A"
+  ]
+ },
+ {
+  "name": "resultant",
+  "lines": [
+   "R_x=50\\cos 30^\\circ-20",
+   "R_x=43.3-20=23.3",
+   "R_y=50\\sin 30^\\circ",
+   "R_y=25",
+   "R=\\sqrt{R_x^2+R_y^2}",
+   "R=\\sqrt{23.3^2+25^2}",
+   "R=34.2 N",
+   "\\theta=\\tan^{-1}(\\frac{25}{23.3})",
+   "\\theta=47.0^\\circ"
+  ]
+ },
+ {
+  "name": "maximum",
+  "lines": [
+   "f(x)=x^3-12x+1",
+   "f'(x)=3x^2-12",
+   "3x^2-12=0",
+   "x^2=4",
+   "x=\\pm 2",
+   "f''(x)=6x"
+  ]
+ },
+ {
+  "name": "area",
+  "lines": [
+   "A=\\int_0^2 (4-x^2) dx",
+   "A=[4x-\\frac{x^3}{3}]_0^2",
+   "A=8-\\frac{8}{3}",
+   "A=\\frac{16}{3}",
+   "A=5.33"
+  ]
+ },
+ {
+  "name": "work",
+  "lines": [
+   "W=\\int_1^3 (2x+x^2) dx",
+   "=[x^2+\\frac{x^3}{3}]_1^3",
+   "=(9+9)-(1+\\frac{1}{3})",
+   "=16.7"
+  ]
+ },
+ {
+  "name": "new part, same letter",
+  "lines": [
+   "2x=8",
+   "x=4",
+   "5x-1=9",
+   "5x=10",
+   "x=2"
+  ]
+ },
+ {
+  "name": "cosine rule",
+  "lines": [
+   "c^2=a^2+b^2-2ab\\cos C",
+   "c^2=6^2+9^2-2(6)(9)\\cos 50^\\circ",
+   "c^2=36+81-69.4",
+   "c^2=47.6",
+   "c=6.90"
+  ]
+ },
+ {
+  "name": "full precision, rounded on paper",
+  "lines": [
+   "x=10.72-10.49",
+   "x=0.23",
+   "y=\\frac{1}{0.0667}",
+   "y=15"
+  ]
+ },
+ {
+  "name": "energy",
+  "given": [
+   "m=0.5 kg",
+   "k=200 N/m",
+   "x=0.1 m"
+  ],
+  "lines": [
+   "\\frac{1}{2}kx^2=\\frac{1}{2}mv^2",
+   "v^2=\\frac{kx^2}{m}",
+   "v=x\\sqrt{\\frac{k}{m}}",
+   "v=0.1\\sqrt{\\frac{200}{0.5}}",
+   "v=2 m/s"
+  ]
+ },
+ {
+  "name": "work kept in words",
+  "lines": [
+   "Find the force",
+   "F=ma",
+   "so F is 10",
+   "=10 N"
+  ]
+ },
+ {
+  "name": "separable equation",
+  "lines": [
+   "\\frac{dy}{dx}=2xy",
+   "\\int \\frac{1}{y} dy=\\int 2x dx",
+   "\\ln y=x^2+C",
+   "y=e^{x^2+C}"
+  ]
+ },
+ {
+  "name": "units only on the answer",
+  "given": [
+   "P=10 kN"
+  ],
+  "lines": [
+   "M=(5 kN)(3)=15 kN m",
+   "F=\\frac{2000}{50}",
+   "F=40 MPa",
+   "R=P(0.5)",
+   "R=5"
+  ]
+ },
+ {
+  "name": "truss joint",
+  "lines": [
+   "F_{AB}\\sin 60^\\circ-5=0",
+   "F_{AB}=5.77 kN",
+   "F_{AC}-F_{AB}\\cos 60^\\circ=0",
+   "F_{AC}=5.77\\cos 60^\\circ",
+   "F_{AC}=2.89 kN"
+  ]
+ },
+ {
+  "name": "distributed load",
+  "given": [
+   "w=3 kN/m"
+  ],
+  "lines": [
+   "R=w(4)",
+   "R=12 kN",
+   "M=12(2)=24 kN m"
+  ]
+ },
+ {
+  "name": "slope given in kilonewtons",
+  "given": [
+   "W=2 kN"
+  ],
+  "lines": [
+   "N=W\\cos 20^\\circ",
+   "N=2\\cos 20^\\circ",
+   "N=1.88",
+   "N=1.88 kN"
+  ]
+ },
+ {
+  "name": "work by pieces",
+  "given": [
+   "k=300 N/m"
+  ],
+  "lines": [
+   "F=k(0.2)",
+   "F=60 N",
+   "W=\\frac{1}{2}(300)(0.2)^2",
+   "W=6 J"
+  ]
+ },
+ {
+  "name": "by parts",
+  "lines": [
+   "\\int x\\cos x dx",
+   "=x\\sin x-\\int \\sin x dx",
+   "=x\\sin x+\\cos x+C"
+  ]
+ },
+ {
+  "name": "logs",
+  "lines": [
+   "3e^{2t}=12",
+   "e^{2t}=4",
+   "2t=\\ln 4",
+   "t=\\frac{\\ln 4}{2}",
+   "t=0.693"
+  ]
+ },
+ {
+  "name": "projectile",
+  "given": [
+   "v_0=20 m/s",
+   "\\theta=35^\\circ"
+  ],
+  "lines": [
+   "v_x=v_0\\cos\\theta",
+   "v_x=16.4 m/s",
+   "v_y=v_0\\sin\\theta",
+   "v_y=11.5 m/s",
+   "t=\\frac{2v_y}{g}",
+   "t=\\frac{2(11.5)}{9.81}",
+   "t=2.34 s",
+   "x=v_x t",
+   "x=16.4(2.34)",
+   "x=38.4 m"
+  ]
+ },
+ {
+  "name": "matrix-free vectors",
+  "lines": [
+   "r=\\sqrt{(4-1)^2+(6-2)^2}",
+   "r=\\sqrt{9+16}",
+   "r=5",
+   "u_x=\\frac{3}{5}",
+   "u_x=0.6"
+  ]
+ },
+ {
+  "name": "complete the square",
+  "lines": [
+   "x^2-8x+7=0",
+   "x^2-8x=-7",
+   "x^2-8x+16=-7+16",
+   "(x-4)^2=9",
+   "x-4=\\pm 3",
+   "x=4\\pm 3",
+   "x=7, 1"
+  ]
+ },
+ {
+  "name": "rational equation",
+  "lines": [
+   "\\frac{3}{x-1}=\\frac{5}{x+1}",
+   "3(x+1)=5(x-1)",
+   "3x+3=5x-5",
+   "8=2x",
+   "4=x"
+  ]
+ },
+ {
+  "name": "system by elimination",
+  "lines": [
+   "3x+2y=16",
+   "5x-2y=8",
+   "8x=24",
+   "x=3",
+   "2y=16-9",
+   "2y=7",
+   "y=3.5"
+  ]
+ },
+ {
+  "name": "identity proof",
+  "lines": [
+   "\\frac{1-\\cos^2 x}{\\sin x}",
+   "=\\frac{\\sin^2 x}{\\sin x}",
+   "=\\sin x"
+  ]
+ },
+ {
+  "name": "two parts, reused letters",
+  "lines": [
+   "F=ma",
+   "F=3(4)=12 N",
+   "F=kx",
+   "F=200(0.05)",
+   "F=10 N",
+   "a=\\frac{F}{m}",
+   "a=\\frac{10}{3}",
+   "a=3.33 m/s^2"
+  ]
+ },
+ {
+  "name": "moment with units inside",
+  "lines": [
+   "M=(200 N)(0.3 m)+(150 N)(0.4 m)",
+   "M=60 N m+60 N m",
+   "M=120 N m"
+  ]
+ },
+ {
+  "name": "ladder",
+  "given": [
+   "W=200 N"
+  ],
+  "lines": [
+   "N_A(4)\\sin 60^\\circ=W(2)\\cos 60^\\circ",
+   "N_A=\\frac{200(2)\\cos 60^\\circ}{4\\sin 60^\\circ}",
+   "N_A=57.7 N",
+   "N_B=W",
+   "N_B=200 N",
+   "f=N_A",
+   "f=57.7 N",
+   "\\mu=\\frac{f}{N_B}",
+   "\\mu=0.289"
+  ]
+ },
+ {
+  "name": "tangent line",
+  "lines": [
+   "y=x^3-2x",
+   "y'=3x^2-2",
+   "m=3(2)^2-2",
+   "m=10",
+   "y-4=10(x-2)",
+   "y=10x-16"
+  ]
+ },
+ {
+  "name": "chain rule",
+  "lines": [
+   "y=\\sin(x^2)",
+   "\\frac{dy}{dx}=\\cos(x^2)\\cdot 2x",
+   "\\frac{dy}{dx}=2x\\cos(x^2)"
+  ]
+ },
+ {
+  "name": "motion from acceleration",
+  "lines": [
+   "a=6t-4",
+   "v=\\int (6t-4) dt",
+   "v=3t^2-4t+C",
+   "v=3t^2-4t+5",
+   "v=3(2)^2-4(2)+5",
+   "v=9 m/s"
+  ]
+ },
+ {
+  "name": "parallel resistors",
+  "lines": [
+   "\\frac{1}{R}=\\frac{1}{10}+\\frac{1}{15}",
+   "\\frac{1}{R}=0.1667",
+   "R=6.0",
+   "R=6 ohm"
+  ]
+ },
+ {
+  "name": "ideal gas",
+  "given": [
+   "n=2 mol",
+   "T=300 K",
+   "V=0.05 m^3"
+  ],
+  "lines": [
+   "PV=nRT",
+   "P=\\frac{nRT}{V}",
+   "P=\\frac{2(8.314)(300)}{0.05}",
+   "P=99768 Pa",
+   "P=99.8 kPa"
+  ]
+ },
+ {
+  "name": "rounding along the way",
+  "lines": [
+   "r=\\frac{7}{3}",
+   "r=2.33",
+   "A=\\pi(2.33)^2",
+   "A=17.1",
+   "V=17.1(4)=68.4",
+   "V=68 cm^3"
+  ]
+ },
+ {
+  "name": "centroid",
+  "lines": [
+   "\\bar{x}=\\frac{2(12)+5(6)}{12+6}",
+   "=\\frac{24+30}{18}",
+   "=3"
+  ]
+ },
+ {
+  "name": "speeds",
+  "lines": [
+   "v=\\frac{120 km}{1.5 hr}",
+   "v=80 km/h",
+   "v=22.2 m/s"
+  ]
+ },
+ {
+  "name": "angle in radians",
+  "lines": [
+   "s=r\\theta",
+   "s=0.5(\\frac{\\pi}{3})",
+   "s=0.524 m",
+   "\\omega=\\frac{2\\pi}{4}",
+   "\\omega=1.57 rad/s"
+  ]
+ },
+ {
+  "name": "inequality and arrow",
+  "lines": [
+   "\\Rightarrow 2x=10",
+   "\\Rightarrow x=5",
+   "x>0",
+   "x=5"
+  ]
+ },
+ {
+  "name": "stiffness",
+  "given": [
+   "E=200 GPa",
+   "A=300 mm^2",
+   "L=2 m",
+   "P=30 kN"
+  ],
+  "lines": [
+   "\\delta=\\frac{PL}{AE}",
+   "\\delta=\\frac{(30 kN)(2 m)}{(300 mm^2)(200 GPa)}",
+   "\\delta=0.001 m",
+   "\\delta=1 mm"
+  ]
+ },
+ {
+  "name": "stiffness in bare numbers",
+  "given": [
+   "E=200 GPa",
+   "A=300 mm^2",
+   "L=2 m",
+   "P=30 kN"
+  ],
+  "lines": [
+   "\\delta=\\frac{PL}{AE}",
+   "\\delta=\\frac{30000(2000)}{300(200000)}",
+   "\\delta=1",
+   "\\delta=1 mm"
+  ]
+ },
+ {
+  "name": "sine rule by hand",
+  "lines": [
+   "\\frac{\\sin A}{7}=\\frac{\\sin 50^\\circ}{9}",
+   "\\sin A=\\frac{7\\sin 50^\\circ}{9}",
+   "\\sin A=0.596",
+   "A=36.6^\\circ"
+  ]
+ },
+ {
+  "name": "wedge",
+  "given": [
+   "m=8 kg",
+   "\\theta=30^\\circ"
+  ],
+  "lines": [
+   "W=8(9.81)=78.5 N",
+   "W_x=78.5\\sin 30^\\circ",
+   "W_x=39.2 N",
+   "W_y=78.5\\cos 30^\\circ=68.0 N",
+   "N=W_y",
+   "N=68 N",
+   "f=0.2(68)=13.6 N",
+   "P=39.2+13.6",
+   "P=52.8 N"
+  ]
+ },
+ {
+  "name": "cable pair",
+  "lines": [
+   "\\Sigma F_x=0: T_2\\cos 30^\\circ-T_1\\cos 60^\\circ=0",
+   "T_1=1.732T_2",
+   "\\Sigma F_y=0: T_1\\sin 60^\\circ+T_2\\sin 30^\\circ-100=0",
+   "1.732T_2(0.866)+0.5T_2=100",
+   "1.5T_2+0.5T_2=100",
+   "2T_2=100",
+   "T_2=50 N",
+   "T_1=1.732(50)",
+   "T_1=86.6 N"
+  ]
+ },
+ {
+  "name": "implicit",
+  "lines": [
+   "x^2+y^2=25",
+   "2x+2y\\frac{dy}{dx}=0",
+   "\\frac{dy}{dx}=-\\frac{x}{y}"
+  ]
+ },
+ {
+  "name": "u substitution",
+  "lines": [
+   "\\int 2x\\cos(x^2) dx",
+   "u=x^2",
+   "du=2x dx",
+   "\\int \\cos u du",
+   "=\\sin u+C",
+   "=\\sin(x^2)+C"
+  ]
+ },
+ {
+  "name": "partial fractions",
+  "lines": [
+   "\\frac{5x+1}{(x-1)(x+2)}=\\frac{A}{x-1}+\\frac{B}{x+2}",
+   "5x+1=A(x+2)+B(x-1)",
+   "6=3A",
+   "A=2",
+   "-9=-3B",
+   "B=3"
+  ]
+ },
+ {
+  "name": "simultaneous currents",
+  "lines": [
+   "I_1+I_2=3",
+   "5I_1-10I_2=0",
+   "I_1=2I_2",
+   "3I_2=3",
+   "I_2=1 A",
+   "I_1=2 A"
+  ]
+ },
+ {
+  "name": "exponential decay",
+  "lines": [
+   "N=N_0e^{-kt}",
+   "\\frac{N}{N_0}=e^{-kt}",
+   "\\ln(\\frac{N}{N_0})=-kt",
+   "k=-\\frac{1}{t}\\ln(\\frac{N}{N_0})",
+   "k=-\\frac{1}{5}\\ln(0.5)",
+   "k=0.139"
+  ]
+ },
+ {
+  "name": "momentum",
+  "given": [
+   "m_1=2 kg",
+   "m_2=3 kg"
+  ],
+  "lines": [
+   "m_1v_1+m_2v_2=(m_1+m_2)v",
+   "2(4)+3(-1)=5v",
+   "5=5v",
+   "v=1 m/s"
+  ]
+ },
+ {
+  "name": "shear and moment",
+  "lines": [
+   "V=6-2x",
+   "0=6-2x",
+   "x=3 m",
+   "M=6x-x^2",
+   "M=6(3)-3^2",
+   "M=9 kN m"
+  ]
+ },
+ {
+  "name": "factor of safety",
+  "lines": [
+   "\\sigma=\\frac{4P}{\\pi d^2}",
+   "\\sigma=\\frac{4(50000)}{\\pi (25)^2}",
+   "\\sigma=101.9 MPa",
+   "n=\\frac{250}{101.9}",
+   "n=2.45"
+  ]
+ },
+ {
+  "name": "units split over lines",
+  "lines": [
+   "d=(65 mi)(1.609)",
+   "d=104.6 km",
+   "t=\\frac{104.6}{90}",
+   "t=1.16 hr",
+   "t=69.7 min"
+  ]
+ },
+ {
+  "name": "square then root",
+  "lines": [
+   "\\sqrt{2x+3}=x",
+   "2x+3=x^2",
+   "x^2-2x-3=0",
+   "(x-3)(x+1)=0",
+   "x=3",
+   "x=-1"
+  ]
+ },
+ {
+  "name": "unit vector",
+  "lines": [
+   "|r|=\\sqrt{2^2+3^2+6^2}",
+   "=7",
+   "u_x=\\frac{2}{7}",
+   "=0.286",
+   "F_x=70(0.286)",
+   "=20 N"
+  ]
+ },
+ {
+  "name": "table of values",
+  "lines": [
+   "f(x)=x^2-2",
+   "f(0)=-2",
+   "f(1)=-1",
+   "f(2)=2",
+   "x=\\sqrt{2}",
+   "x=1.41"
+  ]
+ },
+ {
+  "name": "cubic",
+  "lines": [
+   "x^3-6x^2+11x-6=0",
+   "(x-1)(x^2-5x+6)=0",
+   "(x-1)(x-2)(x-3)=0",
+   "x=1, 2, 3"
+  ]
+ },
+ {
+  "name": "triangle",
+  "lines": [
+   "\\tan\\alpha=\\frac{5}{12}",
+   "\\alpha=22.6^\\circ",
+   "\\beta=90^\\circ-22.6^\\circ",
+   "\\beta=67.4^\\circ",
+   "h=\\sqrt{5^2+12^2}=13"
+  ]
+ },
+ {
+  "name": "guess and refine",
+  "lines": [
+   "x=1.5",
+   "x=1.42",
+   "x=1.414",
+   "y=2x",
+   "y=2.83"
+  ]
+ },
+ {
+  "name": "pressure at depth",
+  "given": [
+   "\\rho=1000 kg/m^3",
+   "h=3 m"
+  ],
+  "lines": [
+   "p=\\rho gh",
+   "p=1000(9.81)(3)",
+   "p=29430 Pa",
+   "p=29.4 kPa",
+   "F=pA",
+   "F=29.4(2)",
+   "F=58.9 kN"
+  ]
+ }
+]

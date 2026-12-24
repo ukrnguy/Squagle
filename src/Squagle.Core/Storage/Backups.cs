@@ -1,4 +1,5 @@
 using System.Globalization;
+using Squagle.Study;
 
 namespace Squagle.Storage;
 
@@ -29,19 +30,27 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
     public static string WeekName(DateTime local) =>
         $"{ISOWeek.GetYear(local)}-W{ISOWeek.GetWeekOfYear(local):00}";
 
-    /// <summary>Backs up each notebook that has no copy for today (and this week), then prunes. Returns the files written.</summary>
-    public List<string> Run(IEnumerable<NotebookStore> notebooks, DateTime local, bool force = false)
+    /// <summary>
+    /// Backs up each notebook that has no copy for today (and this week), and the study record when there is one, then
+    /// prunes. Returns the files written.
+    /// </summary>
+    public List<string> Run(IEnumerable<NotebookStore> notebooks, DateTime local, bool force = false, string? studyRecord = null)
     {
         var written = new List<string>();
         string day = Path.Combine(DailyFolder, DayName(local));
         string week = Path.Combine(WeeklyFolder, WeekName(local));
-        foreach (var nb in notebooks)
+        foreach (var nb in notebooks) Copy(Path.GetFileName(nb.FilePath), nb.BackupTo);
+        if (File.Exists(studyRecord)) Copy(StudyRecord.FileName, to => StudyRecord.Copy(studyRecord, to));
+        Prune(DailyFolder, KeepDaily);
+        Prune(WeeklyFolder, KeepWeekly);
+        return written;
+
+        void Copy(string name, Action<string> backup)
         {
-            string name = Path.GetFileName(nb.FilePath);
             string daily = Path.Combine(day, name);
             if (force || !File.Exists(daily))
             {
-                nb.BackupTo(daily);
+                backup(daily);
                 written.Add(daily);
             }
             string weekly = Path.Combine(week, name);
@@ -52,9 +61,6 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
                 written.Add(weekly);
             }
         }
-        Prune(DailyFolder, KeepDaily);
-        Prune(WeeklyFolder, KeepWeekly);
-        return written;
     }
 
     /// <summary>Backup folders, newest first: (name, folder path).</summary>
@@ -105,6 +111,7 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
         }
         var shelves = Path.Combine(libraryFolder, "shelves.json");
         if (File.Exists(shelves)) File.Copy(shelves, Path.Combine(target, "shelves.json"), overwrite: true);
+        StudyRecord.Copy(StudyRecord.PathFor(libraryFolder), Path.Combine(target, StudyRecord.FileName));
         Prune(UpdatesFolder, 5);
         return target;
     }
@@ -156,6 +163,12 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
             string dest = Path.Combine(libraryFolder, Path.GetRelativePath(source, f));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(f, dest, overwrite: true);
+        }
+        string study = StudyRecord.PathFor(libraryFolder), studyCopy = Path.Combine(source, StudyRecord.FileName);
+        if (File.Exists(studyCopy))
+        {
+            if (File.Exists(study)) File.Move(study, Path.Combine(replaced, StudyRecord.FileName));
+            File.Copy(studyCopy, study);
         }
         return backups.Length;
     }

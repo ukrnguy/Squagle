@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <!-- Recorded pen samples (v0.17), scored by SampleTests when present. -->
+    <None Include="Study\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Samples\*.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

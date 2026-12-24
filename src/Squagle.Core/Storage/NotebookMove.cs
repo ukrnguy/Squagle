@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Squagle.Study;
 
 namespace Squagle.Storage;
 
@@ -76,6 +77,9 @@ public sealed class NotebookMove(UserFolders folders, string settingsPath, strin
             var session = SessionState.Load(sessionPath);
             if (session.Tabs.Count > 0)
                 (session with { Tabs = session.Tabs.Select(t => t with { Notebook = Rebase(t.Notebook, old, home) }).ToList() }).Save(sessionPath);
+            // The study record lives beside the notebooks, so it comes along.
+            string study = StudyRecord.PathFor(old), studyHome = StudyRecord.PathFor(home);
+            if (File.Exists(study) && !File.Exists(studyHome)) StudyRecord.Copy(study, studyHome);
             (settings with { NotebookFolder = home, MoveFrom = null, MoveFailedIn = null }).Save(settingsPath);
             string kept = old + "-moved";
             for (int i = 2; Directory.Exists(kept); i++) kept = $"{old}-moved {i}";
