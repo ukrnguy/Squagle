@@ -18,7 +18,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.18.0</Version>
+    <Version>0.19.0</Version>
     <!-- Program.cs is the entry point, so the installer (Velopack) can run its hooks before XAML starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
@@ -55,6 +55,11 @@
     <Content Include="Assets\Fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\osifont-lgpl3fe.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Fonts\osifont-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What "Install in Claude" opens, made by tools/make-connector.py (build.yml runs it before the build). -->
+    <Content Include="Claude\*.mcpb" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Store)' == 'true'">

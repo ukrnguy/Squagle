@@ -1,5 +1,3 @@
-- **Drag a number:** hold any number and slide it; every answer and plot that uses it follows.
-- **Moving scenes:** a beam, a cantilever and a mass on a spring that bend and stretch with your numbers.
-- **3D graphs:** write `z = x^2 - y^2`, tap the surface and turn it with the pen.
-- **3D vectors and solids:** forces, moments, sums, boxes, cylinders, cones, spheres and tubes, with sizes, angles and volumes.
-- **Safer notebooks:** they now live in your own folder instead of the app's, and the random crash at start is fixed.
+- **Ask Claude about your notes:** turn it on in Settings, Claude, tick the notebooks to share and press Install in Claude. It can search and read them, check a line of working and calculate with units. It can't change them.
+- **Hints, not answers:** pick "Give me a hint, not the answer" in Claude and it looks at your page first.
+- **Off by default:** nothing is shared until you tick a notebook, and unticking it counts at once.

@@ -87,6 +87,14 @@ public sealed record AppSettings
     /// <summary>Home: notebook files pinned first (by file name).</summary>
     public List<string> FavoriteNotebooks { get; init; } = [];
 
+    /// <summary>
+    /// The Claude connector (build 9), off by default: which notebooks are ticked (by <see cref="NotebookStore.NotebookId"/>,
+    /// so a rename or a move keeps the tick), and whether the study record goes with them. The ticks stay while it is off.
+    /// </summary>
+    public bool ClaudeConnector { get; init; }
+    public List<string> ClaudeNotebooks { get; init; } = [];
+    public bool ClaudeStudyRecord { get; init; }
+
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
 
@@ -137,6 +145,7 @@ public sealed record AppSettings
                 ScratchOutCap = Math.Clamp(s.ScratchOutCap, 1, 1000),
                 Favorites = Palette.Normalize(s.Favorites),
                 CustomColors = (s.CustomColors ?? []).Take(16).ToList(),
+                ClaudeNotebooks = s.ClaudeNotebooks ?? [],
                 RecentShapes = s.RecentShapes ?? [],
                 FavoriteShapes = s.FavoriteShapes ?? [],
                 FavoriteNotebooks = s.FavoriteNotebooks ?? [],

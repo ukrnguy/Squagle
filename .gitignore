@@ -11,3 +11,5 @@ TestResults/
 artifacts/
 # The formula model, downloaded by the store job
 src/Squagle/Models/
+# The Claude connector bundle, made by tools/make-connector.py
+src/Squagle/Claude/

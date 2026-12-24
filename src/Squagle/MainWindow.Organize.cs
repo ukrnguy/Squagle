@@ -148,6 +148,7 @@ public sealed partial class MainWindow
             _switching = false;
         }
         SaveSession();
+        SyncClaude();
         RebuildRail();
         RebuildHome();
         RebuildLibrary();
