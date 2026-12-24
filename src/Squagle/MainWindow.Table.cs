@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     private const double TablePanelWidth = 280;
 
     /// <summary>The table's five colours, one a person: quiet, and none of them the app's orange or yellow.</summary>
-    private static readonly Color[] TableColours = [C(0xFF6FA8D6), C(0xFF5DBB77), C(0xFFB08BD9), C(0xFFD98BA8), C(0xFF8FB8B0)];
+    private static readonly Color[] TableColours = TableRoom.Colours.Select(C).ToArray();
 
     /// <summary>CI's table test puts a relay inside the program here.</summary>
     private Func<ITableChannel>? _testRelay;
@@ -69,6 +69,7 @@ public sealed partial class MainWindow
     [
         new(CommandGroup.View, "Study table", "Ctrl Shift T", ToggleTable, "friends group share watch together join start live"),
         new(CommandGroup.View, "Share this page with the table, or stop", "", ToggleSharing, "study table friends live"),
+        new(CommandGroup.View, "Keep friends' marks on this page", "", KeepAllMarks, "study table marker laser ink"),
         new(CommandGroup.View, "Leave the study table", "", LeaveTable, "friends group stop"),
     ];
 
@@ -93,8 +94,15 @@ public sealed partial class MainWindow
             box.LostFocus += (_, _) => ChangeSettings(x => x with { TableName = box.Text.Trim() });
             return WithNote(box, "Only people at your table see it. Used from the next table on.");
         });
+        yield return new(TableCategory, "Friends' markers on your page", "marker laser draw friends table mute hide", () =>
+        {
+            var t = new ToggleSwitch { Header = "Show friends' markers on your page", IsOn = s.TableMarkers };
+            AutomationProperties.SetName(t, "Show friends' markers on your page");
+            t.Toggled += (_, _) => SetMarkers(t.IsOn);
+            return WithNote(t, "They fade after 30 seconds and never change your page. Keep turns them into ink you can undo.");
+        });
         yield return new(TableCategory, "What is sent", "privacy relay sent stored encrypted", () => SettingsNote(
-            "Only the page you share, and only while someone looks at it. It is sealed on your PC with the table's second code, " +
+            "The page you share, only while someone looks at it, your marks on friends' pages, and how many problems you add to a session goal. It is sealed on your PC with the table's second code, " +
             "so the relay that passes it on can't read it. Nothing is stored."));
     }
 
@@ -123,6 +131,8 @@ public sealed partial class MainWindow
             Busy = () => Surface.PenDown,
         };
         _room.Changed += () => _tableDirty = true;
+        SetUpMarkers(_room);
+        SetUpGoal(_room);
         if (!_tableTicking)
         {
             _tableTicking = true;
@@ -139,8 +149,9 @@ public sealed partial class MainWindow
         _shareNext = false;
         if (_room is not { } room) return;
         StopWatching();
+        string farewell = GoalFarewell(room);
         room.Dispose();
-        EndTable("");
+        EndTable(farewell);
     }
 
     private void EndTable(string note)
@@ -150,6 +161,8 @@ public sealed partial class MainWindow
         _tableThumbs.Clear();
         (_tableNote, _shareNext) = (note, false);
         HideShareAsk();
+        HideGoalMoment();
+        PlaceKeepButtons();
         CloseWatchPane();
         ShowSharing();
         RebuildTable();
@@ -178,6 +191,8 @@ public sealed partial class MainWindow
             };
             if (end is not null) { room.Dispose(); EndTable(end); return; }
             if (_watchPane?.Visibility == Visibility.Visible) ShowWatched();
+            MarkerTick(room);
+            GoalTick(room);
             if (_tableDirty) { _tableDirty = false; RebuildTable(); }
             ShowSharing();
         }
@@ -291,16 +306,7 @@ public sealed partial class MainWindow
         {
             if (!_covers.TryGetValue(b.Box.Id, out var button))
             {
-                button = new Button
-                {
-                    Content = new TextBlock { Text = "Covered. Show it", FontSize = 11, Foreground = B(TextColor) },
-                    Padding = new Thickness(8, 3, 8, 4), CornerRadius = new CornerRadius(0),
-                };
-                Neutralize(button);
-                button.Background = B(HeaderColor);
-                button.BorderBrush = B(C(0xFF5A5750));
-                button.BorderThickness = new Thickness(1);
-                AutomationProperties.SetName(button, "This answer is covered for people looking. Show it");
+                button = SheetCell("Covered. Show it", "This answer is covered for people looking. Show it");
                 var id = b.Box.Id;
                 button.Click += (_, _) => { _room?.Mine?.Show(id); PlaceCoverButtons(); _tableDirty = true; };
                 _covers[id] = button;
@@ -336,14 +342,15 @@ public sealed partial class MainWindow
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0) };
         left.Children.Add(_watchChip);
         left.Children.Add(_watchTitle);
-        left.Children.Add(new TextBlock { Text = "live, view only", FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center });
+        left.Children.Add(new TextBlock { Text = "live, draw with the pen to point", FontSize = 12, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center });
         var back = TableAction("Back to my page (Esc)", () => StopWatching(), main: true);
-        back.HorizontalAlignment = HorizontalAlignment.Right;
-        back.VerticalAlignment = VerticalAlignment.Center;
-        back.Margin = new Thickness(0, 0, 8, 0);
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        tools.Children.Add(BuildMarkerButton());
+        tools.Children.Add(back);
+        SetUpWatchMarker();
         var head = new Grid { Height = _tablet ? 52 : 40, Background = B(BarColor), BorderBrush = B(LineColor), BorderThickness = new Thickness(0, 0, 0, 1) };
         head.Children.Add(left);
-        head.Children.Add(back);
+        head.Children.Add(tools);
         _watchPane = new Grid { Background = B(WindowColor), Margin = new Thickness(0, 0, TablePanelWidth, 0) };
         _watchPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _watchPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -358,7 +365,8 @@ public sealed partial class MainWindow
         if (_room is not { WatchingId: { } id } room || room.Members.FirstOrDefault(m => m.Id == id) is not { } who) { StopWatching(); return; }
         _watchTitle.Text = who.PageTitle is { Length: > 0 } title ? $"{who.Name}'s page: {title}" : $"{who.Name}'s page";
         _watchChip.Fill = B(TableColours[who.Colour]);
-        _watchView!.Show(room.Watching, who.Name);
+        _watchView!.MarkColour = TableRoom.Colours[room.Members.FirstOrDefault(m => m.Id == room.MyId)?.Colour ?? 0];
+        _watchView.Show(room.Watching, who.Name);
     }
 
     /// <summary>Back to my own page. False when I was there already.</summary>
@@ -379,9 +387,13 @@ public sealed partial class MainWindow
         _tableDirty = true;
     }
 
-    /// <summary>While a friend's page covers mine, keys that would change my page without showing it do nothing.</summary>
-    private bool HiddenByTable(VirtualKey key) => _watchPane?.Visibility == Visibility.Visible && (key is VirtualKey.Z or VirtualKey.Y or
-        VirtualKey.X or VirtualKey.V or VirtualKey.D or VirtualKey.G or VirtualKey.A or VirtualKey.N or VirtualKey.Number3 or VirtualKey.Delete);
+    /// <summary>While a friend's page covers mine, keys that would change my page without showing it do nothing. M marks.</summary>
+    private bool HiddenByTable(VirtualKey key)
+    {
+        if (_watchPane?.Visibility != Visibility.Visible) return false;
+        if (key == VirtualKey.M) { _watchView!.MarkMiddle(); return true; }
+        return key is VirtualKey.Z or VirtualKey.Y or VirtualKey.X or VirtualKey.V or VirtualKey.D or VirtualKey.G or VirtualKey.A or VirtualKey.N or VirtualKey.Number3 or VirtualKey.Delete;
+    }
 
     // ------------------------------------------------------------------ the panel
 
@@ -435,6 +447,7 @@ public sealed partial class MainWindow
         if (_tablePanel?.Visibility != Visibility.Visible) return;
         var focused = Root.XamlRoot is null ? null : FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
         if (focused is TextBox && _room is null && _tableNote.Length == 0 && _tableBody.Children.Count > 0) return; // someone is typing a code
+        if (focused is TextBox && _goalEditing && Descendants(_tableBody).Contains(focused)) { _tableDirty = true; return; } // or a goal
         string? name = focused is not null ? AutomationProperties.GetName(focused) : null;
         bool inside = focused is not null && Descendants(_tableBody).Contains(focused);
 
@@ -469,7 +482,7 @@ public sealed partial class MainWindow
     [
         "Point to where, don't hand over the answer.",
         "Check what your assignment allows before you share it.",
-        "Nobody can change your page. Boxed answers stay covered until you show them.",
+        "Nobody can change your page. Marks fade after 30 seconds, and you choose which to keep. Boxed answers stay covered until you show them.",
         "Anyone can mute, report or leave, no reason needed.",
     ];
 
@@ -555,6 +568,8 @@ public sealed partial class MainWindow
         _tableBody.Children.Add(TableHead(others.Count == 0 ? "Nobody else is here yet" : "At this table"));
         foreach (var m in others) _tableBody.Children.Add(FriendTile(room, m));
 
+        AddGoal(room);
+
         if (room.Members.Count < TableRoom.MaxPeople)
         {
             _tableBody.Children.Add(TableHead("Ask someone over"));
@@ -588,6 +603,7 @@ public sealed partial class MainWindow
         line.Children.Add(new TextBlock { Text = m.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
         face.Children.Add(line);
         string state = muted ? "Muted" : m.PageTitle is { } title ? title.Length > 0 ? title : "Sharing a page" : "Not sharing";
+        if (room.CountOf(m.Id) is { } count) state += $", {count} done";
         face.Children.Add(new TextBlock { Text = state, FontSize = 12, Foreground = B(MutedColor), TextTrimming = TextTrimming.CharacterEllipsis });
 
         var tile = new Button
@@ -603,6 +619,7 @@ public sealed partial class MainWindow
 
         var menu = new MenuFlyout();
         AddMenu(menu, muted ? "Unmute" : "Mute, only for you", () => { if (!muted && room.WatchingId == m.Id) StopWatching(); room.Mute(m.Id, !muted); });
+        if (!muted) AddMenu(menu, room.IsMarkerMuted(m.Id) ? $"Show {m.Name}'s marker" : $"Hide {m.Name}'s marker", () => room.MuteMarker(m.Id, !room.IsMarkerMuted(m.Id)));
         AddMenu(menu, "Report", () => _ = ReportTableAsync());
         if (room.CanRemove) AddMenu(menu, "Take off the table", () => _ = RemoveFriendAsync(room, m));
         var more = ChromeButton(Icon("more", MutedColor));

@@ -523,6 +523,7 @@ public sealed partial class InkSurface : Grid
                 }
                 DrawHoverSnap(ds);
                 DrawSearchMarks(ds);
+                DrawTableMarks(ds);
                 DrawRuler(ds);
                 DrawGestureOverlay(ds);
                 DrawSelectionLabel(ds);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Squagle.Ink;
 using Squagle.Pages;
 using Squagle.Rendering;
@@ -53,13 +54,24 @@ public sealed partial class MainWindow
         await Task.Delay(1500);
         if (mine.Members.Count != 3) return $"FAILED {mine.Members.Count} at the table";
 
+        mine.SetGoal(12, each: false, "4.12, 4.31, 4.35");
+        await Task.Delay(400);
+        mine.SetChecked(3);
+        maya.SetChecked(4);
+        jonas.AddByHand(2);
+        jonas.ShowMyCount = true;
+        jonas.Watch(maya.MyId);
         WatchFriend(maya.MyId);
         await Task.Delay(1500);
         page.Add(Word(120, 330, 3)); // Maya keeps writing
         await Task.Delay(2000);
         var seen = mine.Watching;
-        string watched = $"{seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
-        bool ok = seen is { Strokes.Count: 5, Covers.Count: 1 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3;
+        jonas.Mark(Ring(210, 292)); // Jonas points at something on Maya's page
+        _watchView!.MarkMiddle();
+        await Task.Delay(400);
+        string watched = $"{mine.Marks.Count} marks, {maya.Marks.Count} on the page itself, goal {mine.Progress?.Done} of {mine.Progress?.Target}, {seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
+        bool ok = seen is { Strokes.Count: 5, Covers.Count: 1 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3
+            && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 8 && maya.Progress is { Done: 9, Checked: 7, ByHand: 2 };
         if (!ok) return "FAILED watching: " + watched;
 
         // The second picture: my own page with its edge, after CI has taken the first one.
@@ -71,17 +83,39 @@ public sealed partial class MainWindow
             ToggleSharing();
             await Task.Delay(1200);
             jonas.Watch(mine.MyId);
+            maya.Watch(mine.MyId);
             await Task.Delay(1500);
             if (jonas.Watching is { Arrived: true, Sheets.Count: > 0 } j) j.Look(j.Sheets[0].Area);
-            await Task.Delay(2500);
+            await Task.Delay(1500);
+            // Maya's mark is kept and undone, Jonas's stays on screen for the picture.
+            int before = Surface.Document.Strokes.Count;
+            var middle = Surface.View.ToWorld(new Vector2(260, 200)); // where the picture is taken
+            maya.Mark(Ring(middle.X + 200, middle.Y));
+            jonas.Mark(Ring(middle.X, middle.Y));
+            await Task.Delay(500);
+            KeepMarks(maya.MyId);
+            int kept = Surface.Document.Strokes.Count;
+            Surface.Undo();
+            string marks = $"marks {before} {kept} {Surface.Document.Strokes.Count}, left {mine.Marks.Count}, ";
+            bool marksOk = kept == before + 1 && Surface.Document.Strokes.Count == before && mine.Marks.Count == 1 && _keeps.Count == 1;
+            jonas.AddByHand(3);
+            await Task.Delay(500);
+            ((ScrollViewer)_tablePanel!.Child).ChangeView(null, 560, null, true);
+            bool met = _goalCard is not null && _goalMoment is not null;
+            if (_goalCard is { } card) await File.WriteAllBytesAsync(Path.ChangeExtension(ResultPath(), ".png"), await CardImage.DrawAsync(card));
             var p = jonas.Watching;
-            string sent = $"{p?.Strokes.Count} strokes, {p?.Sheets.Count} sheets, picture {p?.Sheets.FirstOrDefault()?.Picture?.Data.Length ?? 0} bytes";
-            File.AppendAllText(Environment.GetCommandLineArgs()[Array.IndexOf(Environment.GetCommandLineArgs(), "--table-test") + 1],
-                (p?.Sheets.FirstOrDefault()?.Picture is not null && mine.Watchers.Count == 1 ? "\nSHARED " : "\nFAILED sharing: ") + sent);
+            string sent = marks + $"goal met {met}, {p?.Strokes.Count} strokes, {p?.Sheets.Count} sheets, picture {p?.Sheets.FirstOrDefault()?.Picture?.Data.Length ?? 0} bytes";
+            File.AppendAllText(ResultPath(),
+                (p?.Sheets.FirstOrDefault()?.Picture is not null && mine.Watchers.Count == 2 && marksOk && met ? "\nSHARED " : "\nFAILED sharing: ") + sent);
         };
         later.Start();
         return "OK watching: " + watched;
     }
+
+    private static string ResultPath() => Environment.GetCommandLineArgs() is var args ? args[Array.IndexOf(args, "--table-test") + 1] : "";
+
+    private static List<InkPoint> Ring(float x, float y) =>
+        Enumerable.Range(0, 41).Select(i => new InkPoint(x + 34 * MathF.Cos(i * 0.16f), y + 20 * MathF.Sin(i * 0.16f), 0.5f)).ToList();
 
     private static InkDocument MayasPage()
     {

@@ -16,8 +16,8 @@ using Windows.System;
 namespace Squagle.Controls;
 
 /// <summary>
-/// A friend's page at the study table, live. It can be moved and zoomed (fingers, mouse, pen or keys) and nothing
-/// else: there is no notebook behind it.
+/// A friend's page at the study table, live. Fingers, mouse and keys move and zoom it; the pen draws with the marker
+/// (TablePageView.Marker.cs). There is no notebook behind it.
 /// </summary>
 public sealed partial class TablePageView : UserControl
 {
@@ -39,6 +39,7 @@ public sealed partial class TablePageView : UserControl
         SizeChanged += (_, _) => { Place(); Moved(); };
         ManipulationDelta += (_, e) =>
         {
+            if (_penMove) { e.Handled = true; return; }
             var at = new Vector2((float)e.Position.X, (float)e.Position.Y);
             if (e.Delta.Scale != 1) _view = _view.ZoomAround(at, e.Delta.Scale);
             _view = _view.WithOffset(_view.Offset + new Vector2((float)e.Delta.Translation.X, (float)e.Delta.Translation.Y));
@@ -46,6 +47,7 @@ public sealed partial class TablePageView : UserControl
             e.Handled = true;
         };
         PointerPressed += (_, _) => Focus(FocusState.Pointer);
+        SetUpMarker();
         PointerWheelChanged += (_, e) =>
         {
             var p = e.GetCurrentPoint(this);
@@ -175,6 +177,7 @@ public sealed partial class TablePageView : UserControl
                 if (s.Bounds.Intersects(visible)) ds.DrawImage(InkRenderer.GetCache(sender.Device, s));
             foreach (var c in page.Covers)
                 TablePictures.DrawCover(ds, new RectF(c.X, c.Y, c.W, c.H), $"Covered until {OwnerName} shows it", _view.Scale);
+            DrawMarker(ds);
         }
         catch (Exception ex) when (sender.Device.IsDeviceLost(ex.HResult))
         {

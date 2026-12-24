@@ -24,7 +24,7 @@ Device checks go in a short list at the end of `docs/TESTING.md`.
   `Recognition` (handwriting to LaTeX), `Precision` (snaps, shape fitting), `Storage` (notebooks, backups,
   settings, `NotebookPaths`, `NotebookMove`), `Study` (flashcards, streak, `StepChecker`: which lines follow, `StudyRecord`: study.db), `Export`, `Pdf`,
   `Connector` (what Claude can read: `NoteReader`, `PageText`, `ConnectorList`).
-  `Table` (study table: `TableRoom` people and sync, `TableMessages` the format, `TableRelay` sealing, `SharedPage`, `WatchedPage`, `AnswerBoxes`; address in `TableConfig`).
+  `Table` (study table: `TableRoom` people and sync, `TableMessages` the format, `TableRelay` sealing, `SharedPage`, `WatchedPage`, `AnswerBoxes`, `SessionGoal`; address in `TableConfig`).
 - App: `Controls/InkSurface.*` (canvas), `Rendering/BlockRenderer.cs`, `MainWindow.*` (panels, one file each).
 - `src/Squagle.Connector`: the program inside the Claude bundle, only wiring. `tools/make-connector.py` packs it, `tools/check-connector.py` asks it questions.
 - A new block kind = enum + record + encode + decode in `Ink/Blocks.cs`, and a case in `Connector/PageText.cs`; older apps can't read it, so only in a new minor version.

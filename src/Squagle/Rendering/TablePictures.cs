@@ -106,4 +106,28 @@ internal static class TablePictures
         ds.DrawRectangle(a.X, a.Y, a.Width, a.Height, CoverEdge, 1 / scale);
         if (words is not null) SheetFont.Draw(ds, words, new Vector2(a.Right + 10, a.Y + a.Height / 2), CoverText, 13);
     }
+
+    /// <summary>Marker lines the way a laser pointer looks: a soft wide glow under a thin bright line, fading at the end.</summary>
+    public static void DrawMarks(CanvasDrawingSession ds, IEnumerable<TableMark> marks, DateTime now)
+    {
+        foreach (var m in marks)
+        {
+            if (m.Strength(now) is not (> 0 and var strength)) continue;
+            // Both lines are drawn once and kept, so marks cost next to nothing while the pen writes.
+            using (ds.CreateLayer(0.25f * (float)strength)) ds.DrawImage(InkRenderer.GetCache(ds.Device, Glows.GetValue(m.Line, Glow)));
+            using (ds.CreateLayer((float)strength)) ds.DrawImage(InkRenderer.GetCache(ds.Device, m.Line));
+        }
+    }
+
+    /// <summary>The line under my own pen, which still grows.</summary>
+    public static void DrawMark(CanvasDrawingSession ds, Stroke line) => InkRenderer.DrawStroke(ds, line);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Stroke, Stroke> Glows = new();
+
+    private static Stroke Glow(Stroke line)
+    {
+        var glow = new Stroke(line.Color, 12, false);
+        glow.AddRange(line.Points);
+        return glow;
+    }
 }

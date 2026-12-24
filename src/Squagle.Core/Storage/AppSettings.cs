@@ -99,6 +99,8 @@ public sealed record AppSettings
     public bool StudyTable { get; init; } = true;
     public string TableName { get; init; } = "";
     public bool TableRulesSeen { get; init; }
+    /// <summary>Friends' markers show on my page (build 14).</summary>
+    public bool TableMarkers { get; init; } = true;
 
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
