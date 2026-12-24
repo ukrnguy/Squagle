@@ -348,3 +348,17 @@ Needs Claude for Windows. Installing works on any plan as far as we know; note i
 5. In Claude, + > Squagle > "Give me a hint, not the answer": one hint, and no finished solution.
 6. Write in the notebook while Claude reads it: no lag and nothing lost. Move it to another shelf, ask again: it still works.
 7. By keyboard only: Tab through Settings > Claude, Space ticks a notebook. Narrator reads each name and its state.
+
+## Study table: device test
+
+Needs two PCs with Squagle (or one PC and a friend). The Table button shows once the relay address is in `TableConfig.cs`.
+
+1. Table button (or Ctrl+Shift+T) > read the rules > type a name > Start a table. Copy the link and join on the other PC.
+2. Share this page: an orange edge and "Nobody is looking yet." On the other PC tap the tile: the page opens, and new
+   writing arrives within about two seconds. The edge now names who is looking.
+3. Draw a box round an answer: the other PC shows a hatched cell. Tap "Covered. Show it" beside the box: the answer appears.
+4. Write fast for a minute while someone looks: the ink must feel the same as alone.
+5. Open another page: sharing stops and "Share this one too?" appears. Undo, a formula, a photo and a PDF page all show up.
+6. Turn Wi-Fi off for 20 seconds: "Table is paused", notes keep working. Turn it on: the page catches up by itself.
+7. A sixth person is told the table is full. Mute hides someone only for you. Only the starter can take someone off.
+8. By keyboard only, with Narrator: start, share, look at a friend's page (arrows, + and -), Esc, leave.

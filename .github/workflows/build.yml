@@ -214,6 +214,30 @@ jobs:
           if ($result -notmatch '^OK') { throw "The 3D vectors and solids did not work" }
           Stop-Process -Id $p6.Id
           Wait-Process -Id $p6.Id -Timeout 15 -ErrorAction SilentlyContinue
+          # --table-test seats two friends at a table inside the program: first a friend's page, then my own page shared.
+          $table = Join-Path $env:RUNNER_TEMP 'table-test.txt'
+          $p7 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--table-test', "`"$table`"" -PassThru
+          for ($i = 0; $i -lt 25 -and -not (Test-Path $table); $i++) { Start-Sleep -Seconds 1 }
+          foreach ($shot in 'TABLE-WATCH', 'TABLE-SHARE') {
+            if ($shot -eq 'TABLE-SHARE') { Start-Sleep -Seconds 16 } else { Start-Sleep -Seconds 1 }
+            if ($p7.HasExited) {
+              $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+              if (Test-Path $log) { Get-Content $log }
+              throw "Squagle closed during the study table test (exit code $($p7.ExitCode))"
+            }
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("screenshots/$shot.png")
+            "$shot-BASE64-BEGIN"
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/$shot.png"))
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+            "$shot-BASE64-END"
+          }
+          if (-not (Test-Path $table)) { throw "The study table test did not finish" }
+          $result = Get-Content $table -Raw
+          $result
+          if ($result -notmatch '^OK' -or $result -notmatch 'SHARED') { throw "The study table did not work" }
+          Stop-Process -Id $p7.Id
+          Wait-Process -Id $p7.Id -Timeout 15 -ErrorAction SilentlyContinue
           # A page with drafting lettering used to crash while opening its font in the first frame (see Rendering/SheetFont.cs).
           for ($n = 1; $n -le 5; $n++) {
             $p4 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
@@ -223,7 +247,7 @@ jobs:
             Wait-Process -Id $p4.Id -Timeout 15 -ErrorAction SilentlyContinue
           }
           $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
-          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font|study table)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
           "5 of 5 starts with scenes stayed up"
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }

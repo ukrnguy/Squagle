@@ -95,6 +95,11 @@ public sealed record AppSettings
     public List<string> ClaudeNotebooks { get; init; } = [];
     public bool ClaudeStudyRecord { get; init; }
 
+    /// <summary>The study table (build 13): its button, the name friends see, and whether the short rules were read once.</summary>
+    public bool StudyTable { get; init; } = true;
+    public string TableName { get; init; } = "";
+    public bool TableRulesSeen { get; init; }
+
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);
 
