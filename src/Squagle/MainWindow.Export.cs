@@ -481,9 +481,10 @@ public sealed partial class MainWindow
         {
             var notebooks = _library.Notebooks();
             var plan = BackupPlan;
+            string study = Squagle.Study.StudyRecord.PathFor(_library.Folder);
             var now = DateTime.Now;
             var sw = Stopwatch.StartNew();
-            var written = await Task.Run(() => plan.Run(notebooks, now, force));
+            var written = await Task.Run(() => plan.Run(notebooks, now, force, study));
             _lastBackup = $"{now:HH:mm}, {written.Count} file(s) in {sw.ElapsedMilliseconds} ms";
             if (written.Count > 0) Surface.Diagnostics.Log($"Backup: {_lastBackup} to {plan.Folder}");
             if (!quiet) ShowNotice($"Backed up {notebooks.Count} notebook(s)");

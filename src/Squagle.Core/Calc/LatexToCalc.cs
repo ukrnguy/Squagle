@@ -16,6 +16,7 @@ public static class LatexToCalc
     {
         ["pi"] = "pi", ["cdot"] = "*", ["times"] = "*", ["div"] = "/", ["theta"] = "theta", ["alpha"] = "alpha",
         ["beta"] = "beta", ["omega"] = "omega", ["lambda"] = "lambda", ["mu"] = "mu", ["sigma"] = "sigma",
+        ["rho"] = "rho", ["gamma"] = "gamma", ["epsilon"] = "epsilon", ["varepsilon"] = "epsilon", ["eta"] = "eta",
         ["tau"] = "tau", ["phi"] = "phi", ["varphi"] = "phi", ["delta"] = "delta", ["Delta"] = "Delta",
         ["infty"] = "inf", ["left"] = "", ["right"] = "", ["displaystyle"] = "", [","] = "", [";"] = "", ["!"] = "",
         ["quad"] = "", ["qquad"] = "", [" "] = "",
@@ -72,6 +73,7 @@ public static class LatexToCalc
                 if (c == '\\') sb.Append(Command());
                 else if (c == '{') { _i++; sb.Append('(').Append(Sequence('}')).Append(')'); Expect('}'); }
                 else if (c == '}') throw new FormatException();
+                else if (c == '(' && stopAt == ')') sb.Append(Bracketed());
                 else if (c is '^') { _i++; sb.Append('^').Append(Argument()); }
                 else if (c is '_') { _i++; sb.Append(Subscript()); }
                 else if (c is '[') { sb.Append('('); _i++; }
@@ -142,12 +144,22 @@ public static class LatexToCalc
                 string power = "";
                 if (_i < s.Length && s[_i] == '^') { _i++; power = "^" + Argument(); }
                 while (_i < s.Length && s[_i] == ' ') _i++;
-                string arg = _i < s.Length && s[_i] is '(' or '{' or '\\' ? Argument() : Operand();
+                string arg = _i < s.Length && s[_i] == '(' ? Bracketed()
+                    : _i < s.Length && s[_i] is '{' or '\\' ? Argument() : Operand();
                 if (!arg.StartsWith('(')) arg = "(" + arg + ")";
                 return power.Length > 0 ? "(" + fn + arg + ")" + power : fn + arg;
             }
             if (Symbols.TryGetValue(name, out var sym)) return sym.Length > 0 && char.IsLetter(sym[0]) ? " " + sym + " " : sym;
             throw new FormatException();
+        }
+
+        /// <summary>A whole (...) group, so the power in \sin^{2}(2x) lands after it.</summary>
+        private string Bracketed()
+        {
+            _i++;
+            var inner = Sequence(')');
+            Expect(')');
+            return "(" + inner + ")";
         }
 
         /// <summary>The operand of a bracketless function: a run of letters, digits and powers, like 2x or x^2.</summary>
