@@ -141,6 +141,7 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
     /// <summary>
     /// Runs a scheduled restore: the current notebooks move to "Replaced\yyyy-MM-dd HHmmss" (nothing is deleted),
     /// then the backup's notebooks are copied in. Returns how many notebooks were restored (0 when none was pending).
+    /// If a file can't be moved or copied, everything goes back to how it was and the error is thrown.
     /// </summary>
     public int ApplyPendingRestore(string libraryFolder, DateTime local)
     {
@@ -152,23 +153,47 @@ public sealed class Backups(string folder, int keepDaily = 14, int keepWeekly = 
         Directory.CreateDirectory(libraryFolder);
         string replaced = Path.Combine(Folder, "Replaced", local.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(replaced);
-        foreach (var f in Directory.GetFiles(libraryFolder, "*.sqn*", SearchOption.AllDirectories))
+        var moved = new List<(string From, string To)>();
+        var copied = new List<string>();
+        void MoveAway(string file, string dest)
         {
-            string dest = Path.Combine(replaced, Path.GetRelativePath(libraryFolder, f));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Move(f, dest);
+            File.Move(file, dest);
+            moved.Add((file, dest));
         }
-        foreach (var f in Directory.GetFiles(source, "*.sqn*", SearchOption.AllDirectories).Append(Path.Combine(source, "shelves.json")).Where(File.Exists))
+        void CopyIn(string file, string dest)
         {
-            string dest = Path.Combine(libraryFolder, Path.GetRelativePath(source, f));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Copy(f, dest, overwrite: true);
+            if (File.Exists(dest)) throw new IOException($"{Path.GetFileName(dest)} is in the way"); // not ours to replace
+            copied.Add(dest); // before the copy, so a half-made one is cleared too
+            File.Copy(file, dest);
         }
-        string study = StudyRecord.PathFor(libraryFolder), studyCopy = Path.Combine(source, StudyRecord.FileName);
-        if (File.Exists(studyCopy))
+        try
         {
-            if (File.Exists(study)) File.Move(study, Path.Combine(replaced, StudyRecord.FileName));
-            File.Copy(studyCopy, study);
+            foreach (var f in Directory.GetFiles(libraryFolder, "*.sqn*", SearchOption.AllDirectories))
+                MoveAway(f, Path.Combine(replaced, Path.GetRelativePath(libraryFolder, f)));
+            string shelves = Path.Combine(source, "shelves.json"), shelvesNow = Path.Combine(libraryFolder, "shelves.json");
+            if (File.Exists(shelves) && File.Exists(shelvesNow)) MoveAway(shelvesNow, Path.Combine(replaced, "shelves.json"));
+            foreach (var f in Directory.GetFiles(source, "*.sqn*", SearchOption.AllDirectories).Append(shelves).Where(File.Exists))
+                CopyIn(f, Path.Combine(libraryFolder, Path.GetRelativePath(source, f)));
+            string study = StudyRecord.PathFor(libraryFolder), studyCopy = Path.Combine(source, StudyRecord.FileName);
+            if (File.Exists(studyCopy))
+            {
+                if (File.Exists(study)) MoveAway(study, Path.Combine(replaced, StudyRecord.FileName));
+                CopyIn(studyCopy, study);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Half a restore would look like lost notes: take our copies out and put every notebook back.
+            foreach (var f in copied) Try(() => File.Delete(f));
+            foreach (var (from, to) in Enumerable.Reverse(moved)) Try(() => File.Move(to, from));
+            throw;
+
+            static void Try(Action undo) // one stuck file must not keep the others from going back
+            {
+                try { undo(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
         }
         return backups.Length;
     }

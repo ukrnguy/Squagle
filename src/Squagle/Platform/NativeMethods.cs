@@ -31,9 +31,18 @@ internal static class NativeMethods
 
     /// <summary>
     /// True when a 2-in-1 is folded into tablet posture. Windows reports 0 for "slate" mode.
-    /// Desktops without the sensor report laptop mode.
+    /// Many desktops and plain laptops report 0 too, so it only counts on a PC that can turn its screen.
     /// </summary>
-    public static bool IsTabletPosture() => GetSystemMetrics(SM_CONVERTIBLESLATEMODE) == 0;
+    public static bool IsTabletPosture() =>
+        GetSystemMetrics(SM_CONVERTIBLESLATEMODE) == 0
+        && GetAutoRotationState(out int state) && (state & (AR_NOSENSOR | AR_NOT_SUPPORTED | AR_LAPTOP)) == 0;
+
+    // AR_STATE values from winuser.h
+    private const int AR_NOSENSOR = 0x10, AR_NOT_SUPPORTED = 0x20, AR_LAPTOP = 0x80;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetAutoRotationState(out int state);
 
     /// <summary>
     /// Turns off Windows' pen and touch feedback visuals (ripples, the press-and-hold ring) for this window

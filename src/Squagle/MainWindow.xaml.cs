@@ -40,6 +40,8 @@ public sealed partial class MainWindow : Window
     private static readonly Color DisabledColor = C(0xFF5C5853);
     private static readonly Color OrangeColor = C(0xFFD05D28);
     private static readonly Color YellowColor = C(0xFFE0A82E);
+    /// <summary>Only for notes that aren't saved.</summary>
+    private static readonly Color RedColor = C(0xFFD9534F);
     /// <summary>Icons and text on an orange tile or a lit yellow key (v2): near-black.</summary>
     private static readonly Color OnAccentColor = C(0xFF111010);
     /// <summary>Panel section headers (v2), one step above the chrome.</summary>
@@ -548,7 +550,7 @@ public sealed partial class MainWindow : Window
         right.Children.Add(ToolButton(WritingTools.First(t => t.Key == "pen-0")));
         Grid.SetColumn(right, 2);
         TopBarGrid.Children.Add(right);
-        TopBarGrid.SizeChanged += (_, _) => FitCentre();
+        TopBarGrid.SizeChanged += (_, _) => { FitCentre(); FitTitle(); };
 
         // The test panel and full screen have no button any more: F12, F11 and the command palette reach them.
         _diagToggle = new ToggleButton { IsChecked = false };
@@ -570,6 +572,7 @@ public sealed partial class MainWindow : Window
         foreach (var child in _commandLabel.Children.Skip(1))
             child.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
         _commandField.Width = wide ? 280 : 40;
+        FitTools(target);
     }
 
     private Border ToolButton(ToolDef def)
@@ -931,7 +934,7 @@ public sealed partial class MainWindow : Window
             _store = null;
             _page = null;
             _storeStatus = "NOT SAVING: " + ex.Message;
-            SetPathText("", "", "Not saving: see the test panel (F12)");
+            SetPathText("", "", "Not saving. Restart Squagle");
             Surface.Diagnostics.Log("Could not open the notebook: " + ex.Message);
         }
     }
@@ -1496,13 +1499,15 @@ public sealed partial class MainWindow : Window
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(14, 8, 14, 9),
-                Child = new TextBlock { FontSize = 13, Foreground = B(TextColor) },
+                Child = new TextBlock { FontSize = 13, Foreground = B(TextColor), TextWrapping = TextWrapping.Wrap },
                 IsHitTestVisible = false,
             };
             WheelLayer.Children.Add(_notice);
             _noticeTimer.Tick += (_, _) => { _noticeTimer.Stop(); AnimateOut(_notice!); };
         }
         ((TextBlock)_notice.Child).Text = message;
+        _notice.MaxWidth = Math.Max(240, Math.Min(560, Stage.ActualWidth - 16));
+        _noticeTimer.Interval = TimeSpan.FromSeconds(Math.Max(3.5, message.Length / 15.0)); // long enough to read
         if (_notice.Visibility != Visibility.Visible || _notice.Opacity < 1) AnimateIn(_notice);
         _notice.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(_notice, Math.Max(8, (Stage.ActualWidth - _notice.DesiredSize.Width) / 2));

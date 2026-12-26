@@ -407,3 +407,18 @@ Needs GitHub Pages switched on (Settings > Pages > Source: GitHub Actions) and a
    numbers, and it waits for you.
 3. Tap a flag > Not a mistake. Ask Claude for your flagged steps again: that one is gone.
 4. A notebook's menu in the library and the + menu: "formula sheet" is there, flashcards are not.
+
+## Before the testers: device test
+
+One sitting with the real pen, about 15 minutes. This list comes before every older one. Install the newest release first.
+
+1. Write half a page with your hand resting on the screen. The ink keeps up, and the page never moves or marks itself.
+2. Draw a rough line, circle and rectangle, holding still at the end of each. Each snaps, and moving while still holding sizes it.
+3. The lower pen button erases and the upper one selects. Undo five times, then redo five times.
+4. Zoom in and out and pan quickly. The ink ends up sharp, with no flashing, missing squares or leftovers.
+5. Fold to a tablet, then turn the screen upright. Every button in the top bar shows, and nothing in the bottom bar overlaps.
+6. Check my math: write five lines of real homework with one slip on purpose, then press F7. Right lines get no flag. Note how long it takes.
+7. Ctrl+P: save the page as a PDF and open it. It has no empty page at the end.
+8. Open Squagle again while it is running: the same window comes to the front.
+9. Let the PC sleep and wake it, then write. The page is still drawn.
+10. Close Squagle right after a last word and start it again: the word is there, and Undo still works.

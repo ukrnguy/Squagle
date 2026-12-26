@@ -391,7 +391,8 @@ public sealed partial class InkSurface : Grid
 
         if (_tiles is not null)
         {
-            if (change.Kind == StrokeChangeKind.Added && change.AppendedOnTop && change.Strokes.Count <= 64)
+            if (change.Kind == StrokeChangeKind.Added && change.AppendedOnTop && change.Strokes.Count <= 64
+                && !change.Strokes.Any(s => s.IsBlock)) // blocks sit under the ink, so their tiles are drawn again
             {
                 try
                 {

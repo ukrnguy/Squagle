@@ -33,7 +33,7 @@ public sealed partial class InkSurface
     private bool _measure;
 
     /// <summary>Shape sizes in grid squares (or mm on plain paper) while drawing and editing. Off by default (D).</summary>
-    public bool Measure
+    public new bool Measure
     {
         get => _measure;
         set { _measure = value; Render(); }
