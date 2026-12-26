@@ -235,13 +235,6 @@ jobs:
           if (-not (Test-Path $table)) { throw "The study table test did not finish" }
           $result = Get-Content $table -Raw
           $result
-          $card = [IO.Path]::ChangeExtension($table, '.png')
-          if (Test-Path $card) {
-            "TABLE-CARD-BASE64-BEGIN"
-            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($card))
-            for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
-            "TABLE-CARD-BASE64-END"
-          }
           if ($result -notmatch '^OK' -or $result -notmatch 'SHARED') { throw "The study table did not work" }
           Stop-Process -Id $p7.Id
           Wait-Process -Id $p7.Id -Timeout 15 -ErrorAction SilentlyContinue

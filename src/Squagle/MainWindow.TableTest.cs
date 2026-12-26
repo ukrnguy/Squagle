@@ -55,24 +55,21 @@ public sealed partial class MainWindow
         await UntilAsync(() => mine.Members.Count == 3 && maya.Members.Count == 3 && jonas.Members.Count == 3);
         if (mine.Members.Count != 3) return $"FAILED {mine.Members.Count} at the table";
 
-        mine.SetGoal(12, each: false, "4.12, 4.31, 4.35");
-        await UntilAsync(() => maya.Goal is not null && jonas.Goal is not null); // nobody can count before they hear of it
-        mine.AddByHand(3); // what is checked comes from the study record, and there is none here
-        maya.SetChecked(4);
-        jonas.AddByHand(2);
-        jonas.ShowMyCount = true;
         jonas.Watch(maya.MyId);
         WatchFriend(maya.MyId);
         await UntilAsync(() => mine.Watching is { Arrived: true } && jonas.Watching is { Arrived: true });
         page.Add(Word(120, 330, 3)); // Maya keeps writing
-        await UntilAsync(() => mine.Watching is { Strokes.Count: 5 } && _watchView!.PicturesShown >= 1);
+        page.Add(Formula(@"\boxed{V_A = 8\ \mathrm{kN}}", 16 * PageGeometry.GridSpacing, 12 * PageGeometry.GridSpacing)); // and finishes another one
+        _doneOpen.Add(maya.MyId);
+        await UntilAsync(() => mine.Watching is { Strokes.Count: 5, Covers.Count: 2 } && _watchView!.PicturesShown >= 1);
         var seen = mine.Watching;
         jonas.Mark(Ring(210, 292)); // Jonas points at something on Maya's page
         _watchView!.MarkMiddle();
-        await UntilAsync(() => mine.Marks.Count == 2 && maya.Marks.Count == 2 && maya.Progress is { Done: 9 } && mine.Progress is { Done: 9 });
-        string watched = $"{mine.Marks.Count} marks, {maya.Marks.Count} on the page itself, goal {mine.Progress?.Done} of {mine.Progress?.Target}, {seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
-        bool ok = seen is { Strokes.Count: 5, Covers.Count: 1 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3
-            && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 8 && maya.Progress is { Done: 9, Checked: 4, ByHand: 5 };
+        await UntilAsync(() => mine.Marks.Count == 2 && maya.Marks.Count == 2 && Done(mine, maya) == 1 && Done(jonas, maya) == 1);
+        string watched = $"{mine.Marks.Count} marks, {maya.Marks.Count} on the page itself, Maya {Done(mine, maya)} done, {seen?.Strokes.Count} strokes, {seen?.Covers.Count} covered, {_watchView!.PicturesShown} pictures";
+        bool ok = seen is { Strokes.Count: 5, Covers.Count: 2 } && _watchView.PicturesShown >= 1 && maya.Members.Count == 3
+            && mine.Marks.Count == 2 && maya.Marks.Count == 2 && page.Strokes.Count == 9
+            && Done(mine, maya) == 1 && Done(jonas, maya) == 1 && Done(mine, jonas) == 0; // the answer she had boxed before doesn't count
         if (!ok) return "FAILED watching: " + watched;
 
         // The second picture: my own page with its edge, after CI has taken the first one.
@@ -99,19 +96,27 @@ public sealed partial class MainWindow
             Surface.Undo();
             string marks = $"marks {before} {kept} {Surface.Document.Strokes.Count}, left {mine.Marks.Count}, ";
             bool marksOk = kept == before + 1 && Surface.Document.Strokes.Count == before && mine.Marks.Count == 1 && _keeps.Count == 1;
-            jonas.AddByHand(3);
-            await UntilAsync(() => _goalCard is not null);
+            var at = Surface.View.ToWorld(new Vector2(200, 320));
+            Surface.Document.Add(Formula(@"\boxed{x = 2}", at.X, at.Y));
+            await UntilAsync(() => Done(jonas, mine) == 1);
+            bool done = Done(jonas, mine) == 1 && mine.MyDone.Count == 1;
             await Task.Delay(300); // the panel is drawn again
-            ((ScrollViewer)_tablePanel!.Child).ChangeView(null, 560, null, true);
-            bool met = _goalCard is not null && _goalMoment is not null;
-            if (_goalCard is { } card) await File.WriteAllBytesAsync(Path.ChangeExtension(ResultPath(), ".png"), await CardImage.DrawAsync(card));
+            ((ScrollViewer)_tablePanel!.Child).ChangeView(null, 420, null, true);
             var p = jonas.Watching;
-            string sent = marks + $"goal met {met}, {p?.Strokes.Count} strokes, {p?.Sheets.Count} sheets, picture {p?.Sheets.FirstOrDefault()?.Picture?.Data.Length ?? 0} bytes";
+            string sent = marks + $"mine done {done}, {p?.Strokes.Count} strokes, {p?.Sheets.Count} sheets, picture {p?.Sheets.FirstOrDefault()?.Picture?.Data.Length ?? 0} bytes";
             File.AppendAllText(ResultPath(),
-                (p?.Sheets.FirstOrDefault()?.Picture is not null && mine.Watchers.Count == 2 && marksOk && met ? "\nSHARED " : "\nFAILED sharing: ") + sent);
+                (p?.Sheets.FirstOrDefault()?.Picture is not null && mine.Watchers.Count == 2 && marksOk && done ? "\nSHARED " : "\nFAILED sharing: ") + sent);
         };
         later.Start();
         return "OK watching: " + watched;
+    }
+
+    private static int Done(TableRoom at, TableRoom of) => at.Members.FirstOrDefault(m => m.Id == of.MyId)?.Done.Sum(d => d.N) ?? 0;
+
+    private static Stroke Formula(string latex, float x, float y)
+    {
+        var (w, h) = BlockRenderer.MathSize(latex, 24);
+        return Stroke.CreateBlock(new MathContent(latex, 24, w, h), new Vector2(x, y), 0xFFEDEBE6);
     }
 
     /// <summary>Waits for messages to arrive, up to five seconds: CI machines have slow moments, so fixed waits aren't enough.</summary>
@@ -127,14 +132,10 @@ public sealed partial class MainWindow
 
     private static InkDocument MayasPage()
     {
-        const uint white = 0xFFEDEBE6;
         var doc = new InkDocument();
         float x = 6 * PageGeometry.GridSpacing, y = 6 * PageGeometry.GridSpacing;
         foreach (var (latex, dy) in new[] { (@"w = 2\ \mathrm{kN/m},\quad L = 4\ \mathrm{m}", 0f), (@"R_A = wL = 8\ \mathrm{kN}", 60f), (@"\boxed{M_A = 16\ \mathrm{kN\,m}}", 120f) })
-        {
-            var (w, h) = BlockRenderer.MathSize(latex, 24);
-            doc.Add(Stroke.CreateBlock(new MathContent(latex, 24, w, h), new Vector2(x, y + dy), white));
-        }
+            doc.Add(Formula(latex, x, y + dy));
         for (int i = 0; i < 4; i++) doc.Add(Word(120 + i * 90, 290, i));
         return doc;
     }

@@ -31,18 +31,14 @@ public sealed record TableMessage(int Version, string? Starter, IReadOnlyList<Se
 public sealed record Seat(string Id, string Name, int Colour);
 
 /// <summary>
-/// "Still here", every ten seconds and whenever something in it changes. Parts is how much each person did for the goal,
-/// by person: the sender's own is certain, the rest is there for people who already left. Show lets others see the
-/// sender's own count.
+/// "Still here", every ten seconds and whenever something in it changes. Done is what the sender finished since they
+/// joined; it is left out while there is nothing, or when they keep it to themselves.
 /// </summary>
 public sealed record HereMessage(string Name, string? Share = null, string? Title = null, int Rev = 0, string? Watch = null,
-    GoalInfo? Goal = null, IReadOnlyDictionary<string, GoalPart>? Parts = null, bool Show = false) : Message;
+    IReadOnlyList<DonePage>? Done = null) : Message;
 
-/// <summary>What the table is working towards. The highest version wins; a target of 0 means there is no goal now.</summary>
-public sealed record GoalInfo(string Id, int Ver, int Target, bool Each, string Topic);
-
-/// <summary>What one person did: C checked by the app (and mistakes fixed), H marked by hand.</summary>
-public sealed record GoalPart(int C, int H);
+/// <summary>N finished problems on the page called P. No P: they were counted by hand, or the page has no name to show.</summary>
+public sealed record DonePage(string P, int N);
 
 public sealed record ByeMessage : Message;
 

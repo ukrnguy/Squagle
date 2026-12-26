@@ -109,6 +109,8 @@ public sealed record AppSettings
     public bool TableRulesSeen { get; init; }
     /// <summary>Friends' markers show on my page (build 14).</summary>
     public bool TableMarkers { get; init; } = true;
+    /// <summary>Friends at the table see how many problems I boxed, and on which shared pages (build 10).</summary>
+    public bool TableShowDone { get; init; } = true;
 
     [JsonIgnore]
     public IReadOnlyList<PenPreset> Pens => Palette.Normalize(Favorites);

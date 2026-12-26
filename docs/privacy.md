@@ -26,7 +26,8 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
 - Claude connector: off until you turn it on in Settings, Claude, and install it in the Claude app. Then Claude can
   search and read the notebooks you tick, and nothing else. When you ask Claude about your notes, the pages it reads
   (typed text, formulas, sizes of shapes, handwriting as words, and checked lines as formulas) go to Anthropic with your chat, under your own Claude
-  account and its privacy settings. Pictures are not sent. Claude can't change your notes. Untick a notebook or turn it
+  account and its privacy settings. If you also tick your study record, Claude can list the steps Squagle flagged in those
+  notebooks, for a quiz on them. Steps you called "Not a mistake" or "Misread" are left out. Pictures are not sent. Claude can't change your notes. Untick a notebook or turn it
   off, and Claude can't read it from the next question on; what is already in a chat stays there.
   The list of ticked notebooks is in connector.json, in the Squagle folder of your Windows user folder.
 - Study table: nothing connects until you start or join a table. Then the page you share, its title, and the name you
@@ -34,8 +35,8 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   small picture of it goes to the table when you share. Everything is sealed on your PC with the table's second code, so the
   relay sees only the first code, internet addresses, sizes and times. The relay stores nothing from the table. Friends can
   take a screenshot of what they see, like anyone looking at your screen. What you draw with the marker goes to the table
-  too. With a session goal, the number of problems you add goes along; Squagle shows friends your own count only if you
-  turn that on.
+  too. How many answers you boxed since you joined goes along with the titles of the shared pages they are on, never an answer
+  or your working. Turn off "Show what I finish" and it is gone for everyone at once.
 - The study table's web page, for friends without Windows, works the same way and keeps only your name, in your browser.
   GitHub hosts the page, so it sees internet addresses like any website. The codes in a link never reach GitHub.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.

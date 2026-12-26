@@ -137,19 +137,4 @@ public sealed class StudyRecordTests : IDisposable
     [Fact]
     public void Backups_without_a_record_are_as_before() =>
         Assert.Empty(new Backups(Path.Combine(_dir, "Backups")).Run([], Thursday, studyRecord: File1));
-
-    [Fact]
-    public void The_table_counts_problems_since_a_moment_and_every_fixed_mistake()
-    {
-        Assert.Equal((0, 0, 0), StudyRecord.Since(File1, Thursday)); // no file, and none is made
-        Assert.False(File.Exists(File1));
-        using var r = new StudyRecord(File1);
-        r.AddProblem(Problem("a=1", Thursday.AddHours(-3)));
-        long p = r.AddProblem(Problem("b=1", Thursday.AddMinutes(-1)));
-        r.AddProblem(Problem("c=1") with { CheckedBy = CheckedBy.Self });
-        long m = r.AddMistake(Mistake(p));
-        Assert.Equal((1, 1, 0), StudyRecord.Since(File1, Thursday.AddHours(-1)));
-        r.SetMistake(m, MistakeState.Fixed, Day);
-        Assert.Equal((1, 1, 1), StudyRecord.Since(File1, Thursday.AddHours(-1)));
-    }
 }

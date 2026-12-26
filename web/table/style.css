@@ -45,18 +45,14 @@ aside h2 { font-size: 15px; }
 .friend { display: grid; border: 1px solid var(--line); background: var(--raised); }
 .friend.on { border-color: var(--orange); }
 .friend button { border: 0; border-radius: 0; background: none; }
-.friend > button:last-child { border-top: 1px solid var(--line); font-size: 14px; }
+.friend > button:not(.look) { border-top: 1px solid var(--line); font-size: 14px; }
 .look { display: grid; gap: 4px; text-align: left; padding: 10px; }
 .look:disabled { color: inherit; }
 .look img { width: 100%; height: 150px; object-fit: cover; object-position: top; background: var(--window); }
 .who { display: flex; align-items: center; gap: 8px; }
-#goal { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-#goal h3 { font: 400 20px/1.25 osifont, sans-serif; }
-#goal p:empty { display: none; }
-#goal-bar { height: 28px; border: 1px solid var(--rule); background:
-  linear-gradient(90deg, var(--green) var(--checked), transparent 0),
-  linear-gradient(90deg, transparent var(--hand), var(--window) 0),
-  repeating-linear-gradient(135deg, var(--green) 0 2px, #1e2b21 2px 6px); }
+#finished { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+#finished p:empty { display: none; }
+.names { display: grid; gap: 4px; padding: 0 10px 10px; font-size: 14px; list-style: none; overflow-wrap: anywhere; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .check input { width: 20px; height: 20px; accent-color: var(--green); }
 

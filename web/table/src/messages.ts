@@ -2,8 +2,8 @@
 // tests/table-samples keeps both sides the same.
 
 export interface Seat { id: string; name: string; colour: number }
-export interface GoalInfo { id: string; ver: number; target: number; each: boolean; topic: string }
-export interface GoalPart { c: number; h: number }
+/** n finished problems on the page called p. No p: counted by hand, or a page without a name to show. */
+export interface DonePage { p: string; n: number }
 export interface SheetInfo { x: number; y: number; w: number; h: number; v: number }
 export interface Cover { id: string; x: number; y: number; w: number; h: number }
 /** p: x, y (tenths of a page unit) and pressure (0 to 255) for each point, each as the difference from the one before. */
@@ -12,7 +12,7 @@ export interface InkStroke { id: string; q: number; c: number; w: number; h: boo
 export type Message =
   | { t: "hello"; name: string; try: number }
   | { t: "table"; version: number; starter?: string; seats: Seat[]; full?: string }
-  | { t: "here"; name: string; share?: string; title?: string; rev: number; watch?: string; goal?: GoalInfo; parts?: Record<string, GoalPart>; show: boolean }
+  | { t: "here"; name: string; share?: string; title?: string; rev: number; watch?: string; done?: DonePage[] }
   | { t: "bye" }
   | { t: "remove"; who: string }
   | { t: "want"; owner: string; share: string }

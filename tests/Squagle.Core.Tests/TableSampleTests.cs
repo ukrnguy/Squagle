@@ -22,8 +22,7 @@ public class TableSampleTests
     [
         new HelloMessage("Zoë & Søren \"Z\"", 2),
         new TableMessage(4, "aaaaaaaa", [new Seat("aaaaaaaa", "Maya", 0), new Seat("bbbbbbbb", "Jonas", 3)], "cccccccc"),
-        new HereMessage("Maya", "share1", "4.12 Cantilever → beam", 12, "bbbbbbbb", new GoalInfo("goal0001", 3, 12, true, "4.12, 4.31"),
-            new Dictionary<string, GoalPart> { ["aaaaaaaa"] = new(3, 1), ["bbbbbbbb"] = new(0, 2) }, true),
+        new HereMessage("Maya", "share1", "4.12 Cantilever → beam", 12, "bbbbbbbb", [new DonePage("4.12 Cantilever → beam", 2), new DonePage("", 1)]),
         new HereMessage("Jonas"),
         new ByeMessage(),
         new RemoveMessage("cccccccc"),

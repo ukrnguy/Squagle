@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Goal } from "../js/goal.js";
+import { cleanDone, doneWords, pageWords } from "../js/done.js";
 import { Room, strength } from "../js/room.js";
 import { Wire, parseCode } from "../js/wire.js";
 
@@ -62,33 +62,34 @@ test("a wrong second code and an empty room are told apart", async () => {
   assert.equal(wrong.state, "wrongcode");
 });
 
-test("a goal adds up, a leaver's part stays, and a count shows only when asked", async () => {
+test("what I finish shows to the others until I hide it or leave", async () => {
   const t = new Table();
   const maya = await t.add("Maya", { starting: true });
-  const jonas = await t.add("Jonas"), priya = await t.add("Priya");
+  const jonas = await t.add("Jonas");
   await t.run(3);
-  maya.goal.info = { id: "goal0001", ver: 1, target: 3, each: true, topic: "4.12" };
-  maya.sendHere = true;
+  const seen = () => maya.member(jonas.me)?.done;
+  jonas.count(-1); jonas.count(1); jonas.count(1); jonas.count(1); jonas.count(-1);
   await t.run(1);
-  jonas.count(1); jonas.count(1); jonas.count(-1); priya.count(5);
-  await t.run(1);
-  assert.deepEqual([maya.progress.done, maya.progress.target, maya.progress.byHand, maya.progress.added, maya.progress.people], [4, 9, 4, 2, 3]);
-  assert.equal(maya.countOf(jonas.me), null);
-  jonas.showMine = true;
-  await t.run(1);
-  assert.equal(maya.countOf(jonas.me), 1);
+  assert.deepEqual(seen(), [{ p: "", n: 2 }]);
+  jonas.showDone = false;
+  await t.run(0.5);
+  assert.deepEqual(seen(), []);
+  assert.equal(jonas.mine, 2);
+  jonas.showDone = true;
+  await t.run(0.5);
+  assert.equal(seen().length, 1);
   jonas.leave();
   await t.run(1);
-  assert.deepEqual([maya.progress.done, maya.progress.target], [4, 7]);
+  assert.equal(seen(), undefined);
 });
 
-test("the newest goal wins, whichever comes first", () => {
-  const a = { id: "a", ver: 2, target: 5, each: false, topic: "" }, b = { id: "a", ver: 2, target: 6, each: false, topic: "" };
-  for (const order of [[a, b], [b, a]]) {
-    const g = new Goal();
-    order.forEach(x => g.hear(x));
-    assert.equal(g.info.target, 6);
-  }
+test("a strange list is cut down, and the words are plain", () => {
+  assert.deepEqual(cleanDone("x"), []);
+  assert.deepEqual(cleanDone([null, { p: "a", n: 0 }, { p: "a", n: "3" }, { n: 5000 }, { p: "  4.12\n", n: 1 }]), [{ p: "", n: 999 }, { p: "4.12", n: 1 }]);
+  assert.equal(cleanDone(Array(500).fill({ p: "x".repeat(500), n: 1 })).length, 30);
+  assert.equal(doneWords([]), "");
+  assert.equal(doneWords([{ p: "4.12", n: 1 }, { p: "", n: 2 }]), "3 done");
+  assert.deepEqual([{ p: "4.12", n: 1 }, { p: "Dams", n: 2 }, { p: "", n: 1 }].map(pageWords), ["4.12", "Dams, 2 problems", "1 without a name"]);
 });
 
 test("marks fade in their last seconds", () => {

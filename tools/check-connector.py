@@ -28,9 +28,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     before = digest()
     listed = os.path.join(home, "connector.json")
 
-    def share(notebooks):
+    def share(notebooks, record=None):
         with open(listed, "w", encoding="utf-8") as f:
-            json.dump({"Notebooks": notebooks, "StudyRecord": None}, f)
+            json.dump({"Notebooks": notebooks, "StudyRecord": record}, f)
 
     share([])
     server = subprocess.Popen([command, "--list", listed], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
@@ -69,8 +69,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     tools = ask("tools/list", {})["tools"]
     need({t["name"] for t in tools} == {t["name"] for t in manifest["tools"]}, "the tools match the manifest")
     need(all(t["annotations"]["readOnlyHint"] for t in tools), "every tool is marked read-only")
-    need(ask("prompts/list", {})["prompts"][0]["name"] == "hint", "the hint prompt is there")
+    need({p["name"] for p in ask("prompts/list", {})["prompts"]} == {"hint", "quiz"}, "both prompts are there")
     need("not the answer" in json.dumps(ask("prompts/get", {"name": "hint", "arguments": {}})), "the hint prompt answers")
+    need("flagged_steps" in json.dumps(ask("prompts/get", {"name": "quiz", "arguments": {"notebook": title}})), "the quiz prompt answers")
     need("No notebooks are shared" in tool("search_notes"), "an empty list shares nothing")
     share([{"Id": "0" * 32, "Title": title, "Path": notebook}])
     need("not shared" in tool("search_notes"), "another notebook at a listed path is refused")
@@ -81,6 +82,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     need("follows" in tool("check_line", line="x = 2", above=["2x + 1 = 5"]), "a right line follows")
     need("another look" in tool("check_line", line="x = 3", above=["2x + 1 = 5"]), "a wrong line is noticed")
     need("49.05 N" in tool("calculate", lines="F = 5 kg * 9.81 m/s^2").replace("49.1", "49.05"), "units work")
+    need("study record is not shared" in tool("flagged_steps"), "flagged steps need the study record's own tick")
+    share([{"Id": notebook_id, "Title": title, "Path": notebook}], os.path.join(home, "study.db"))
+    need("No flagged steps" in tool("flagged_steps", state="open", days=7), "no record yet is a plain answer")
     server.stdin.close()
     server.wait(10)
     need(digest() == before, "the notebook file is unchanged")

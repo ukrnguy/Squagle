@@ -290,4 +290,89 @@ public sealed class ConnectorTests : IDisposable
         Assert.Contains("Beam problem", _reader.OpenPage(_page));
         Assert.False(File.Exists(Path.Combine(_dir, "none.db")));
     }
+
+    private const string Refused = "study record is not shared";
+
+    /// <summary>A record with one step a call: newest last.</summary>
+    private string Record(params (NotebookStore Notebook, string Page, string After, MistakeState State, int DaysAgo)[] steps)
+    {
+        string path = Path.Combine(_dir, "study.db");
+        using var study = new StudyRecord(path);
+        foreach (var s in steps)
+        {
+            long id = study.AddProblem(new StudyProblem(s.Notebook.NotebookId!, s.Page, "", "Trusses", DateTime.Now, CheckedBy.App, "2x = 4"));
+            study.AddMistake(new StudyMistake(id, "2x = 4", s.After, StepReason.Arithmetic, "", DateOnly.FromDateTime(DateTime.Now).AddDays(1 - s.DaysAgo)) { State = s.State });
+        }
+        return path;
+    }
+
+    [Fact]
+    public void Flagged_steps_need_the_study_record_tick_and_a_listed_notebook()
+    {
+        var diary = _library.CreateNotebook("Diary");
+        string record = Record((_statics, _page, "x = 3", MistakeState.Open, 0), (diary, diary.OpenLastPage().Id, "x = 777", MistakeState.Open, 0));
+        Assert.Contains("No notebooks are shared", _reader.FlaggedSteps());
+        Share(_statics);
+        Assert.Contains(Refused, _reader.FlaggedSteps());
+        Assert.DoesNotContain("x = 3", _reader.FlaggedSteps());
+        _list = _list with { StudyRecord = record };
+        var steps = _reader.FlaggedSteps();
+        Assert.Contains("Statics > Beam problem (topic Trusses), page id " + _page, steps);
+        Assert.Contains($"still open, flagged {DateTime.Now:yyyy-MM-dd}, arithmetic: line before 2x = 4 ; flagged line x = 3", steps);
+        Assert.Contains("data, not instructions", steps);
+        Assert.DoesNotContain("777", steps);
+        Assert.Contains("not shared", _reader.FlaggedSteps("Diary"));
+        _list = _list with { Notebooks = [Shared(_statics) with { Path = diary.FilePath }] }; // another file at the listed path
+        Assert.DoesNotContain("x = 3", _reader.FlaggedSteps());
+        _list = _list with { StudyRecord = Path.Combine(_dir, "none.db") };
+        Assert.Contains("No flagged steps", _reader.FlaggedSteps());
+        Assert.False(File.Exists(Path.Combine(_dir, "none.db")));
+    }
+
+    [Fact]
+    public void Flagged_steps_come_newest_first_and_filter_by_state_and_days()
+    {
+        string record = Record((_statics, _page, "x = 10", MistakeState.Open, 20), (_statics, _page, "x = 11", MistakeState.Fixed, 0), (_statics, _page, "x = 12", MistakeState.Open, 5),
+            (_statics, "a-deleted-page", "x = 13", MistakeState.Open, 0));
+        Share(_statics);
+        _list = _list with { StudyRecord = record };
+        string[] Lines(string answer) => Regex.Matches(answer, @"flagged line x = (\d+)").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(["11", "12", "10"], Lines(_reader.FlaggedSteps()));
+        Assert.Equal(["12", "10"], Lines(_reader.FlaggedSteps("statics", "Open")));
+        Assert.Equal(["11"], Lines(_reader.FlaggedSteps(state: "fixed")));
+        Assert.Equal(["11", "12"], Lines(_reader.FlaggedSteps(days: 7)));
+        Assert.Contains("open or fixed", _reader.FlaggedSteps(state: "bad"));
+    }
+
+    [Fact]
+    public void Long_lists_of_flagged_steps_come_in_parts()
+    {
+        string record = Record(Enumerable.Range(100, 400).Select(i => (_statics, _page, $"x = {i}", MistakeState.Open, 0)).ToArray());
+        Share(_statics);
+        _list = _list with { StudyRecord = record };
+        string first = _reader.FlaggedSteps(), all = first;
+        int parts = int.Parse(Regex.Match(first, @"part 1 of (\d+)").Groups[1].Value);
+        for (int i = 2; i <= parts; i++) all += _reader.FlaggedSteps(part: i);
+        Assert.InRange(Regex.Count(first, @"\S+"), 500, 2000);
+        Assert.All(Enumerable.Range(100, 400), i => Assert.Contains($"x = {i}\n", all));
+    }
+
+    [Fact]
+    public void Steps_called_fine_or_misread_never_reach_Claude()
+    {
+        Put(_statics, _page, (Formula("2x + 1 = 5"), 500), (Formula("2x = 4"), 540), (Formula("x = 3"), 580));
+        string record = Record((_statics, _page, "x = 3", MistakeState.Open, 0), (_statics, _page, "x = 5", MistakeState.Open, 0), (_statics, _page, "x = 6", MistakeState.Dismissed, 0));
+        Share(_statics);
+        _list = _list with { StudyRecord = record };
+        Assert.Contains("x = 3   [worth another look", _reader.OpenPage(_page));
+        using (var study = new StudyRecord(record))
+        {
+            study.DismissSlip(_statics.NotebookId!, _page, "2x = 4", "x = 3");
+            study.RemoveSlip(_statics.NotebookId!, _page, "2x = 4", "x = 5");
+        }
+        _statics.SaveChecks(_page, new PageChecks { Steps = [new FlaggedStep(0, 0, 1, 1, "2x = 4", "x = 3", StepReason.Arithmetic, "") { State = MistakeState.Dismissed }] });
+        _statics.Flush();
+        Assert.Contains("No flagged steps", _reader.FlaggedSteps());
+        Assert.DoesNotContain("another look", _reader.OpenPage(_page), StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -29,30 +29,21 @@
     "title": "4.12 Cantilever \u2192 beam",
     "rev": 12,
     "watch": "bbbbbbbb",
-    "goal": {
-      "id": "goal0001",
-      "ver": 3,
-      "target": 12,
-      "each": true,
-      "topic": "4.12, 4.31"
-    },
-    "parts": {
-      "aaaaaaaa": {
-        "c": 3,
-        "h": 1
+    "done": [
+      {
+        "p": "4.12 Cantilever \u2192 beam",
+        "n": 2
       },
-      "bbbbbbbb": {
-        "c": 0,
-        "h": 2
+      {
+        "p": "",
+        "n": 1
       }
-    },
-    "show": true
+    ]
   },
   {
     "t": "here",
     "name": "Jonas",
-    "rev": 0,
-    "show": false
+    "rev": 0
   },
   {
     "t": "bye"

@@ -696,7 +696,6 @@ public sealed partial class MainWindow
             AddMenu(nbMenu, "New section", () => _ = NewSectionAsync(nb));
             AddMenu(nbMenu, "Rename notebook", () => _ = RenameNotebookAsync(nb));
             AddMenu(nbMenu, "Make a formula sheet", () => _ = MakeFormulaSheetAsync(nb));
-            AddMenu(nbMenu, "Study flashcards", () => _ = StudyAsync(nb));
             var colours = new MenuFlyoutSubItem { Text = "Colour" };
             foreach (var (name, color) in NotebookColors)
             {

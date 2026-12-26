@@ -1436,7 +1436,6 @@ public sealed partial class MainWindow : Window
         Item("Shapes and engineering symbols...", () => OpenShapeMenu(Surface, null));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Formula sheet for this notebook", () => { if (_store is { } nb) _ = MakeFormulaSheetAsync(nb); });
-        Item("Study flashcards from this notebook", () => { if (_store is { } nb) _ = StudyAsync(nb); });
 
         var button = ChromeButton(Icon("plus", TextColor));
         button.Flyout = menu;
