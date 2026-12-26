@@ -65,6 +65,9 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
     /// <summary>Raised on the writer thread when a batch could not be written. It is retried.</summary>
     public event Action<Exception>? SaveFailed;
 
+    /// <summary>Raised when one change can never be written, so it was left out and the rest was saved.</summary>
+    public event Action<Exception>? ChangeSkipped;
+
     // ------------------------------------------------------------------ opening
 
     public static NotebookStore Open(string path)
@@ -248,7 +251,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
                         if (ReadStroke(r) is not { } s) continue;
                         all[id] = (s, r.GetInt64(6) != 0);
                     }
-                    catch (Exception ex) when (ex is FormatException or InvalidDataException)
+                    catch (Exception ex) when (IsDamage(ex))
                     {
                         // One damaged stroke must not stop the page from opening.
                         Trace.WriteLine($"Skipped damaged stroke {id}: {ex.Message}");
@@ -319,19 +322,22 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
 
     public double LastLoadMs { get; private set; }
 
+    /// <summary>The page whose changes are being saved, or null.</summary>
+    public string? AttachedPage => _doc is null ? null : _pageId;
+
+    /// <summary>Saves what is left and lets go of the page. If saving fails the page stays attached, so later ink still counts.</summary>
     public void Detach()
     {
         if (_doc is null) return;
+        Flush();
         _doc.Changed -= OnChanged;
         _doc.HistoryChanged -= OnHistoryChanged;
         _doc = null;
-        Flush();
         _pageId = null;
     }
 
     private static MoveOp? DecodeMove(IReadOnlyList<Stroke> strokes, byte[] data)
     {
-        if (data.Length < 8) return null;
         if (data.Length < 8) return null;
         return new MoveOp(strokes, BinaryPrimitives.ReadSingleLittleEndian(data), BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(4)));
     }
@@ -594,6 +600,13 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
 
     private void WritePending()
     {
+        var skipped = new List<Exception>();
+        WriteBatch(skipped);
+        foreach (var ex in skipped) ChangeSkipped?.Invoke(ex);
+    }
+
+    private void WriteBatch(List<Exception> skipped)
+    {
         lock (_dbLock)
         {
             List<Action<SqliteTransaction>> batch;
@@ -608,23 +621,31 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
             }
 
             var sw = Stopwatch.StartNew();
+            foreach (var (page, v) in views)
+            {
+                batch.Add(tx => Exec(_db, tx, "UPDATE pages SET view_x = $x, view_y = $y, view_scale = $s, view_rotation = $r WHERE id = $id",
+                    ("$x", v.OffsetX), ("$y", v.OffsetY), ("$s", v.Scale), ("$r", v.Rotation), ("$id", page)));
+            }
             try
             {
-                using var tx = _db.BeginTransaction();
-                foreach (var write in batch) write(tx);
-                foreach (var (page, v) in views)
+                try
                 {
-                    Exec(_db, tx, "UPDATE pages SET view_x = $x, view_y = $y, view_scale = $s, view_rotation = $r WHERE id = $id",
-                        ("$x", v.OffsetX), ("$y", v.OffsetY), ("$s", v.Scale), ("$r", v.Rotation), ("$id", page));
+                    using var tx = _db.BeginTransaction();
+                    foreach (var write in batch) write(tx);
+                    tx.Commit();
                 }
-                tx.Commit();
+                catch (Exception ex) when (IsRefused(ex))
+                {
+                    WriteOneByOne(batch, skipped);
+                }
             }
             catch
             {
                 // Put the batch back in front so nothing is lost; it is retried.
+                skipped.Clear();
                 lock (_queueLock)
                 {
-                    _queue.InsertRange(0, batch);
+                    _queue.InsertRange(0, batch.Take(batch.Count - views.Count));
                     foreach (var (page, v) in views) _pendingViews.TryAdd(page, v);
                 }
                 throw;
@@ -634,6 +655,40 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
             SavesCompleted++;
         }
     }
+
+    /// <summary>
+    /// The batch holds a change the file will never take. Retrying it whole would block every later save, so each change
+    /// is tried on its own and only the refused ones are left out.
+    /// </summary>
+    private void WriteOneByOne(List<Action<SqliteTransaction>> batch, List<Exception> skipped)
+    {
+        using var tx = _db.BeginTransaction();
+        foreach (var write in batch)
+        {
+            tx.Save("change");
+            try
+            {
+                write(tx);
+            }
+            catch (Exception ex) when (IsRefused(ex))
+            {
+                tx.Rollback("change");
+                skipped.Add(ex);
+            }
+            tx.Release("change");
+        }
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// True when trying again can't help: the change itself is bad (SQLite's error, too big, constraint and mismatch
+    /// codes, or a bug in our own code). A full disk, a busy file and the like are worth a retry.
+    /// </summary>
+    private static bool IsRefused(Exception ex) =>
+        ex is SqliteException s ? s.SqliteErrorCode is 1 or 18 or 19 or 20 : ex is not (IOException or OutOfMemoryException or ObjectDisposedException);
+
+    /// <summary>One damaged item must not stop a page from opening, however it is damaged. Trouble with the file itself still does.</summary>
+    private static bool IsDamage(Exception ex) => ex is not (SqliteException or OutOfMemoryException);
 
     public void Dispose()
     {

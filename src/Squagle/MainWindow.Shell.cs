@@ -72,7 +72,8 @@ public sealed partial class MainWindow
     private void SetPathText(string notebook, string section, string page)
     {
         var lead = string.Join(" / ", new[] { notebook, section }.Where(p => p.Length > 0));
-        _pathLead.Text = lead.Length > 0 ? lead + " / " : "";
+        _pathLead.Text = lead.Length > 0 ? lead + " /" : "";
+        _pathLead.Margin = new Thickness(0, 0, lead.Length > 0 ? 4 : 0, 0); // a space at the end of a text block isn't drawn
         _pagePathRun.Text = page;
     }
 
@@ -96,7 +97,9 @@ public sealed partial class MainWindow
     private void UpdateSyncDot()
     {
         if (_syncDot is null) return;
+        CheckSaveHealth();
         bool pending = _store is { Pending: > 0 };
+        if (_saveFailing is not null) return; // red until something is saved again (MainWindow.SaveHealth.cs)
         if (pending == _syncPending) return;
         _syncPending = pending;
         _syncDot.Fill = B(pending ? YellowColor : GreenColor);
@@ -289,21 +292,21 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Bottom, 28 px, AutoCAD's convention for state. Left: scale and units. Centre: X and Y under the pen, and
-    /// L and the angle while drawing. Right: GRID SNAP ORTHO MEAS MATH as text keys, lit yellow when on, then zoom.
+    /// L and the angle while drawing. Right: GRID SNAP ORTHO MEAS as text keys, lit yellow when on, then zoom.
     /// </summary>
     private Border BuildStatusBar()
     {
         var grid = new Grid { Padding = new Thickness(10, 0, 4, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         _scaleText = new TextBlock { FontFamily = MonoFont, FontSize = 11.5, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center };
-        ToolTipService.SetToolTip(_scaleText, "Page scale and units. A per-page drawing scale (1 square = 0.5 m) comes with the precision update.");
+        ToolTipService.SetToolTip(_scaleText, "Page scale and units");
         grid.Children.Add(_scaleText);
 
         // v2: readouts sit in inset wells with small labels, like a digital caliper.
-        var wells = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var wells = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         wells.Children.Add(Well("X", 64, out _xText));
         wells.Children.Add(Well("Y", 64, out _yText));
         wells.Children.Add(Well("L", 150, out _readoutText));
@@ -315,8 +318,6 @@ public sealed partial class MainWindow
         keys.Children.Add(StatusKey("SNAP", "Snap shapes to the grid (S)", true, on => Surface.SnapToGrid = on, out _snapToggle));
         keys.Children.Add(StatusKey("ORTHO", "Ortho: rotating a selection lands on 15° steps (F8)", false, on => Surface.Ortho = on, out _orthoToggle));
         keys.Children.Add(StatusKey("MEAS", "Measurements: sizes in grid squares while drawing shapes (D)", false, on => Surface.Measure = on, out _measureToggle));
-        keys.Children.Add(StatusKey("MATH", "Clean math ink arrives with the precision update", false, _ => { }, out var math));
-        math.IsEnabled = false;
         keys.Children.Add(new Border { Width = 1, Height = 14, Background = B(LineColor), Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
         _zoomPercent = new TextBlock { FontFamily = MonoFont, FontSize = 11.5, Foreground = B(MutedColor), VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, TextAlignment = TextAlignment.Right };
         var zoom = ChromeButton(_zoomPercent);
@@ -326,6 +327,7 @@ public sealed partial class MainWindow
         keys.Children.Add(zoom);
         Grid.SetColumn(keys, 2);
         grid.Children.Add(keys);
+        FitWells(grid, wells, keys);
 
         _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();

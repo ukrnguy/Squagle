@@ -10,6 +10,14 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Switches, radio buttons and dialog buttons: the app's orange (OrangeColor), not the PC's own accent colour. -->
+            <Color x:Key="SystemAccentColor">#D05D28</Color>
+            <Color x:Key="SystemAccentColorLight1">#D05D28</Color>
+            <Color x:Key="SystemAccentColorLight2">#D05D28</Color>
+            <Color x:Key="SystemAccentColorLight3">#E58A5C</Color>
+            <Color x:Key="SystemAccentColorDark1">#B54F20</Color>
+            <Color x:Key="SystemAccentColorDark2">#97411A</Color>
+            <Color x:Key="SystemAccentColorDark3">#783414</Color>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

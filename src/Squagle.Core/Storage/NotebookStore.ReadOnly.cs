@@ -65,7 +65,7 @@ public sealed partial class NotebookStore
                 {
                     if (ReadStroke(r) is { } s) list.Add(s);
                 }
-                catch (Exception ex) when (ex is FormatException or InvalidDataException) { }
+                catch (Exception ex) when (IsDamage(ex)) { }
             }
         }
         return list;
