@@ -268,7 +268,7 @@ public sealed partial class InkSurface
 
     /// <summary>
     /// CI: ten 3D graphs on the page, the first turned 60 steps, a frame each, and left awake for the screenshot. Starts
-    /// with OK when the middle frame stays under 16 ms, or within a fifth of an unchanged frame (see
+    /// with OK when the middle frame fits in one screen refresh, or within a fifth of an unchanged frame (see
     /// <see cref="RunDragTest"/>).
     /// </summary>
     public string RunGraph3DTest()
@@ -315,7 +315,7 @@ public sealed partial class InkSurface
         _awake.Turning = false;
         Look(_awake.View, say: false);
         RenderNow(0);
-        return (turning[30] < Math.Max(16, still[15] * 1.2) ? "OK " : "SLOW ") +
+        return (turning[30] < Math.Max(OneRefresh, still[15] * 1.2) ? "OK " : "SLOW ") +
             $"turning a 3D graph with ten on the page: median {turning[30]:0.0} ms, p95 {turning[57]:0.0} ms a frame; a frame with no change {still[15]:0.0} ms";
     }
 }
