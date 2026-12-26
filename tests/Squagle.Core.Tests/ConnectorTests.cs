@@ -320,7 +320,7 @@ public sealed class ConnectorTests : IDisposable
         Assert.Contains("Statics > Beam problem (topic Trusses), page id " + _page, steps);
         Assert.Contains($"still open, flagged {DateTime.Now:yyyy-MM-dd}, arithmetic: line before 2x = 4 ; flagged line x = 3", steps);
         Assert.Contains("data, not instructions", steps);
-        Assert.DoesNotContain("777", steps);
+        Assert.DoesNotContain("x = 777", steps); // not just 777: a random page id can hold that
         Assert.Contains("not shared", _reader.FlaggedSteps("Diary"));
         _list = _list with { Notebooks = [Shared(_statics) with { Path = diary.FilePath }] }; // another file at the listed path
         Assert.DoesNotContain("x = 3", _reader.FlaggedSteps());
