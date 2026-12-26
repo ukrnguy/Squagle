@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
         ["thickness"] = ["M4,5 H16 M4,10 H16 M4,15 H16", "M4,10 H16"],
         ["convert"] = ["M3,15 L6,5 L9,15 M4,12 H8 M12,8 H17 M14.5,8 V15"],
         ["delete"] = ["M4,6 H16 M8,6 V4 H12 V6 M6,6 L7,16 H13 L14,6 M9,9 V13 M11,9 V13"],
+        ["steps"] = ["M8.5,5 H17 M8.5,10.5 H17 M8.5,16 H13", "M2.5,5.2 L4,6.7 L6.8,3.4 M2.5,10.7 L4,12.2 L6.8,8.9"],
         ["check"] = ["M4,10.5 L8,14.5 L16,6"],
         ["dash"] = ["M3,10 H6 M8.5,10 H11.5 M14,10 H17"],
         ["fill"] = ["M4,4 H16 V16 H4 Z M4,12 L12,4 M8,16 L16,8 M4,8 L8,4 M12,16 L16,12"],
@@ -220,6 +221,7 @@ public sealed partial class MainWindow : Window
         StartSceneTest();
         StartGraph3DTest();
         StartScene3DTest();
+        StartCheckTest();
         StartTableTest();
 
         _hudTimer.Tick += (_, _) => RefreshHud();
@@ -517,6 +519,7 @@ public sealed partial class MainWindow : Window
         left.Children.Add(BuildFileButton());
         left.Children.Add(BuildInsertButton());
         left.Children.Add(BuildSettingsButton());
+        left.Children.Add(BuildCheckButton());
         if (TableReady) left.Children.Add(BuildTableButton());
         Grid.SetColumn(left, 0);
         TopBarGrid.Children.Add(left);
@@ -1536,6 +1539,8 @@ public sealed partial class MainWindow : Window
         Accel(VirtualKey.D, VirtualKeyModifiers.None, () => _measureToggle.IsChecked = _measureToggle.IsChecked != true);
         Accel(VirtualKey.N, VirtualKeyModifiers.None, ChangeNumber);
         Accel(VirtualKey.Number3, VirtualKeyModifiers.None, Turn3DGraph);
+        Accel(VirtualKey.F7, VirtualKeyModifiers.None, CheckNow);
+        Accel(VirtualKey.F7, VirtualKeyModifiers.Shift, NextMark);
         Accel(VirtualKey.F8, VirtualKeyModifiers.None, () => _orthoToggle.IsChecked = _orthoToggle.IsChecked != true);
         Accel(VirtualKey.R, VirtualKeyModifiers.None, () => SetRuler(Surface.Ruler == RulerKind.None ? RulerKind.Ruler : RulerKind.None));
         Accel(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (SettingsOpen) { if (_settingsSearch.Text.Length > 0) _settingsSearch.Text = ""; else CloseSettings(); return; } if (StopWatching()) return; CloseWheel(); Surface.PlaceNextTap = null; Surface.ClearSelection(); });

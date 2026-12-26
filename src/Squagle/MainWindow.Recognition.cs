@@ -136,6 +136,7 @@ public sealed partial class MainWindow
                 lines.Add($"formula: wrote {sample}, read {latex} in {(DateTime.Now - started).TotalMilliseconds:0} ms");
                 lines.Add("formula: well formed " + LatexCheck.IsWellFormed(latex));
                 lines.Add("formula: guesses " + string.Join("  |  ", recognizer.Candidates(gray, w, h)));
+                lines.Add(CheckPrintedProblem(recognizer));
                 await CompareModelsOnPrintAsync(recognizer, lines);
             }
         }

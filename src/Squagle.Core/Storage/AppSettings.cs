@@ -95,6 +95,14 @@ public sealed record AppSettings
     public List<string> ClaudeNotebooks { get; init; } = [];
     public bool ClaudeStudyRecord { get; init; }
 
+    /// <summary>
+    /// Checkmarks (build 8): whether steps can be checked at all, whether checked problems and slips go into the study
+    /// record, and whether the one-time note on what a tick means was shown.
+    /// </summary>
+    public bool CheckSteps { get; init; } = true;
+    public bool KeepStudyRecord { get; init; } = true;
+    public bool CheckNoteSeen { get; init; }
+
     /// <summary>The study table (build 13): its button, the name friends see, and whether the short rules were read once.</summary>
     public bool StudyTable { get; init; } = true;
     public string TableName { get; init; } = "";

@@ -3,6 +3,9 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Squagle.Recognition;
 
+/// <summary>One reading of a formula and how likely the model finds it (length-normalised log probability).</summary>
+public sealed record FormulaGuess(string Latex, float Score);
+
 /// <summary>
 /// Handwriting (or printed) formula to LaTeX, on the device, with Pix2Text's MFR model (TrOCR-style
 /// vision encoder-decoder, MIT licence). The model files are downloaded once by <see cref="FormulaModel"/>.
@@ -42,7 +45,11 @@ public sealed class FormulaRecognizer : IDisposable
     }
 
     /// <summary>Up to <paramref name="beams"/> guesses, most likely first (log probability, length-normalised).</summary>
-    public List<string> Candidates(byte[] gray, int width, int height, int beams = Beams, CancellationToken cancel = default)
+    public List<string> Candidates(byte[] gray, int width, int height, int beams = Beams, CancellationToken cancel = default) =>
+        Guesses(gray, width, height, beams, cancel).Select(g => g.Latex).ToList();
+
+    /// <summary>The same guesses with their scores (0 is certain, lower is less likely).</summary>
+    public List<FormulaGuess> Guesses(byte[] gray, int width, int height, int beams = Beams, CancellationToken cancel = default)
     {
         var pixels = FormulaImage.ToPixelValues(gray, width, height, ImageSize);
         var input = new DenseTensor<float>(pixels, new[] { 1, 3, ImageSize, ImageSize });
@@ -77,9 +84,9 @@ public sealed class FormulaRecognizer : IDisposable
         }
         done.AddRange(live);
         return done.OrderByDescending(Normalised)
-            .Select(d => LatexCleanup.Clean(_tokens.Decode(d.Ids.Skip(1).Select(i => (int)i))))
-            .Where(s => s.Length > 0)
-            .Distinct()
+            .Select(d => new FormulaGuess(LatexCleanup.Clean(_tokens.Decode(d.Ids.Skip(1).Select(i => (int)i))), Normalised(d)))
+            .Where(g => g.Latex.Length > 0)
+            .DistinctBy(g => g.Latex)
             .Take(beams)
             .ToList();
     }

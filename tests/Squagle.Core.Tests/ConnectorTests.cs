@@ -120,7 +120,7 @@ public sealed class ConnectorTests : IDisposable
         var a = Stroke.CreateBlock(Formula("x = 2"), new Vector2(20, 0), 0xFFFFFFFF);
         var b = Stroke.CreateBlock(Formula("x = 3"), new Vector2(20, 300), 0xFFFFFFFF);
         var c = Stroke.CreateBlock(Formula("2x = 6"), new Vector2(20, 335), 0xFFFFFFFF);
-        Assert.Equal([["x = 3", "2x = 6"]], PageText.Workings([a, b, c]));
+        Assert.Equal([["x = 2"], ["x = 3", "2x = 6"]], Squagle.Study.ProblemFinder.Find([a, b, c]).Select(p => p.Lines.Select(l => l.Typed!)));
         Assert.Equal(["a = b", "c"], PageText.LatexLines(@"\begin{aligned}a &= b \\ c\end{aligned}"));
     }
 

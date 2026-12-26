@@ -8,10 +8,12 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
 - Backups and test reports go to Documents\Squagle. If OneDrive syncs your Documents folder, it uploads those
   copies. You can choose another backup folder in Settings.
 - Handwriting is read on your PC: words by Windows, formulas by a model that runs inside Squagle.
+- Check my steps runs on your PC. The study record (problems you checked and steps worth another look) is study.db beside
+  your notebooks. You can stop it or erase it in Settings, Checkmarks.
 
 ## What can leave your PC
 
-- Math model download: the first time you convert a formula, Squagle asks, then downloads the model from
+- Math model download: the first time you convert a formula or check handwritten steps, Squagle asks, then downloads the model from
   huggingface.co. That site sees your internet address. None of your notes are sent. The Microsoft Store version
   has the model inside and downloads nothing.
 - Updates: the version from GitHub asks github.com for a newer release when it starts. GitHub sees your internet
@@ -23,7 +25,7 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   place in Squagle's code. It holds nothing from your pages, no file names and not your name.
 - Claude connector: off until you turn it on in Settings, Claude, and install it in the Claude app. Then Claude can
   search and read the notebooks you tick, and nothing else. When you ask Claude about your notes, the pages it reads
-  (typed text, formulas, sizes of shapes, handwriting as words) go to Anthropic with your chat, under your own Claude
+  (typed text, formulas, sizes of shapes, handwriting as words, and checked lines as formulas) go to Anthropic with your chat, under your own Claude
   account and its privacy settings. Pictures are not sent. Claude can't change your notes. Untick a notebook or turn it
   off, and Claude can't read it from the next question on; what is already in a chat stays there.
   The list of ticked notebooks is in connector.json, in the Squagle folder of your Windows user folder.

@@ -111,7 +111,7 @@ public sealed partial class MainWindow
         if (!TableOffered && _room is null) { if (TableReady) ShowNotice("The study table is off. Turn it on in Settings, Study table."); return; }
         BuildTablePanel();
         bool show = _tablePanel!.Visibility != Visibility.Visible;
-        if (!show) StopWatching();
+        if (!show) StopWatching(); else HideCheckPanel();
         _tablePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) { Surface.Focus(FocusState.Programmatic); return; }
         RebuildTable();

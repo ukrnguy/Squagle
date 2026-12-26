@@ -68,6 +68,7 @@ public sealed partial class MainWindow
     {
         _library = new Library(NotebookPaths.DefaultFolder());
         StartInkIndexing();
+        StartChecking();
         _library.OpenFailed += (path, ex) =>
         {
             Surface.Diagnostics.Log($"Skipped notebook {System.IO.Path.GetFileName(path)}: {ex.Message}");
@@ -159,6 +160,7 @@ public sealed partial class MainWindow
         store.Attach(rec.Id, Surface.Document);
         Surface.PageLoaded(rec.Settings, rec.View);
         _thumbSaves = store.SavesCompleted;
+        ChecksPageLoaded();
         TablePageLoaded();
         UpdatePath();
         UpdatePaperChecks();
@@ -172,6 +174,7 @@ public sealed partial class MainWindow
     private async Task LeavePageAsync()
     {
         if (_store is null || _page is null) return;
+        ChecksPageLeaving();
         TablePageLeaving();
         var store = _store;
         var pageId = _page.Id;

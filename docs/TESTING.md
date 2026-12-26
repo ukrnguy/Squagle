@@ -386,3 +386,16 @@ Needs GitHub Pages switched on (Settings > Pages > Source: GitHub Actions) and a
 4. Lock the iPad for a minute and unlock it: it comes back to the table by itself.
 5. A sixth person, a wrong second code, Mute, Report and Leave all say what they do. Try it on a phone, upright.
 6. With VoiceOver: join, look at a friend's page, count a problem, leave.
+
+## Checkmarks: device test
+
+1. Write a problem line by line (2x + 1 = 5, 2x = 4, x = 2, then x = 3) and press the Check button or F7. First time it asks to
+   download the formula reader. Expect nothing beside line 1, two ticks, then a flag. Note the seconds a line in the test panel's log.
+2. Tap the flag: the note lies on the grid and says why. Try "Misread, fix it" (pick a reading or type it) and "Not a mistake".
+3. Correct the flagged line and press Check: it gets a tick. Undo: the mark goes at once, and your ink is never touched.
+4. In the panel pick "After each line": pause two seconds after starting a new line, and the line above gets its mark. Write
+   while it reads: no lag at all. Then "When I box the answer": nothing until you draw a box, which turns green when all lines hold.
+5. Two columns, fractions, a sketch with labels, and plain notes: marks stay in the margin, and notes get none.
+6. By keyboard only, with Narrator: F7, Shift+F7, arrows, Enter, Delete, Esc.
+7. Settings > Recognition > Record working samples: twice through is about 50 lines; the notice says how many were marked and how
+   many marks were off. The aim over 200 lines: at most 2 in 100 off, at least 60 in 100 marked. Then send steps.jsonl.

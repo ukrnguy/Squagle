@@ -97,7 +97,8 @@ public sealed partial class MainWindow
                 At = DateTime.Now,
                 Strokes = _sampleStrokes.Select(s => Sample.Pack(s.Points.ToList())).ToList(),
             };
-            if (SampleFiles.Append(SampleFiles.DefaultFolder(), sample)) _samplesSaved++;
+            if (prompt.Kind == "steps") _ = SaveStepsSampleAsync(sample, _sampleStrokes.ToList());
+            else if (SampleFiles.Append(SampleFiles.DefaultFolder(), sample)) _samplesSaved++;
             else ShowNotice("Couldn't save the sample to Test reports\\Samples");
             Surface.Diagnostics.Log($"Sample {prompt.Label}: recognised as {result ?? "-"}");
         }
@@ -105,6 +106,36 @@ public sealed partial class MainWindow
         _sampleIndex++;
         if (_sampleIndex >= _samplePrompts.Count) StopSamples();
         else RefreshSampleCard();
+    }
+
+    private Task _stepSamples = Task.CompletedTask;
+
+    /// <summary>Working is read line by line first, one sample after the other, so its marks can be scored later without the reader.</summary>
+    private Task SaveStepsSampleAsync(Sample sample, List<Stroke> ink)
+    {
+        return _stepSamples = After(_stepSamples);
+
+        async Task After(Task before)
+        {
+            await before;
+            try
+            {
+                if (await GetFormulaRecognizerAsync(ask: true) is not { } reader) return;
+                var reads = new Dictionary<string, Study.LineRead>();
+                long started = Environment.TickCount64;
+                foreach (var line in Study.ProblemFinder.Find(ink).SelectMany(p => p.Lines))
+                {
+                    var (gray, w, h) = Surface.DrawLineToRead(line);
+                    reads[line.Signature] = Study.LineRead.From(await Task.Run(() => reader.Guesses(gray, w, h)));
+                }
+                sample = sample with { Reads = reads, Seconds = (Environment.TickCount64 - started) / 1000.0 };
+                if (!SampleFiles.Append(SampleFiles.DefaultFolder(), sample)) { ShowNotice("Couldn't save the sample to Test reports\\Samples"); return; }
+                var score = SampleFiles.ScoreSteps(SampleFiles.Read(SampleFiles.FileFor(SampleFiles.DefaultFolder(), "steps")));
+                Surface.Diagnostics.Log("Steps samples: " + score);
+                if (_samplePrompts is null) ShowNotice("Working samples: " + score);
+            }
+            catch (Exception ex) { Surface.Diagnostics.Log("Steps sample failed: " + ex.Message); }
+        }
     }
 
     private void StopSamples()
