@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Squagle.Connector;
 using Squagle.Ink;
 using Squagle.Table;
@@ -50,8 +51,11 @@ public static class ProblemFinder
                 if (Holds(box, lines[i]) && (at < 0 || lines[i].Box.Center.Y > lines[at].Box.Center.Y)) at = i;
             if (at >= 0) lines[at] = lines[at] with { Answer = box };
         }
-        return Group(lines, breaks);
+        return Group(lines.Select(l => l.Typed is { } t && Boxed.Match(t) is { Success: true } m ? l with { Typed = m.Groups[1].Value } : l).ToList(), breaks);
     }
+
+    // The checker reads what is in the box; the box itself only says where the answer is.
+    private static readonly Regex Boxed = new(@"^\s*\\boxed\s*\{(.*)\}\s*$", RegexOptions.Compiled | RegexOptions.Singleline);
 
     private static bool Written(Stroke s) => !s.IsShape && s.Smart is null;
 

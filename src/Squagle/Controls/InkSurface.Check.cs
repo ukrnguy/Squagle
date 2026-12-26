@@ -304,7 +304,7 @@ public sealed partial class InkSurface
         var area = _settings.Layout == PageLayout.Pages ? PageGeometry.PageRect(_settings.Size, 0) : new RectF(0, 0, 760, 1000);
         float y = area.Y + 120;
         var added = new List<Stroke>();
-        foreach (var rows in new[] { new[] { "2x + 1 = 5", "2x = 4", "x = 2", @"x^{2} = 5" }, ["F = 3 a", "a = 2", @"\boxed{F = 6}"] })
+        foreach (var rows in new[] { new[] { "2x + 1 = 5", "2x = 4", "x = 2", "x = 3" }, ["3y - 6 = 9", "3y = 15", "y = 5"] })
         {
             foreach (var latex in rows)
             {
@@ -314,6 +314,11 @@ public sealed partial class InkSurface
             }
             y += 150;
         }
+        // A box drawn round the last answer.
+        var b = added[^1].Bounds.Inflate(6);
+        var box = new Stroke(0xFFEDEBE6, 2, false);
+        foreach (var (px, py) in new[] { (b.X, b.Y), (b.Right, b.Y + 1), (b.Right, b.Bottom), (b.X + 1, b.Bottom), (b.X, b.Y + 2) }) box.Add(new InkPoint(px, py, 0.5f));
+        added.Add(box);
         Document.Add(added);
         ResetView(keepPlace: false);
     }

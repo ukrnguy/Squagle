@@ -493,7 +493,7 @@ public sealed partial class MainWindow
         _checkBody.Children.Add(TableHead("On this page"));
         AddKey(LineMark.Follows, "Follows from the line above. Squagle can't check your setup.");
         AddKey(LineMark.LookAgain, "Worth another look. Tap it for the reason.");
-        AddKey(LineMark.CantTell, "Couldn't read this line well enough to say.");
+        AddKey(LineMark.CantTell, "Can't tell, or couldn't read the line well enough.");
         _checkBody.Children.Add(TableHead("Boxed answers"));
         _checkBody.Children.Add(TableText("Boxing an answer ends the problem. The box turns green when every line above it holds.", muted: true));
     }

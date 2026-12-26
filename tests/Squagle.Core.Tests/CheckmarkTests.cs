@@ -228,6 +228,13 @@ public sealed class CheckmarkTests : IDisposable
         Assert.False(p.Holds);
         Assert.DoesNotContain("wrong", p.Lines[3].Why, StringComparison.OrdinalIgnoreCase);
         Assert.True(Marks("2x + 1 = 5", "2x = 4", "x = 2").Holds);
+        var typed = ProblemFinder.Find([Typed("3y - 6 = 9", 60, 100), Typed("3y = 15", 60, 134), Typed(@"\boxed{y = 5}", 60, 168)])[0];
+        Assert.True(typed.Boxed);
+        Assert.True(WorkingCheck.Check(typed, typed.Lines.Select(l => LineRead.Typed(l.Typed!)).ToList()).Holds);
+        // CI's sample page: typed lines with a box drawn round the last one.
+        var drawn = ProblemFinder.Find([Typed("3y - 6 = 9", 60, 100), Typed("3y = 15", 60, 134), Typed("y = 5", 60, 168), Box(53, 161, 174, 42)])[0];
+        Assert.True(drawn.Boxed);
+        Assert.Equal(3, drawn.Lines.Count);
     }
 
     [Fact]
