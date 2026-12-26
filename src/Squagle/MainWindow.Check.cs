@@ -22,6 +22,7 @@ namespace Squagle;
 public sealed partial class MainWindow
 {
     private const double CheckAfterStillMs = 2000;
+    private const string CheckPromise = "Checked with math on your PC. It never shows the answer and nothing is sent.";
 
     private readonly InkReadGuard _checkGuard = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(InkReadGuard.DefaultPath())!, "check-reading.json"));
     private InkReadGuard.Reading? _checkLeftover;
@@ -50,7 +51,7 @@ public sealed partial class MainWindow
             if (_checkGuard.Crashes >= 2 && _settings.CheckSteps)
             {
                 SaveSettings(_settings with { CheckSteps = false });
-                DispatcherQueue.TryEnqueue(() => ShowNotice("Checking steps is off: Squagle closed twice while reading. You can turn it back on in Settings"));
+                DispatcherQueue.TryEnqueue(() => ShowNotice("Check my math is off: Squagle closed twice while reading. You can turn it back on in Settings"));
             }
         }
         Surface.InitChecks();
@@ -93,7 +94,7 @@ public sealed partial class MainWindow
 
     private Border BuildCheckButton()
     {
-        _checkButton = ActionButton("steps", "Check my steps (F7)", CheckNow);
+        _checkButton = ActionButton("steps", "Check my math (F7)", CheckNow);
         ShowCheckButton();
         return _checkButton;
     }
@@ -105,13 +106,13 @@ public sealed partial class MainWindow
 
     private IEnumerable<Command> CheckCommands() =>
     [
-        new(CommandGroup.Precision, "Check my steps", "F7", CheckNow, "checkmarks tick working solution mistakes problem"),
+        new(CommandGroup.Precision, "Check my math", "F7", CheckNow, "checkmarks tick working solution mistakes problem"),
         new(CommandGroup.Precision, "Go to the next mark", "Shift F7", NextMark, "checkmarks flag worth another look"),
     ];
 
     private void CheckNow()
     {
-        if (!_settings.CheckSteps) { ShowNotice("Checking steps is off. Turn it on in Settings, Checkmarks"); return; }
+        if (!_settings.CheckSteps) { ShowNotice("Check my math is off. Turn it on in Settings, Check my math"); return; }
         if (_store is null || _page is null) return;
         Surface.CommitEdit();
         (_checkPressed, _noReader, _checkPressedAt) = (true, false, Environment.TickCount64);
@@ -466,7 +467,7 @@ public sealed partial class MainWindow
         if (_checkPanel?.Visibility != Visibility.Visible) return;
         _checkBody.Children.Clear();
         var head = new Grid();
-        head.Children.Add(TableHead("Check this page"));
+        head.Children.Add(TableHead("Check my math"));
         var close = ChromeButton(Icon("close", MutedColor));
         close.HorizontalAlignment = HorizontalAlignment.Right;
         AutomationProperties.SetName(close, "Close the check panel");
@@ -478,6 +479,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetLiveSetting(_checkStatusText, AutomationLiveSetting.Polite);
         _checkBody.Children.Add(_checkStatusText);
         _checkBody.Children.Add(TableAction("Check", CheckNow, main: true, name: "Check this page"));
+
+        _checkBody.Children.Add(TableText(CheckPromise, muted: true));
 
         _checkBody.Children.Add(TableHead("When marks show"));
         var when = new RadioButtons();
@@ -550,13 +553,13 @@ public sealed partial class MainWindow
 
     private IEnumerable<SettingRow> CheckRows(AppSettings s)
     {
-        const string Cat = "Checkmarks";
-        yield return new(Cat, "Check my steps", "checkmarks tick flag check steps working solution on off", () =>
+        const string Cat = "Check my math";
+        yield return new(Cat, "Check my math", "checkmarks tick flag check steps working solution on off", () =>
         {
-            var t = new ToggleSwitch { Header = "Check my steps", IsOn = s.CheckSteps };
+            var t = new ToggleSwitch { Header = "Check my math", IsOn = s.CheckSteps };
             t.Toggled += (_, _) => SetCheckSteps(t.IsOn);
             return WithNote(t, "Press Check (F7) and marks appear beside each line of working. Each page can also check by itself, after each line or when you box the answer. " +
-                "Lines are read on this PC, only while the pen is away. Nothing is sent anywhere.");
+                "Lines are read only while the pen is away. " + CheckPromise);
         });
         yield return new(Cat, "Keep a study record", "study record history problems slips mistakes remember", () => SettingToggle("Keep a study record",
             "Problems you checked and steps worth another look, for reviews later. It stays on this PC, beside your notebooks and in their backups.", s.KeepStudyRecord, (x, v) => x with { KeepStudyRecord = v }));

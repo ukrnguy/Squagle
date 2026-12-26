@@ -8,8 +8,8 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
 - Backups and test reports go to Documents\Squagle. If OneDrive syncs your Documents folder, it uploads those
   copies. You can choose another backup folder in Settings.
 - Handwriting is read on your PC: words by Windows, formulas by a model that runs inside Squagle.
-- Check my steps runs on your PC. The study record (problems you checked and steps worth another look) is study.db beside
-  your notebooks. You can stop it or erase it in Settings, Checkmarks.
+- Check my math runs on your PC. The study record (problems you checked and steps worth another look) is study.db beside
+  your notebooks. You can stop it or erase it in Settings, Check my math.
 
 ## What can leave your PC
 

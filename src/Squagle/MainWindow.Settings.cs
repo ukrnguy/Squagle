@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 
     private static readonly string[] SettingCategories =
     [
-        "Pen and gestures", "Palm rejection", "Recognition", "Checkmarks", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Study table", "Window", "Help and about",
+        "Pen and gestures", "Palm rejection", "Recognition", "Check my math", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Study table", "Window", "Help and about",
     ];
 
     private Grid? _settingsPage;
