@@ -12,7 +12,7 @@ public class SupabaseChannelTests
 {
     private sealed class Relay : IDisposable
     {
-        private readonly HttpListener _http = new();
+        private readonly HttpListener _http;
         private readonly List<(WebSocket Socket, string Topic, SemaphoreSlim Gate)> _joined = new();
         public readonly List<string> Events = new();
         public string Url { get; }
@@ -20,10 +20,14 @@ public class SupabaseChannelTests
 
         public Relay()
         {
-            int port = Random.Shared.Next(20000, 50000);
-            Url = $"http://localhost:{port}";
-            _http.Prefixes.Add(Url + "/");
-            _http.Start();
+            for (int tries = 1; ; tries++)
+            {
+                Url = $"http://localhost:{Random.Shared.Next(20000, 50000)}";
+                _http = new HttpListener();
+                _http.Prefixes.Add(Url + "/");
+                try { _http.Start(); break; }
+                catch (HttpListenerException) when (tries < 10) { _http.Close(); } // another program has that port
+            }
             _ = AcceptAsync();
         }
 
