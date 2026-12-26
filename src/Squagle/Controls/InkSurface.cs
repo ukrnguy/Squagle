@@ -511,6 +511,7 @@ public sealed partial class InkSurface : Grid
                 DrawEditing(ds);
                 DrawCounting(ds);
                 DrawAwake3D(ds);
+                DrawChecks(ds);
                 DrawLive(ds);
                 DrawScratchPreview(ds);
 
@@ -997,6 +998,11 @@ public sealed partial class InkSurface : Grid
             return;
         }
 
+        if (TryPressCheck(new Vector2((float)pt.Position.X, (float)pt.Position.Y)))
+        {
+            _gesture = Gesture.Ignored;
+            return;
+        }
         if (TryPressLive(new Vector2((float)pt.Position.X, (float)pt.Position.Y), pen: true)) return;
         if (TryPress3D(new Vector2((float)pt.Position.X, (float)pt.Position.Y), pen: true)) return;
 
@@ -1228,7 +1234,7 @@ public sealed partial class InkSurface : Grid
     {
         uint id = e.Pointer.PointerId;
         var touchPos = new Vector2((float)pt.Position.X, (float)pt.Position.Y);
-        if (_gesture == Gesture.None && !PenNear && (TryTapChip(touchPos) || TryPressLive(touchPos, pen: false) || TryPress3D(touchPos, pen: false))) return;
+        if (_gesture == Gesture.None && !PenNear && (TryTapChip(touchPos) || TryPressCheck(touchPos) || TryPressLive(touchPos, pen: false) || TryPress3D(touchPos, pen: false))) return;
         if (TryRulerTouchPressed(e, touchPos, pt.Properties.ContactRect)) return;
         var contact = pt.Properties.ContactRect;
         PalmCalibrationSample(contact);

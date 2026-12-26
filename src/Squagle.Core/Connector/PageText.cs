@@ -24,7 +24,7 @@ public static class PageText
         var lines = new List<string>();
         var blocks = strokes.Where(s => s.IsBlock).OrderBy(PageOrder).ToList();
         AddBlocks(lines, blocks, notebook);
-        AddChecks(lines, blocks);
+        AddChecks(lines, strokes, notebook);
         AddShapes(lines, strokes);
         AddHandwriting(lines, notebook, pageId);
         if (lines.Count == 0) lines.Add("This page is empty.");
@@ -113,27 +113,6 @@ public static class PageText
 
     // ------------------------------------------------------------------ step checks
 
-    /// <summary>
-    /// Formulas written under each other are taken as one piece of working and checked. A gap of more than about a
-    /// line starts a new one, so two problems on a page aren't mixed.
-    /// </summary>
-    internal static List<List<string>> Workings(IEnumerable<Stroke> blocks)
-    {
-        var all = new List<List<string>>();
-        RectF last = default;
-        foreach (var s in blocks.Where(b => b.Block is MathContent).OrderBy(b => b.Bounds.Y))
-        {
-            var box = s.Bounds;
-            float gap = box.Y - (last.Y + last.Height);
-            bool joins = all.Count > 0 && gap < 1.2f * MathF.Min(box.Height, last.Height) && gap > -0.5f * box.Height
-                && box.X < last.X + last.Width && last.X < box.X + box.Width;
-            if (!joins) all.Add([]);
-            all[^1].AddRange(LatexLines(((MathContent)s.Block!).Latex));
-            last = box;
-        }
-        return all.Where(w => w.Count > 1).ToList();
-    }
-
     /// <summary>The lines of an aligned formula, or the formula itself.</summary>
     internal static IEnumerable<string> LatexLines(string latex)
     {
@@ -142,16 +121,27 @@ public static class PageText
         return Regex.Split(m.Groups["body"].Value, @"\\\\").Select(l => l.Replace("&", "").Trim()).Where(l => l.Length > 0);
     }
 
-    private static void AddChecks(List<string> lines, List<Stroke> blocks)
+    /// <summary>The working on the page with Squagle's marks. Handwritten lines count once Squagle has read them.</summary>
+    private static void AddChecks(List<string> lines, List<Stroke> strokes, NotebookStore notebook)
     {
-        foreach (var working in Workings(blocks))
+        foreach (var problem in ProblemFinder.Find(strokes).Where(p => p.Lines.Count > 1))
         {
-            var results = StepChecker.Check(working);
-            if (results.All(r => r.Verdict == StepVerdict.CantTell)) continue;
+            var reads = problem.Lines.Select(l => l.Typed is { } typed ? LineRead.Typed(typed) : notebook.LineReadOf(l.Signature)).OfType<LineRead>().ToList();
+            if (reads.Count < problem.Lines.Count) continue;
+            var results = WorkingCheck.Check(problem, reads).Lines;
+            if (results.All(r => r.Mark is LineMark.None or LineMark.CantTell)) continue;
             lines.Add("## Steps, checked by Squagle");
-            for (int i = 0; i < working.Count; i++) lines.Add($"{working[i]}   [{Words(results[i])}]");
+            foreach (var r in results) lines.Add($"{(r.Read.Latex.Length > 0 ? r.Read.Latex : "(a line Squagle couldn't read)")}   [{Words(r)}]");
         }
     }
+
+    private static string Words(CheckedLine r) => r.Mark switch
+    {
+        LineMark.Follows => (r.First ? "both sides agree" : "follows from the lines above") + (r.Note is null ? "" : ", but it " + r.Note),
+        LineMark.LookAgain => "worth another look: " + StepChecker.Words(r.Reason ?? StepReason.Step),
+        LineMark.CantTell when !r.Read.Sure => "handwriting, not read for sure",
+        _ => "can't tell",
+    };
 
     internal static string Words(StepResult r) => r.Verdict switch
     {

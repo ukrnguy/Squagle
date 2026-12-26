@@ -253,8 +253,30 @@ jobs:
             Stop-Process -Id $p4.Id
             Wait-Process -Id $p4.Id -Timeout 15 -ErrorAction SilentlyContinue
           }
+          # --check-test puts typed working on a new page, checks it, and opens the note on the flagged line for the screenshot.
+          $check = Join-Path $env:RUNNER_TEMP 'check-test.txt'
+          $p8 = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--check-test', "`"$check`"" -PassThru
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $check); $i++) { Start-Sleep -Seconds 1 }
+          Start-Sleep -Seconds 1
+          if ($p8.HasExited) {
+            $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
+            if (Test-Path $log) { Get-Content $log }
+            throw "Squagle closed during the checkmarks test (exit code $($p8.ExitCode))"
+          }
+          if (-not (Test-Path $check)) { throw "The checkmarks test did not finish" }
+          $result = Get-Content $check -Raw
+          $result
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("screenshots/checkmarks.png")
+          "CHECKMARKS-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/checkmarks.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "CHECKMARKS-BASE64-END"
+          if ($result -notmatch '^OK') { throw "The checkmarks did not work" }
+          Stop-Process -Id $p8.Id
+          Wait-Process -Id $p8.Id -Timeout 15 -ErrorAction SilentlyContinue
           $log = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
-          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font|study table)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
+          if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^\[[^]]+\] (drawing a frame|sheet font|study table|checking steps)' -Quiet)) { Get-Content $log; throw "A frame failed to draw" }
           "5 of 5 starts with scenes stayed up"
           $startLog = Join-Path $env:LOCALAPPDATA 'Squagle\startup.log'
           if (Test-Path $startLog) { "Start-up steps (ms):"; Get-Content $startLog }
@@ -332,7 +354,8 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA 'Squagle\selftest.log'
           Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--selftest-recognition' -PassThru
-          for ($i = 0; $i -lt 150 -and -not (Test-Path $log); $i++) { Start-Sleep -Seconds 2 }
+          # About 20 readings, up to 25 s each on a slow runner. Stops early if the app closes.
+          for ($i = 0; $i -lt 300 -and -not (Test-Path $log) -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 2 }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id }
           if (-not (Test-Path $log)) {
             $crash = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
@@ -344,6 +367,7 @@ jobs:
           }
           Get-Content $log
           if (Select-String -Path $log -Pattern 'formula: failed' -Quiet) { throw "Formula recognition threw an error" }
+          if (Select-String -Path $log -Pattern 'checkmarks: FAILED' -Quiet) { throw "A printed problem was not marked tick, tick, flag" }
 
       # The pack id is SquagleApp, not Squagle: the installer owns %LOCALAPPDATA%\<id> and removes it on
       # uninstall, and %LOCALAPPDATA%\Squagle holds settings (and notebooks when Documents is on OneDrive).

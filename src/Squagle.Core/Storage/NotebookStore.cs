@@ -80,6 +80,7 @@ public sealed partial class NotebookStore : IDisposable, IAssetStore
         Exec(db, null, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;");
         Migrate(db);
         EnsureInkIndex(db);
+        EnsureChecks(db);
         return new NotebookStore(path, db);
     }
 

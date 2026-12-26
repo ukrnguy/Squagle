@@ -1,3 +1,5 @@
+- **Check my math:** write your working line by line and press Check (F7). A tick means the line follows from the one above, a flag means it's worth another look, and a dot means Squagle can't tell. Tap a mark for the reason. It never shows the answer and can't check your setup.
+- **Or let a page check itself:** after each line, or when you box the answer. Handwriting is read on your PC, only while the pen is away.
 - **Ask Claude about your notes:** turn it on in Settings, Claude, tick the notebooks to share and press Install in Claude. It can search and read them, check a line of working and calculate with units. It can't change them.
 - **Hints, not answers:** pick "Give me a hint, not the answer" in Claude and it looks at your page first.
 - **Off by default:** nothing is shared until you tick a notebook, and unticking it counts at once.

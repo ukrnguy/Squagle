@@ -49,4 +49,43 @@ public class SampleTests(ITestOutputHelper output)
         output.WriteLine(SampleFiles.Describe(score));
         Assert.All(score, s => Assert.True(s.Value.Hits >= 0.9 * s.Value.Total, $"{s.Key}: {s.Value.Hits}/{s.Value.Total}"));
     }
+
+    /// <summary>
+    /// Vlad's recorded working (steps.jsonl): at most 2 marks in 100 off and at least 60 lines in 100 marked. With fewer
+    /// than 200 lines it only reports.
+    /// </summary>
+    [Fact]
+    public void Recorded_working_is_marked_well_enough()
+    {
+        var samples = SampleFiles.Read(Path.Combine(AppContext.BaseDirectory, "Samples", "steps.jsonl"));
+        if (samples.Count == 0) { output.WriteLine("No recorded working yet."); return; }
+        var score = SampleFiles.ScoreSteps(samples);
+        output.WriteLine(score.ToString());
+        if (score.Lines < 200) return;
+        Assert.True(score.Off <= 0.02 * score.Marked, score.ToString());
+        Assert.True(score.Marked >= 0.6 * score.Lines, score.ToString());
+    }
+
+    [Fact]
+    public void Working_is_scored_against_the_lines_asked_for()
+    {
+        Assert.All(SamplePrompts.Steps(), p => Assert.True(p.Label.Split('\n').Length > 1));
+        var ink = new[] { 100f, 130f, 160f }.SelectMany(y => Enumerable.Range(0, 4).Select(i => (X: 60f + 15 * i, Y: y)))
+            .Select(at => new List<InkPoint> { new(at.X, at.Y - 16, 0.5f), new(at.X + at.Y / 10, at.Y - 8, 0.5f), new(at.X, at.Y, 0.5f) }).ToList();
+        var strokes = ink.Select(p => { var s = new Stroke(0xFFFFFFFF, 2, false); s.AddRange(p); return s; }).ToList();
+        var signs = Squagle.Study.ProblemFinder.Find(strokes).Single().Lines.Select(l => l.Signature).ToList();
+        Sample Said(params string[] latex) => new()
+        {
+            Kind = "steps", Label = "2x=4\nx=2\nx=3", Strokes = ink.Select(p => Sample.Pack(p)).ToList(), Seconds = 6,
+            Reads = signs.Zip(latex).ToDictionary(p => p.First, p => Squagle.Study.LineRead.Typed(p.Second)),
+        };
+        string folder = Path.Combine(Path.GetTempPath(), "squagle-steps-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.True(SampleFiles.Append(folder, Said("2x=4", "x=2", "x=3")));
+            Assert.Equal(new StepScore(2, 2, 0, 2), SampleFiles.ScoreSteps(SampleFiles.Read(SampleFiles.FileFor(folder, "steps"))));
+        }
+        finally { Directory.Delete(folder, true); }
+        Assert.True(SampleFiles.ScoreSteps([Said("2x=4", "x=7", "x=2")]).Off > 0);
+    }
 }

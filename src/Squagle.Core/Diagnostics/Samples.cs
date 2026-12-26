@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Squagle.Ink;
 using Squagle.Precision;
+using Squagle.Study;
 
 namespace Squagle.Diagnostics;
 
@@ -13,9 +14,9 @@ namespace Squagle.Diagnostics;
 /// </summary>
 public sealed record Sample
 {
-    /// <summary>"shape", "math" or "word".</summary>
+    /// <summary>"shape", "math", "word" or "steps".</summary>
     public string Kind { get; init; } = "shape";
-    /// <summary>What was asked for: a shape kind ("Circle"), "Writing" (must stay ink), the LaTeX, or the word.</summary>
+    /// <summary>What was asked for: a shape kind ("Circle"), "Writing" (must stay ink), the LaTeX, the word, or lines of LaTeX.</summary>
     public string Label { get; init; } = "";
     /// <summary>What Squagle recognised when it was recorded (for comparison over versions).</summary>
     public string? Result { get; init; }
@@ -23,6 +24,10 @@ public sealed record Sample
     public DateTime At { get; init; }
     /// <summary>Strokes as flat arrays: x, y, pressure, tiltX, tiltY, time ms, then the next point.</summary>
     public List<float[]> Strokes { get; init; } = [];
+
+    /// <summary>For "steps": what the formula reader made of each line, by <see cref="Study.WorkingLine.Signature"/>, and how long it took.</summary>
+    public Dictionary<string, LineRead>? Reads { get; init; }
+    public double? Seconds { get; init; }
 
     public static float[] Pack(IReadOnlyList<InkPoint> points)
     {
@@ -43,6 +48,11 @@ public sealed record Sample
             list.Add(new InkPoint(a[i], a[i + 1], a[i + 2], (sbyte)a[i + 3], (sbyte)a[i + 4], (ushort)a[i + 5]));
         return list;
     }
+}
+
+public sealed record StepScore(int Lines, int Marked, int Off, double SecondsPerLine)
+{
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Marked} of {Lines} lines marked, {Off} marks off, {SecondsPerLine:0.0} s a line");
 }
 
 public static class SampleFiles
@@ -100,6 +110,36 @@ public static class SampleFiles
             score[s.Label] = (h + (hit ? 1 : 0), t + 1);
         }
         return score;
+    }
+
+    /// <summary>
+    /// "steps" samples scored with today's rules on what the reader said when they were recorded. Lines counts every line
+    /// that could have a mark; a mark is off when the lines asked for deserve another one.
+    /// </summary>
+    public static StepScore ScoreSteps(IEnumerable<Sample> samples)
+    {
+        int lines = 0, marked = 0, off = 0, read = 0;
+        double seconds = 0;
+        foreach (var s in samples.Where(s => s is { Kind: "steps", Reads: not null }))
+        {
+            var meant = s.Label.Split('\n');
+            lines += meant.Length - 1;
+            read += s.Reads!.Count;
+            seconds += s.Seconds ?? 0;
+            var should = WorkingCheck.Check(new WorkingProblem(meant.Select(m => new WorkingLine(default, [], m, m)).ToList()), meant.Select(LineRead.Typed).ToList());
+            var ink = s.Strokes.Select(a => { var stroke = new Stroke(0xFFFFFFFF, 2, false); stroke.AddRange(Sample.Unpack(a)); return stroke; }).ToList();
+            var marks = ProblemFinder.Find(ink).Where(p => p.Lines.Count > 1)
+                .SelectMany(p => WorkingCheck.Check(p, p.Lines.Select(l => s.Reads.GetValueOrDefault(l.Signature) ?? LineRead.Unreadable).ToList()).Lines).ToList();
+            // Lines that were split or joined can't be matched up, so any mark on them counts as off.
+            bool match = marks.Count == meant.Length;
+            for (int i = 0; i < marks.Count; i++)
+            {
+                if (marks[i].Mark is not (LineMark.Follows or LineMark.LookAgain)) continue;
+                if (i > 0) marked++;
+                if (!match || should.Lines[i].Mark != marks[i].Mark) off++;
+            }
+        }
+        return new StepScore(lines, marked, off, read == 0 ? 0 : seconds / read);
     }
 
     public static string Describe(Dictionary<string, (int Hits, int Total)> score) =>
@@ -164,6 +204,30 @@ public static class SamplePrompts
         M(@"\vec{F}=q\vec{v}\times\vec{B}", "F = q v × B, with vector arrows"),
         M(@"a\cdot b=|a||b|\cos\theta", "a · b = |a||b| cos θ"),
     ];
+
+    /// <summary>
+    /// Short pieces of working (build 8), some with a slip on purpose, to score the marks on this hand: the lines asked
+    /// for say which marks there should be.
+    /// </summary>
+    public static IReadOnlyList<Prompt> Steps() =>
+    [
+        S("2x+1=5", "2x=4", "x=2"),
+        S("3x-6=9", "3x=15", "x=6"),
+        S("F=ma", @"a=\frac{F}{m}", @"a=\frac{12}{3}", "a=4"),
+        S("x^{2}-9=0", "x^{2}=9", @"x=\pm3"),
+        S("2(x+3)=10", "2x+3=10", "2x=7"),
+        S("A+B=12", "A=12-B", "B=5", "A=7"),
+        S("5y-20=0", "5y=-20", "y=-4"),
+        S(@"\frac{x}{4}=3", "x=12"),
+        S("M=(2)(4)+5", "M=8+5", "M=13"),
+        S("R=(3)(4)-2", "R=12-2", "R=11"),
+        S("v=u+at", "v=2+(3)(4)", "v=14"),
+        S("(x+1)^{2}=x^{2}+2x+1", "4x-8=2x", "2x=8", "x=4"),
+    ];
+
+    private static Prompt S(params string[] lines) => new("steps", string.Join('\n', lines),
+        "Copy these lines under each other, slips and all, then tap Next.\n" + string.Join('\n', lines.Select(l => "    " + l.Replace(@"\frac{12}{3}", "12/3 (as a fraction)").Replace(@"\frac{F}{m}", "F/m (as a fraction)")
+            .Replace(@"\frac{x}{4}", "x/4 (as a fraction)").Replace("^{2}", "²").Replace(@"\pm", "±").Replace("-", " − ").Replace("=", " = ").Replace("+", " + "))), false);
 
     private static Prompt M(string latex, string text) =>
         new("math", latex, "Write " + text + ", then tap Next.", false);

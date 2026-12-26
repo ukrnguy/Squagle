@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 
     private static readonly string[] SettingCategories =
     [
-        "Pen and gestures", "Palm rejection", "Recognition", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Study table", "Window", "Help and about",
+        "Pen and gestures", "Palm rejection", "Recognition", "Check my math", "Notebooks and paper", "Export", "Backups and updates", "Claude", "Study table", "Window", "Help and about",
     ];
 
     private Grid? _settingsPage;
@@ -312,6 +312,7 @@ public sealed partial class MainWindow
                 "Draw what each card asks (shapes and a few cursive words) on a fresh page. Each stroke is saved with what Squagle recognised to Documents\\Squagle\\Test reports\\Samples, so future changes are scored on your own handwriting. Nothing leaves this PC.",
                 ("Record shape samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Shapes())),
                 ("Record math samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Math())),
+                ("Record working samples", () => _ = StartSamplesAsync(Squagle.Diagnostics.SamplePrompts.Steps())),
                 ("Open samples folder", () => OpenFolder(Squagle.Diagnostics.SampleFiles.DefaultFolder())))),
 
             // ---------------------------------------------------------------- Notebooks and paper
@@ -331,6 +332,7 @@ public sealed partial class MainWindow
             new("Export", "Export now", "export pdf png", () => SettingButtons(null, ("Export page as PDF...", () => { CloseSettings(); _ = ExportPdfAsync(); }),
                 ("Export sheet as PNG...", () => { CloseSettings(); _ = ExportPngAsync(); }))),
         };
+        rows.AddRange(CheckRows(s));
         rows.AddRange(BackupRows(s));
         rows.AddRange(ClaudeRows(s));
         rows.AddRange(new SettingRow[]
