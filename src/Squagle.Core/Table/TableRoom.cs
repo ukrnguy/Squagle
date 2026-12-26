@@ -24,8 +24,9 @@ public sealed class Member(string id, string name, int colour)
     /// <summary>The page they share, or null.</summary>
     public string? PageTitle { get; internal set; }
     public TablePicture? Thumb { get; internal set; }
+    /// <summary>What they finished since they joined, as far as they show it.</summary>
+    public IReadOnlyList<DonePage> Done { get; internal set; } = [];
 
-    internal bool Show { get; set; }
     internal string? Share { get; set; }
     internal int Rev { get; set; }
     internal string? Watch { get; set; }
@@ -47,7 +48,8 @@ public sealed class TableRoom : IDisposable
 
     private static readonly TimeSpan
         HereEvery = TimeSpan.FromSeconds(10), GoneAfter = TimeSpan.FromSeconds(35), AskAgain = TimeSpan.FromSeconds(4),
-        InkEvery = TimeSpan.FromSeconds(1), SnapshotEvery = TimeSpan.FromSeconds(1.5), ThumbEvery = TimeSpan.FromSeconds(20);
+        InkEvery = TimeSpan.FromSeconds(1), SnapshotEvery = TimeSpan.FromSeconds(1.5), ThumbEvery = TimeSpan.FromSeconds(20),
+        CountEvery = TimeSpan.FromSeconds(2);
 
     private readonly TableWire _wire;
     private readonly Func<DateTime> _now;
@@ -120,8 +122,11 @@ public sealed class TableRoom : IDisposable
 
     public void Share(SharedPage page)
     {
+        CountDone(_now(), last: true);
         Mine?.Dispose();
         Mine = page;
+        _done.See(page.Page, page.Strokes);
+        _countedEdits = -1;
         if (_page is null) _marks.Clear();
         _askedSheets.Clear();
         (_wantSnapshot, _thumbEdits, _lastThumb, _sendHere) = (false, -1, default, true);
@@ -131,6 +136,7 @@ public sealed class TableRoom : IDisposable
     public void StopSharing()
     {
         if (Mine is null) return;
+        CountDone(_now(), last: true); // a box drawn just before turning the page
         Mine.Dispose();
         Mine = null;
         if (_page is null) _marks.Clear();
@@ -253,95 +259,39 @@ public sealed class TableRoom : IDisposable
         AddMark(new TableMark(who.Id, who.Colour, line, now));
     }
 
-    // ------------------------------------------------------------ the shared goal
+    // ------------------------------------------------------------ what everyone finished
 
-    private readonly SessionGoal _goal = new();
-    private GoalPart _myPart = new(0, 0);
-    private string? _openGoal, _metGoal;
-    private bool _showMine;
+    private readonly DoneList _done = new();
+    private IReadOnlyList<DonePage> _myDone = [];
+    private bool _showDone = true;
+    private int _countedEdits = -1;
+    private string? _countedTitle;
+    private DateTime _lastCount;
 
-    public GoalInfo? Goal => _goal.Open;
-    public GoalProgress? Progress => _goal.Progress(_members.Select(m => m.Id));
-    /// <summary>When this goal started for me: what I finished earlier doesn't count.</summary>
-    public DateTime GoalSince { get; private set; }
-    public GoalPart MyPart => _myPart;
-    /// <summary>Raised once for a goal, for everyone who was there while it was still open.</summary>
-    public event Action? GoalReached;
+    /// <summary>What I finished on pages I shared, since I joined.</summary>
+    public IReadOnlyList<DonePage> MyDone => _myDone;
 
-    public bool ShowMyCount
+    /// <summary>Whether the table sees it. Off takes it away from everyone at once.</summary>
+    public bool ShowDone
     {
-        get => _showMine;
-        set { _showMine = value; _sendHere = true; Changed?.Invoke(); }
+        get => _showDone;
+        set { if (_showDone == value) return; _showDone = value; _sendHere = true; Changed?.Invoke(); }
     }
 
-    /// <summary>Anyone can set or change the goal. Changing it keeps what is done.</summary>
-    public void SetGoal(int target, bool each, string topic)
+    /// <summary>I have this page open. Answers boxed before I first see it at this table are from earlier and never count.</summary>
+    public void SeePage(string page, IReadOnlyList<Stroke> strokes) => _done.See(page, strokes);
+
+    private void CountDone(DateTime now, bool last = false)
     {
-        if (!AtTable) return;
-        bool fresh = Goal is null;
-        _goal.Set(target, each, topic);
-        if (fresh) StartCounting();
-        GoalChanged();
-    }
-
-    public void EndGoal()
-    {
-        _goal.End();
-        GoalChanged();
-    }
-
-    /// <summary>Problems I marked done myself: one more, or one back.</summary>
-    public void AddByHand(int n) => Count(_myPart with { H = Math.Max(0, _myPart.H + n) });
-
-    /// <summary>What the app checked for me since <see cref="GoalSince"/>, fixed mistakes included.</summary>
-    public void SetChecked(int n) => Count(_myPart with { C = Math.Max(0, n) });
-
-    /// <summary>What someone did, or null when they keep it to themselves.</summary>
-    public int? CountOf(string id)
-    {
-        var who = _members.Find(m => m.Id == id);
-        return Goal is not null && (id == MyId || who is { Show: true }) ? _goal.Parts.GetValueOrDefault(id) is { } p ? p.C + p.H : 0 : null;
-    }
-
-    private void Count(GoalPart part)
-    {
-        if (Goal is null || part == _myPart) return;
-        _myPart = part;
-        GoalChanged();
-    }
-
-    private static string Met(GoalInfo goal) => $"{goal.Id} {goal.Target}"; // a bigger goal can be reached again
-
-    private void StartCounting()
-    {
-        _myPart = new GoalPart(0, 0);
-        GoalSince = _now();
-    }
-
-    private void GoalChanged(bool tell = true)
-    {
-        if (Goal is not null) _goal.Put(MyId, _myPart);
-        _sendHere |= tell;
-        if (Goal is { } goal && Progress is { } p)
-        {
-            if (!p.Reached) _openGoal = goal.Id;
-            else if (_openGoal == goal.Id && _metGoal != Met(goal)) { _metGoal = Met(goal); GoalReached?.Invoke(); }
-        }
+        if (Mine is not { } mine || mine.Edits == _countedEdits && mine.Title == _countedTitle) return;
+        if (!last && (Busy?.Invoke() == true || now - _lastCount < CountEvery)) return;
+        (_countedEdits, _countedTitle, _lastCount) = (mine.Edits, mine.Title, now);
+        _done.Count(mine.Page, mine.Title, mine.Strokes);
+        var pages = _done.Pages;
+        if (pages.SequenceEqual(_myDone)) return;
+        _myDone = pages;
+        _sendHere |= _showDone;
         Changed?.Invoke();
-    }
-
-    private void HearGoal(string from, HereMessage m)
-    {
-        if (m.Goal is null) return;
-        var (before, was) = (Progress, Goal);
-        if (_goal.Hear(m.Goal))
-        {
-            StartCounting();
-            _goal.Merge(from, m.Parts, id => id == MyId); // new to me: take the whole list as it is told
-            if (Progress is { Reached: true }) _metGoal = Met(m.Goal); // met before I came
-        }
-        if (m.Goal.Id == _goal.Info?.Id) _goal.Merge(from, m.Parts, id => _members.Any(x => x.Id == id));
-        if (Progress != before || Goal != was) GoalChanged(tell: false);
     }
 
     // ------------------------------------------------------------ the beat
@@ -368,12 +318,13 @@ public sealed class TableRoom : IDisposable
             if (First || answering) SendTable();
         }
         _marks.RemoveAll(m => now - m.Born >= TableMark.Life);
+        CountDone(now);
         SendPage(now);
         AskForPage(now);
         if (_sendHere || Mine?.Title != _saidTitle || now - _lastHere >= HereEvery)
         {
             (_sendHere, _lastHere, _saidTitle) = (false, now, Mine?.Title);
-            Say(new HereMessage(_name, Mine?.Id, Mine?.Title, Mine?.Rev ?? 0, _watch, _goal.Info, Goal is null ? null : _goal.Parts, _showMine));
+            Say(new HereMessage(_name, Mine?.Id, Mine?.Title, Mine?.Rev ?? 0, _watch, _showDone && _myDone.Count > 0 ? _myDone : null));
         }
         Flush();
     }
@@ -478,10 +429,10 @@ public sealed class TableRoom : IDisposable
 
     private void Hear(Member who, HereMessage m)
     {
-        bool same = who.Share == m.Share && who.PageTitle == m.Title && who.Watch == m.Watch && who.Show == m.Show;
+        var done = DoneList.Clean(m.Done);
+        bool same = who.Share == m.Share && who.PageTitle == m.Title && who.Watch == m.Watch && who.Done.SequenceEqual(done);
         if (who.Share != m.Share) who.Thumb = null;
-        (who.Share, who.PageTitle, who.Rev, who.Watch, who.Show) = (m.Share, m.Share is null ? null : m.Title ?? "", m.Rev, m.Watch, m.Show);
-        HearGoal(who.Id, m);
+        (who.Share, who.PageTitle, who.Rev, who.Watch, who.Done) = (m.Share, m.Share is null ? null : m.Title ?? "", m.Rev, m.Watch, done);
         if (who.Id == _watch) FollowWatched();
         if (!same) Changed?.Invoke();
     }

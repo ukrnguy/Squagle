@@ -11,7 +11,10 @@ using Windows.Storage.Streams;
 
 namespace Squagle;
 
-/// <summary>Formula sheets and flashcards, from a notebook's menu in the library.</summary>
+/// <summary>
+/// Formula sheets, from a notebook's menu in the library. Flashcards are hidden since build 10: no menu opens
+/// <see cref="StudyAsync"/>, but it and flashcards.json stay, so nobody's progress is lost.
+/// </summary>
 public sealed partial class MainWindow
 {
     private const string SheetTitle = "Formula sheet";

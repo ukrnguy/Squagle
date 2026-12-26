@@ -101,8 +101,15 @@ public sealed partial class MainWindow
             t.Toggled += (_, _) => SetMarkers(t.IsOn);
             return WithNote(t, "They fade after 30 seconds and never change your page. Keep turns them into ink you can undo.");
         });
+        yield return new(TableCategory, "Show what I finish", "done finished problems boxed count friends table show hide", () =>
+        {
+            var t = new ToggleSwitch { Header = "Show what I finish", IsOn = s.TableShowDone };
+            AutomationProperties.SetName(t, "Show what I finish");
+            t.Toggled += (_, _) => SetShowDone(t.IsOn);
+            return WithNote(t, ShowDoneNote);
+        });
         yield return new(TableCategory, "What is sent", "privacy relay sent stored encrypted", () => SettingsNote(
-            "The page you share, only while someone looks at it, your marks on friends' pages, and how many problems you add to a session goal. It is sealed on your PC with the table's second code, " +
+            "The page you share, only while someone looks at it, your marks on friends' pages, and, unless you turn it off, how many problems you boxed and the names of the shared pages they are on. It is sealed on your PC with the table's second code, " +
             "so the relay that passes it on can't read it. Nothing is stored."));
     }
 
@@ -129,10 +136,12 @@ public sealed partial class MainWindow
         {
             Draw = (page, sheet) => Surface.DrawForTableAsync(page, sheet),
             Busy = () => Surface.PenDown,
+            ShowDone = _settings.TableShowDone,
         };
         _room.Changed += () => _tableDirty = true;
         SetUpMarkers(_room);
-        SetUpGoal(_room);
+        _doneOpen.Clear();
+        SeePageForTable();
         if (!_tableTicking)
         {
             _tableTicking = true;
@@ -149,9 +158,8 @@ public sealed partial class MainWindow
         _shareNext = false;
         if (_room is not { } room) return;
         StopWatching();
-        string farewell = GoalFarewell(room);
         room.Dispose();
-        EndTable(farewell);
+        EndTable("");
     }
 
     private void EndTable(string note)
@@ -161,7 +169,6 @@ public sealed partial class MainWindow
         _tableThumbs.Clear();
         (_tableNote, _shareNext) = (note, false);
         HideShareAsk();
-        HideGoalMoment();
         PlaceKeepButtons();
         CloseWatchPane();
         ShowSharing();
@@ -192,7 +199,6 @@ public sealed partial class MainWindow
             if (end is not null) { room.Dispose(); EndTable(end); return; }
             if (_watchPane?.Visibility == Visibility.Visible) ShowWatched();
             MarkerTick(room);
-            GoalTick(room);
             if (_tableDirty) { _tableDirty = false; RebuildTable(); }
             ShowSharing();
         }
@@ -213,7 +219,7 @@ public sealed partial class MainWindow
         if (_store is null || _page is null) return;
         HideShareAsk();
         Surface.CommitEdit();
-        _room.Share(new SharedPage(Surface.Document, Surface.Settings, _active?.Title ?? _page.Title));
+        _room.Share(new SharedPage(Surface.Document, Surface.Settings, _active?.Title ?? _page.Title, _page.Id));
         ShowSharing();
         RebuildTable();
     }
@@ -229,6 +235,7 @@ public sealed partial class MainWindow
     private void TablePageLoaded()
     {
         HideShareAsk();
+        SeePageForTable();
         if (!_shareNext || !AtTable) return;
         _shareNext = false;
         var words = new TextBlock { Text = "Share this one too?", FontSize = 13, Foreground = B(TextColor), VerticalAlignment = VerticalAlignment.Center };
@@ -447,7 +454,6 @@ public sealed partial class MainWindow
         if (_tablePanel?.Visibility != Visibility.Visible) return;
         var focused = Root.XamlRoot is null ? null : FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
         if (focused is TextBox && _room is null && _tableNote.Length == 0 && _tableBody.Children.Count > 0) return; // someone is typing a code
-        if (focused is TextBox && _goalEditing && Descendants(_tableBody).Contains(focused)) { _tableDirty = true; return; } // or a goal
         string? name = focused is not null ? AutomationProperties.GetName(focused) : null;
         bool inside = focused is not null && Descendants(_tableBody).Contains(focused);
 
@@ -568,7 +574,7 @@ public sealed partial class MainWindow
         _tableBody.Children.Add(TableHead(others.Count == 0 ? "Nobody else is here yet" : "At this table"));
         foreach (var m in others) _tableBody.Children.Add(FriendTile(room, m));
 
-        AddGoal(room);
+        AddMyDone(room);
 
         if (room.Members.Count < TableRoom.MaxPeople)
         {
@@ -603,7 +609,6 @@ public sealed partial class MainWindow
         line.Children.Add(new TextBlock { Text = m.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = B(TextColor) });
         face.Children.Add(line);
         string state = muted ? "Muted" : m.PageTitle is { } title ? title.Length > 0 ? title : "Sharing a page" : "Not sharing";
-        if (room.CountOf(m.Id) is { } count) state += $", {count} done";
         face.Children.Add(new TextBlock { Text = state, FontSize = 12, Foreground = B(MutedColor), TextTrimming = TextTrimming.CharacterEllipsis });
 
         var tile = new Button
@@ -631,7 +636,7 @@ public sealed partial class MainWindow
         var both = new Grid();
         both.Children.Add(tile);
         both.Children.Add(more);
-        return both;
+        return muted ? both : WithDone(both, m);
     }
 
     private BitmapImage TableThumb(TablePicture picture)

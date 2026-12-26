@@ -363,17 +363,17 @@ Needs two PCs with Squagle (or one PC and a friend). The Table button shows once
 7. A sixth person is told the table is full. Mute hides someone only for you. Only the starter can take someone off.
 8. By keyboard only, with Narrator: start, share, look at a friend's page (arrows, + and -), Esc, leave.
 
-### Marker and session goal (after the list above)
+### Marker and what you finished (after the list above)
 
 1. Look at a friend's page and circle something with the pen: it shows on both PCs in your colour and is gone after 30
    seconds. A finger still moves the page, and two fingers zoom. The Marker button lets the mouse and a finger draw too.
 2. On the marked page press "Keep Maya's marks": they become ink in one go, and one undo takes them away.
 3. Two people mark at once while the owner writes fast: the ink must feel the same as alone.
 4. In a friend's menu hide their marker. In Settings > Study table turn all markers off. Neither tells anyone.
-5. Set a goal of 3, press "I finished one" on both PCs: one bar, "by hand" shown apart from "checked", and your own count
-   shows to others only after you turn it on. At 3 a short note shows on both; save the card and look at it.
-6. End a goal before it is met: it says what got done and offers a smaller one.
-7. By keyboard only, with Narrator: M puts a ring in the middle of a friend's page, Ctrl K > Keep friends' marks, set a goal.
+5. Box an answer on a page you share: within a few seconds "1 done" is under your name on the other PC. Tap it: the page's
+   name, never the answer. Erase the box: it goes away. Answers boxed before you joined don't count.
+6. Turn "Show what I finish" off: it is gone on the other PC at once. A friend in the browser can press "I finished one".
+7. By keyboard only, with Narrator: M puts a ring in the middle of a friend's page, Ctrl K > Keep friends' marks, open a friend's "done".
 
 ### Web page for iPad and Mac (after the two lists above)
 
@@ -399,3 +399,11 @@ Needs GitHub Pages switched on (Settings > Pages > Source: GitHub Actions) and a
 6. By keyboard only, with Narrator: F7, Shift+F7, arrows, Enter, Delete, Esc.
 7. Settings > Recognition > Record working samples: twice through is about 50 lines; the notice says how many were marked and how
    many marks were off. The aim over 200 lines: at most 2 in 100 off, at least 60 in 100 marked. Then send steps.jsonl.
+
+## Tidy-up (build 10): device test
+
+1. Settings > Claude: tick "Also my study record". After a Squagle update press Install in Claude again.
+2. Check a page with a slip in it, then in Claude pick "Quiz me on my mistakes": one question about that kind of step, with new
+   numbers, and it waits for you.
+3. Tap a flag > Not a mistake. Ask Claude for your flagged steps again: that one is gone.
+4. A notebook's menu in the library and the + menu: "formula sheet" is there, flashcards are not.

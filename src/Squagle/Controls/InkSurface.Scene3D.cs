@@ -205,7 +205,7 @@ public sealed partial class InkSurface
         var turning = Frames(60, i => { _awake!.View = _awake.View.Turned(i < 30 ? 6 : -6, 0); _awake.Drawn?.Dispose(); _awake.Drawn = null; });
         TipKey(_awake!, VirtualKey.Tab);
         RenderNow(0);
-        return (turning[30] < Math.Max(16, still[15] * 1.2) ? "OK " : "SLOW ") +
+        return (turning[30] < Math.Max(OneRefresh, still[15] * 1.2) ? "OK " : "SLOW ") +
             $"turning vectors with seven 3D pictures on the page: median {turning[30]:0.0} ms, p95 {turning[57]:0.0} ms a frame; a frame with no change {still[15]:0.0} ms";
     }
 }

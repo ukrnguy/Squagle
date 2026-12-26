@@ -31,6 +31,7 @@ manifest = {
     "tools": [
         {"name": "search_notes", "description": "Finds pages in the notebooks you share"},
         {"name": "open_page", "description": "Reads one page"},
+        {"name": "flagged_steps", "description": "Lists steps that were worth another look, if you share your study record"},
         {"name": "check_line", "description": "Says whether a line of working follows"},
         {"name": "calculate", "description": "Calculates with units"},
     ],

@@ -494,9 +494,12 @@ public sealed partial class InkSurface
 
     // ------------------------------------------------------------------ CI
 
+    /// <summary>CI: one refresh of a 60 Hz screen is 16.7 ms, and a frame that waits for it can't be shorter. Two are 33 ms.</summary>
+    private const double OneRefresh = 17;
+
     /// <summary>
     /// CI: slides the first number on the page 120 steps, a frame each, and leaves it open for the screenshot.
-    /// Starts with OK when the middle frame stays under 16 ms, or within a fifth of an unchanged frame: showing a frame
+    /// Starts with OK when the middle frame fits in one screen refresh, or within a fifth of an unchanged frame: showing a frame
     /// waits for the screen, which alone takes 16 ms on the CI machine.
     /// </summary>
     public string RunDragTest()
@@ -527,6 +530,6 @@ public sealed partial class InkSurface
         still.Sort();
         string result = $"drag a number: {_live!.Change!.Results.Count} blocks, median {times[60]:0.0} ms, p95 {times[114]:0.0} ms a frame ({working[60]:0.0} ms of it working out); a frame with no change {still[15]:0.0} ms";
         Render();
-        return (times[60] < Math.Max(16, still[15] * 1.2) ? "OK " : "SLOW ") + result;
+        return (times[60] < Math.Max(OneRefresh, still[15] * 1.2) ? "OK " : "SLOW ") + result;
     }
 }

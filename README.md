@@ -35,9 +35,8 @@ Built so far:
 - **Engineering symbols** (done): Insert > free-body diagram and circuit symbols (supports, springs,
   dampers, masses, pulleys, moments, resistors, capacitors, sources…). Lines snap to their connection
   points and follow when a symbol is moved, turned or resized.
-- **Formula sheets and flashcards** (done): from the library's notebook menu, Make a formula sheet
-  gathers every formula onto a printable page, and Study flashcards quizzes formulas and `term :: meaning` or
-  `Q:`/`A:` lines with spaced repetition.
+- **Formula sheets** (done): from the library's notebook menu, Make a formula sheet gathers every formula onto a
+  printable page.
 - **v0.16**: the crosshair only shows for precise work; rough axes become a graph; edit one part inside a group;
   PDF export preview; shelves on Home with drag and drop, self-naming pages, tap-to-rename and Home search; a
   periodic table with molar mass (Ctrl E).

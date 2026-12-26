@@ -336,8 +336,18 @@ public sealed partial class MainWindow
     {
         _checks.Dismiss(line);
         _store?.SaveChecks(_page!.Id, _checks);
+        // The record too, even for a problem that isn't boxed: Claude reads it from there.
+        await ChangeRecordAsync(_store?.NotebookId, _page!.Id, (record, notebook, page) => record.DismissSlip(notebook, page, line.Before, line.Read.Latex));
         await CheckAgainAsync(line);
         ShowNotice("OK, not a mistake");
+    }
+
+    /// <summary>Changes what the study record says about one page, if there is a record.</summary>
+    private async Task ChangeRecordAsync(string? notebook, string page, Action<StudyRecord, string, string> change)
+    {
+        if (notebook is null || !System.IO.File.Exists(StudyRecordPath)) return;
+        try { await Task.Run(() => { using var record = new StudyRecord(StudyRecordPath); change(record, notebook, page); }); }
+        catch (Exception ex) { Surface.Diagnostics.Log("Study record: " + ex.Message); }
     }
 
     /// <summary>"Misread": pick what the line says, or type it. The same misreading is learned like any formula fix.</summary>
@@ -385,18 +395,8 @@ public sealed partial class MainWindow
         var gone = _checks.Steps.Where(s => s.State == MistakeState.Open && (s.After == line.Read.Latex && s.Before == line.Before || s.Before == line.Read.Latex)).ToList();
         _checks.Forget(line);
         store.SaveChecks(page, _checks);
-        if (gone.Count > 0 && store.NotebookId is { } notebook && System.IO.File.Exists(StudyRecordPath))
-        {
-            try
-            {
-                await Task.Run(() =>
-                {
-                    using var record = new StudyRecord(StudyRecordPath);
-                    foreach (var s in gone) record.RemoveSlip(notebook, page, s.Before, s.After);
-                });
-            }
-            catch (Exception ex) { Surface.Diagnostics.Log("Study record: " + ex.Message); }
-        }
+        if (gone.Count > 0)
+            await ChangeRecordAsync(store.NotebookId, page, (record, notebook, id) => { foreach (var s in gone) record.RemoveSlip(notebook, id, s.Before, s.After); });
         await CheckAgainAsync(line);
     }
 

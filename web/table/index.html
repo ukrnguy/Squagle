@@ -44,18 +44,14 @@
     <canvas id="page" tabindex="0" role="application" hidden></canvas>
     <p id="empty">Pick a friend to see their page.</p>
   </section>
-  <aside aria-label="People and goal">
+  <aside aria-label="People">
     <h2>At this table</h2>
     <ul id="people"></ul>
-    <section id="goal" hidden aria-labelledby="goal-title">
-      <h2>Session goal</h2>
-      <h3 id="goal-title"></h3>
-      <p id="goal-topic" class="quiet"></p>
-      <div id="goal-bar" role="img"></div>
-      <p><b id="goal-done"></b> <span id="goal-kinds" class="quiet"></span></p>
-      <p id="goal-added" class="quiet"></p>
-      <button id="goal-one" type="button">I finished one</button> <button id="goal-back" type="button" hidden>Take one back</button>
-      <label class="check"><input id="goal-show" type="checkbox"> Show my own count to the table</label>
+    <section id="finished" aria-labelledby="finished-title">
+      <h2 id="finished-title">What you finished</h2>
+      <p id="done-mine" role="status"></p>
+      <button id="done-one" type="button">I finished one</button> <button id="done-back" type="button" hidden>Take one back</button>
+      <label class="check"><input id="done-show" type="checkbox" checked> Show what I finish</label>
     </section>
     <p class="quiet">Point to where, don't hand over the answer. <button type="button" class="link report">Report</button></p>
   </aside>

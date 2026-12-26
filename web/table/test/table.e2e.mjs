@@ -17,7 +17,7 @@ async function maya(port) {
   let rev = 1;
   const page = { sheets: [{ x: 0, y: 0, w: 816, h: 1056, v: 1 }], strokes: [stroke("a", 200)], covers: [{ id: "box", x: 100, y: 300, w: 200, h: 40 }] };
   const say = room.say.bind(room);
-  room.say = m => say(m.t === "here" ? { ...m, share: "share1", title: "4.12 Cantilever beam", rev } : m);
+  room.say = m => say(m.t === "here" ? { ...m, share: "share1", title: "4.12 Cantilever beam", rev, done: [{ p: "4.12 Cantilever beam", n: 1 }, { p: "4.31 Sign on a post", n: 2 }] } : m);
   const seen = [];
   const hear = room.hear.bind(room);
   room.hear = (from, m, now) => {
@@ -126,15 +126,20 @@ test("the line drops and comes back by itself", async ({ page }) => {
   await expect.poll(() => colourAt(page, 200, 400), { timeout: 10_000 }).toEqual([255, 0, 0]);
 });
 
-test("a goal can be counted from here", async ({ page }, info) => {
+test("what a friend finished opens by name, and mine can be counted and hidden", async ({ page }, info) => {
   await join(page);
-  friend.room.goal.info = { id: "goal0001", ver: 1, target: 3, each: false, topic: "4.12, 4.31" };
-  friend.room.sendHere = true;
-  await expect(page.getByText("3 problems between us")).toBeVisible();
+  const done = page.getByRole("button", { name: "Maya: 3 done" });
+  await expect(page.getByText("4.31 Sign on a post, 2 problems")).toBeHidden();
+  await done.press("Enter");
+  await expect(page.getByText("4.31 Sign on a post, 2 problems")).toBeVisible();
+  await expect(done).toBeFocused();
+  const mine = () => friend.room.members.find(m => m.name === "Priya")?.done;
   await page.getByRole("button", { name: "I finished one" }).click();
-  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
-  await expect.poll(() => friend.room.progress.byHand).toBe(1);
-  await page.screenshot({ path: info.outputPath("goal.png") });
+  await expect(page.getByText("1 done", { exact: true })).toBeVisible();
+  await expect.poll(mine).toEqual([{ p: "", n: 1 }]);
+  await page.screenshot({ path: info.outputPath("done.png") });
+  await page.getByLabel("Show what I finish").uncheck();
+  await expect.poll(mine).toEqual([]);
 });
 
 test("a wrong code says so and lets you try again", async ({ page }, info) => {

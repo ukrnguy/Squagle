@@ -65,11 +65,11 @@ public sealed partial class MainWindow
         yield return new(Cat, "Notebooks Claude can read", "claude share notebook tick list", ClaudeNotebookList);
         // Nothing to share until the step checker has written a record.
         if (System.IO.File.Exists(StudyRecordPath))
-            yield return new(Cat, "Study record", "claude share study record mistakes", () =>
+            yield return new(Cat, "Study record", "claude share study record mistakes quiz", () =>
             {
                 var box = new CheckBox { Content = "Also my study record", IsChecked = s.ClaudeStudyRecord };
                 box.Click += (_, _) => ChangeClaude(x => x with { ClaudeStudyRecord = box.IsChecked == true });
-                return WithNote(box, "Problems you finished and steps worth another look, on the pages Claude opens.");
+                return WithNote(box, "Problems you finished and steps worth another look, from the notebooks you ticked. In Claude, pick \"Quiz me on my mistakes\".");
             });
         yield return new(Cat, "Install in Claude", "claude install connector extension bundle desktop", () => SettingButtons(
             "Needs the Claude app for Windows. Claude opens and asks before it installs. After a Squagle update, press it again to get the newest one.",

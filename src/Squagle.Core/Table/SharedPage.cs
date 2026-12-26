@@ -26,15 +26,18 @@ public sealed class SharedPage : IDisposable
     private List<Cover> _sentCovers = [];
     private int _taken = -1;
 
-    public SharedPage(InkDocument doc, PageSettings settings, string title)
+    /// <param name="page">The page's own id, so it is known again when it is shared a second time. It is never sent.</param>
+    public SharedPage(InkDocument doc, PageSettings settings, string title, string? page = null)
     {
-        (_doc, _settings, Title) = (doc, settings, title);
+        (_doc, _settings, Title, Page) = (doc, settings, title, page ?? Id);
         _doc.Changed += OnChanged;
         Refresh();
     }
 
     public string Id { get; } = Guid.NewGuid().ToString("N")[..8];
     public string Title { get; set; }
+    internal string Page { get; }
+    internal IReadOnlyList<Stroke> Strokes => _doc.Strokes;
     public int Rev { get; private set; }
 
     /// <summary>Counts every change, sent or not, so a small picture is only made again when needed.</summary>

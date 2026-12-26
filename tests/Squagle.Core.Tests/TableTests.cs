@@ -535,110 +535,104 @@ public class TableTests
         Assert.Empty(f.Rooms[0].Marks);
     }
 
-    // ------------------------------------------------------------ session goal
+    // ------------------------------------------------------------ what everyone finished
+
+    private static IReadOnlyList<DonePage> Seen(TableRoom at, TableRoom of) => at.Members.Single(m => m.Id == of.MyId).Done;
+
+    private static void Finish(InkDocument doc, float y) => doc.Add([Ink(110, y + 10), Box(100, y, 60, 30)]);
 
     [Fact]
-    public void A_shared_goal_adds_everyone_up_and_is_reached_once()
-    {
-        var f = Friends.With("Maya", "Jonas", "Priya");
-        var reached = new int[3];
-        for (int i = 0; i < 3; i++) { int k = i; f.Rooms[k].GoalReached += () => reached[k]++; }
-        f.Rooms[1].SetGoal(5, each: false, "4.1 to 4.35");
-        f.Run(1);
-        Assert.All(f.Rooms, r => Assert.Equal("4.1 to 4.35", r.Goal!.Topic));
-        f.Rooms[0].SetChecked(2);
-        f.Rooms[1].AddByHand(1);
-        f.Run(1);
-        var g = f.Rooms[2].Progress!;
-        Assert.Equal((3, 5, 2, 1, 2, 3), (g.Done, g.Target, g.Checked, g.ByHand, g.Added, g.People));
-        f.Rooms[2].AddByHand(2);
-        f.Run(25);
-        Assert.Equal([1, 1, 1], reached);
-        Assert.True(f.Rooms[0].Progress!.Reached);
-        // Someone who comes later isn't told about a goal that was met before.
-        var sam = f.Add("Sam");
-        int late = 0;
-        sam.GoalReached += () => late++;
-        f.Run(12);
-        Assert.True(sam.Progress!.Reached);
-        Assert.Equal(0, late);
-        // Taking one back and adding it again is no second party. A bigger goal is a new one to reach.
-        f.Rooms[1].AddByHand(-1); f.Run(1); f.Rooms[1].AddByHand(1); f.Run(1);
-        Assert.Equal([1, 1, 1], reached);
-        f.Rooms[0].SetGoal(6, false, ""); f.Run(1); f.Rooms[1].AddByHand(1); f.Run(1);
-        Assert.Equal([2, 2, 2], reached);
-    }
-
-    [Fact]
-    public void What_someone_finished_stays_when_they_leave_and_their_share_of_an_each_goal_goes()
-    {
-        var f = Friends.With("Maya", "Jonas", "Priya");
-        f.Rooms[0].SetGoal(3, each: true, "");
-        f.Run(1);
-        f.Rooms[2].AddByHand(1);
-        f.Rooms[0].AddByHand(5); // more than their own three counts as three
-        f.Run(2);
-        Assert.Equal((4, 9), (f.Rooms[1].Progress!.Done, f.Rooms[1].Progress!.Target));
-        f.Rooms[2].Leave();
-        f.Run(1);
-        Assert.Equal((4, 7), (f.Rooms[1].Progress!.Done, f.Rooms[1].Progress!.Target));
-        var sam = f.Add("Sam");
-        f.Run(12);
-        Assert.Equal((4, 10), (sam.Progress!.Done, sam.Progress!.Target)); // the leaver's one reaches people who never met them
-    }
-
-    [Fact]
-    public void A_persons_own_count_shows_only_when_they_say_so()
+    public void Answers_boxed_since_joining_show_on_shared_pages_and_go_when_undone()
     {
         var f = Friends.With("Maya", "Jonas");
-        f.Rooms[0].SetGoal(6, false, "");
-        f.Rooms[0].AddByHand(2);
+        var (doc, page) = Sheet(Ink(110, 110), Box(100, 100, 60, 30)); // boxed before she shared it
+        f.Rooms[0].Share(page);
+        f.Run(4);
+        Assert.Empty(Seen(f.Rooms[1], f.Rooms[0]));
+        Finish(doc, 300);
+        f.Run(4);
+        Assert.Equal([new DonePage("4.12", 1)], Seen(f.Rooms[1], f.Rooms[0]));
+        Finish(doc, 500);
+        f.Rooms[0].StopSharing(); // drawn just before the page was turned: it still counts
         f.Run(1);
-        Assert.Null(f.Rooms[1].CountOf(f.Rooms[0].MyId));
-        f.Rooms[0].ShowMyCount = true;
-        f.Run(1);
-        Assert.Equal(2, f.Rooms[1].CountOf(f.Rooms[0].MyId));
+        Assert.Equal([new DonePage("4.12", 2)], Seen(f.Rooms[1], f.Rooms[0]));
+        var again = new SharedPage(doc, PageSettings.Default, "4.12", page.Page); // the same page a second time
+        f.Rooms[0].Share(again);
+        doc.Remove([doc.Strokes[^1]]);
+        f.Run(4);
+        Assert.Equal([new DonePage("4.12", 1)], Seen(f.Rooms[1], f.Rooms[0]));
     }
 
     [Fact]
-    public void A_goal_can_be_changed_corrected_and_ended()
+    public void A_page_open_at_the_table_counts_from_then_on_but_only_once_it_is_shared()
     {
         var f = Friends.With("Maya", "Jonas");
-        f.Rooms[0].SetGoal(6, false, "");
-        f.Run(1);
-        f.Rooms[0].AddByHand(1); f.Rooms[0].AddByHand(1); f.Rooms[0].AddByHand(-1); f.Rooms[1].AddByHand(-1);
-        f.Rooms[1].SetGoal(4, false, "dams"); // a new size keeps what is done
-        f.Run(2);
-        Assert.Equal((1, 4), (f.Rooms[0].Progress!.Done, f.Rooms[0].Progress!.Target));
-        f.Rooms[0].EndGoal();
-        f.Run(2);
-        Assert.All(f.Rooms, r => Assert.Null(r.Goal));
-        f.Rooms[0].SetGoal(3, false, ""); // a fresh one starts from nothing
-        f.Run(1);
-        Assert.Equal(0, f.Rooms[1].Progress!.Done);
+        var doc = new InkDocument();
+        Finish(doc, 100);
+        f.Rooms[0].SeePage("p1", doc.Strokes);
+        Finish(doc, 300);
+        f.Rooms[0].SeePage("p1", doc.Strokes); // coming back to it changes nothing
+        f.Run(4);
+        Assert.Empty(Seen(f.Rooms[1], f.Rooms[0]));
+        f.Rooms[0].Share(new SharedPage(doc, PageSettings.Default, "Dams", "p1"));
+        f.Run(4);
+        Assert.Equal([new DonePage("Dams", 1)], Seen(f.Rooms[1], f.Rooms[0]));
     }
 
     [Fact]
-    public void A_missed_goal_suggests_a_smaller_one()
+    public void An_old_answer_that_is_edited_or_boxed_again_is_still_an_old_one()
     {
-        Assert.Equal(8, new GoalProgress(7, 12, 5, 2, 3, 4).NextTime);
-        Assert.Equal(3, new GoalProgress(0, 12, 0, 0, 0, 4).NextTime);
-        Assert.Equal(1, new GoalProgress(0, 1, 0, 0, 0, 1).NextTime);
-        Assert.Equal(12, new GoalProgress(12, 12, 5, 7, 3, 4).NextTime);
+        var old = Stroke.CreateBlock(new MathContent(@"\boxed{x = 2}", 22, 90, 30), new Vector2(100, 100), 0xFFFFFFFF);
+        var list = new DoneList();
+        list.See("p", [old, Ink(110, 310), Box(100, 300, 60, 30)]);
+        list.Count("p", "4.12", [old.WithContent(new MathContent(@"\boxed{x = 3}", 22, 90, 30)), Ink(110, 310), Box(98, 302, 64, 30)]);
+        Assert.Empty(list.Pages);
     }
 
     [Fact]
-    public void The_goal_is_said_in_plain_words()
+    public void The_done_list_never_carries_an_answer()
     {
-        GoalInfo between = new("a", 1, 12, false, ""), each = new("a", 1, 3, true, ""), one = new("a", 1, 1, true, "");
-        Assert.Equal("12 problems between us", GoalWords.Title(between));
-        Assert.Equal("3 problems each", GoalWords.Title(each));
-        Assert.Equal("1 problem each", GoalWords.Title(one));
-        Assert.Equal("12 problems, finished between four of us.", GoalWords.Met(between, 4));
-        Assert.Equal("3 problems each, finished by two of us.", GoalWords.Met(each, 2));
-        Assert.Equal("12 problems, finished.", GoalWords.Met(between, 1));
-        Assert.Equal("9 of 12 done. Try 10 next time?", GoalWords.Missed(new GoalProgress(9, 12, 7, 2, 3, 4)));
-        Assert.Equal("3 of 4 people added something.", GoalWords.Added(new GoalProgress(9, 12, 7, 2, 3, 4)));
-        Assert.Equal("1 of 1 person added something.", GoalWords.Added(new GoalProgress(1, 12, 1, 0, 1, 1)));
+        var f = Friends.With("Maya", "Jonas");
+        var doc = new InkDocument();
+        f.Rooms[0].Share(new SharedPage(doc, PageSettings.Default, "x = 42 N"));
+        doc.Add([Stroke.CreateBlock(new MathContent(@"F = 2 a", 22, 90, 30), new Vector2(100, 60), 0xFFFFFFFF), Stroke.CreateBlock(new MathContent(@"\boxed{F = 42}", 22, 90, 30), new Vector2(100, 100), 0xFFFFFFFF)]);
+        f.Run(4);
+        Assert.Equal([new DonePage("", 1)], Seen(f.Rooms[1], f.Rooms[0])); // a page named after a line of working gives no name
+        Assert.DoesNotContain("42", string.Concat(f.Rooms[0].MyDone));
+    }
+
+    [Fact]
+    public void Turning_it_off_takes_the_list_away_at_once_and_leaving_does_too()
+    {
+        var f = Friends.With("Maya", "Jonas", "Priya");
+        var (doc, page) = Sheet();
+        f.Rooms[0].Share(page);
+        Finish(doc, 300);
+        f.Run(4);
+        Assert.Single(Seen(f.Rooms[1], f.Rooms[0]));
+        f.Rooms[0].ShowDone = false;
+        f.Run(0.5);
+        Assert.Empty(Seen(f.Rooms[1], f.Rooms[0]));
+        Assert.Single(f.Rooms[0].MyDone); // she still sees her own
+        Finish(doc, 500);
+        f.Run(12);
+        Assert.Empty(Seen(f.Rooms[1], f.Rooms[0]));
+        f.Rooms[0].ShowDone = true;
+        f.Run(0.5);
+        Assert.Equal(2, Seen(f.Rooms[1], f.Rooms[0]).Single().N);
+        f.Rooms[0].Leave();
+        f.Run(1);
+        Assert.Equal(["Jonas", "Priya"], f.Rooms[1].Members.Select(m => m.Name)); // in the order they came
+    }
+
+    [Fact]
+    public void A_strange_list_is_cut_down_and_the_words_are_plain()
+    {
+        Assert.Empty(DoneList.Clean(null));
+        Assert.Equal([new DonePage("", 999), new DonePage("4.12", 1)], DoneList.Clean([null!, new("a", 0), new(null!, 5000), new("  4.12\n", 1)]));
+        Assert.Equal(DoneList.MaxPages, DoneList.Clean(Enumerable.Repeat(new DonePage(new string('x', 500), 1), 500)).Count);
+        Assert.Equal("", DoneList.Words([]));
+        Assert.Equal("3 done", DoneList.Words([new("4.12", 1), new("", 2)]));
+        Assert.Equal(["4.12", "Dams, 2 problems", "1 without a name"], new DonePage[] { new("4.12", 1), new("Dams", 2), new("", 1) }.Select(DoneList.Words));
     }
 }

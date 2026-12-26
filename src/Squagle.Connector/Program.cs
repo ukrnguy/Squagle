@@ -34,6 +34,11 @@ var options = new McpServerOptions
         Tool(([Description("A page id from search_notes, or a page title.")] string page,
               [Description("Long pages come in parts. 1 is the first.")] int part = 1) => notes.OpenPage(page, part),
             "open_page", "Open a page", "Reads one page: text, formulas, calculations with units, graphs, shapes with sizes, checked steps, and handwriting as Windows read it."),
+        Tool(([Description("Only from the notebook with this name.")] string? notebook = null,
+              [Description("\"open\" for steps not corrected yet, \"fixed\" for corrected ones. Leave out for both.")] string? state = null,
+              [Description("Only from the last so many days. 0 is all.")] int days = 0,
+              [Description("Long lists come in parts. 1 is the first.")] int part = 1) => notes.FlaggedSteps(notebook, state, days, part),
+            "flagged_steps", "Flagged steps", "Steps in the student's own working that Squagle marked as worth another look: the page and topic, the line before, the flagged line, the reason, and whether it was fixed. Newest first. Use it to see what the student should practise."),
         Tool(([Description("The line to check, as LaTeX or typed.")] string line,
               [Description("The lines of working above it, top to bottom.")] string[]? above = null,
               [Description("What the problem states, such as \"m = 5 kg\".")] string[]? given = null) => notes.CheckLine(line, above, given),
@@ -50,6 +55,14 @@ var options = new McpServerOptions
                 "Don't solve it and don't show the finished line. Then wait for my try. Check my lines with check_line and numbers with calculate." +
                 "\n\nIf this looks like graded work, remind me once to follow my course's rules on getting help."),
             new McpServerPromptCreateOptions { Name = "hint", Title = "Give me a hint, not the answer", Description = "One hint for the problem you're on, from your own notes." }),
+        McpServerPrompt.Create(([Description("Only this notebook.")] string? notebook = null) =>
+            new ChatMessage(ChatRole.User,
+                "Quiz me on my mistakes." + (string.IsNullOrWhiteSpace(notebook) ? "" : $" Only from my notebook {notebook.Trim()}.") +
+                "\n\nLook up my flagged steps with flagged_steps, the open ones first. Make a similar problem with new numbers that needs the same kind of step. " +
+                "Ask one question at a time, then stop and wait for my answer. Don't show the solution first. " +
+                "Check my lines with check_line before you say they follow, and numbers with calculate. If a step is off, say it's worth another look and let me try again before you explain. " +
+                "Then go on to the next one. If there are no flagged steps, say so and ask what I want to practise."),
+            new McpServerPromptCreateOptions { Name = "quiz", Title = "Quiz me on my mistakes", Description = "One question at a time, from steps Squagle flagged in your own working." }),
     ],
 };
 

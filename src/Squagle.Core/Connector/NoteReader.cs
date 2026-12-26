@@ -20,6 +20,7 @@ public sealed class NoteReader(Func<ConnectorList> list)
 
     private const string NothingShared = "No notebooks are shared. The student can choose which ones in Squagle: Settings, Claude.";
     private const string NotShared = "That notebook is not shared, or there is none with that name. The student can share it in Squagle: Settings, Claude.";
+    private const string NoRecord = "The study record is not shared. The student can tick it in Squagle: Settings, Claude, Also my study record.";
     private const string NoPage = "No shared page like that. It may be in a notebook that is not shared. Use search_notes to find a page and its id.";
 
     // ------------------------------------------------------------------ search_notes
@@ -115,6 +116,49 @@ public sealed class NoteReader(Func<ConnectorList> list)
                 $"Worth another look ({StepChecker.Words(m.Reason)}, {(m.State == MistakeState.Fixed ? "fixed since" : "still open")}): from {m.LineBefore} to {m.LineAfter}"));
         }
         catch (SqliteException) { } // an unreadable record never hides the page
+    }
+
+    // ------------------------------------------------------------------ flagged_steps
+
+    /// <param name="notebook">Only this notebook.</param>
+    /// <param name="state">"open", "fixed", or nothing for both.</param>
+    /// <param name="days">Only the last so many days; 0 for all.</param>
+    public string FlaggedSteps(string? notebook = null, string? state = null, int days = 0, int part = 1)
+    {
+        var now = list();
+        if (now.Notebooks.Count == 0) return NothingShared;
+        var shared = now.Notebooks;
+        if (!string.IsNullOrWhiteSpace(notebook))
+        {
+            shared = shared.Where(n => string.Equals(n.Title, notebook.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+            if (shared.Count == 0) return NotShared;
+        }
+        if (now.StudyRecord is not { } record) return NoRecord;
+        MistakeState? only = null;
+        switch (state?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "all": break;
+            case "open": only = MistakeState.Open; break;
+            case "fixed": only = MistakeState.Fixed; break;
+            default: return "The state can be open or fixed. Leave it out for both.";
+        }
+        List<StudyRecord.FlaggedLine> steps;
+        try { steps = StudyRecord.ReadFlagged(record); }
+        catch (SqliteException) { return "The study record couldn't be read just now. Try again."; }
+        var from = days > 0 ? DateOnly.FromDateTime(DateTime.Now).AddDays(-Math.Min(days, 3650)) : DateOnly.MinValue;
+        steps = steps.Where(s => (only is null || s.State == only) && s.Day >= from && shared.Any(n => n.Id == s.Notebook)).ToList();
+
+        // Read opens a notebook only if it is still the one that was shared. A page that was deleted takes its steps along.
+        var pages = new Dictionary<(string, string), string>();
+        var lines = new List<string>();
+        foreach (var n in shared.Where(n => steps.Any(s => s.Notebook == n.Id)))
+            if (Read(n, store => { foreach (var p in store.Pages()) pages[(n.Id, p.Id)] = $"{n.Title} > {p.Title}"; }) is { } problem) lines.Add($"{n.Title}: {problem}");
+        foreach (var s in steps)
+            if (pages.TryGetValue((s.Notebook, s.Page), out var name))
+                lines.Add($"- {name}{(s.Topic.Length > 0 ? $" (topic {s.Topic})" : "")}, page id {s.Page}, {(s.State == MistakeState.Fixed ? "fixed" : "still open, flagged")} {s.Day:yyyy-MM-dd}, {StepChecker.Words(s.Reason)}: "
+                    + (s.LineBefore.Length > 0 ? $"line before {s.LineBefore} ; flagged line {s.LineAfter}" : $"first line {s.LineAfter}, its two sides don't match"));
+        if (lines.Count == 0) return "No flagged steps there. Squagle only knows steps the student had it check with Check my math.";
+        return AsNotes([.. lines.Prepend("Steps Squagle flagged as worth another look, newest first:")], part);
     }
 
     // ------------------------------------------------------------------ check_line and calculate

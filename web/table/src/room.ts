@@ -1,5 +1,5 @@
-import { Goal, type Progress } from "./goal.js";
-import { type GoalInfo, type Message, type Point, packPoints } from "./messages.js";
+import { cleanDone } from "./done.js";
+import { type DonePage, type Message, type Point, packPoints } from "./messages.js";
 import { type Line as Ink, WatchedPage, lineFrom } from "./page.js";
 import type { Line } from "./relay.js";
 import { Wire, fromBase64, newId } from "./wire.js";
@@ -9,7 +9,7 @@ export const MAX_PEOPLE = 5, MAX_NAME = 24;
 export const COLOURS = [0xff6fa8d6, 0xff5dbb77, 0xffb08bd9, 0xffd98ba8, 0xff8fb8b0];
 const HERE_EVERY = 10_000, GONE_AFTER = 35_000, ASK_AGAIN = 4_000, MARK_LIFE = 30_000, MARK_FADE = 8_000, MAX_MARKS = 80;
 
-export interface Member { id: string; name: string; colour: number; title: string | null; thumb: Blob | null; share: string | null; rev: number; watch: string | null; show: boolean; seen: number }
+export interface Member { id: string; name: string; colour: number; title: string | null; thumb: Blob | null; share: string | null; rev: number; watch: string | null; done: DonePage[]; seen: number }
 export interface Mark { from: string; line: Ink; born: number }
 
 /** 1 when new, 0 when gone. */
@@ -31,13 +31,12 @@ export class Room {
   watching: string | null = null;
   page: WatchedPage | null = null;
   marks: Mark[] = [];
-  readonly goal = new Goal();
   changed: () => void = () => {};
   readonly me: string;
 
   private version = 0;
   private byHand = 0;
-  private showCount = false;
+  private showing = true;
   private readonly name: string;
   private readonly inbox: unknown[] = [];
   private fast: string[] = [];
@@ -66,10 +65,10 @@ export class Room {
   }
 
   get live(): boolean { return this.state === "joining" || this.state === "open" || this.state === "paused"; }
-  get progress(): Progress | null { return this.goal.progress(this.members.map(m => m.id)); }
   get mine(): number { return this.byHand; }
-  get showMine(): boolean { return this.showCount; }
-  set showMine(on: boolean) { this.showCount = on; this.sendHere = true; }
+  /** Whether the table sees how many I finished. Off takes it away from everyone at once. */
+  get showDone(): boolean { return this.showing; }
+  set showDone(on: boolean) { this.showing = on; this.sendHere = true; }
   member(id: string | null): Member | undefined { return this.members.find(m => m.id === id); }
 
   watch(id: string | null): void {
@@ -101,18 +100,9 @@ export class Room {
 
   /** Problems I finished: one more, or one back. */
   count(n: number): void {
-    if (!this.goal.open) return;
-    this.byHand = Math.max(0, this.byHand + n);
-    this.goal.put(this.me, { c: 0, h: this.byHand });
+    this.byHand = Math.min(999, Math.max(0, this.byHand + n));
     this.sendHere = true;
     this.changed();
-  }
-
-  /** What someone did, or null when they keep it to themselves. */
-  countOf(id: string): number | null {
-    if (!this.goal.open || (id !== this.me && !this.member(id)?.show)) return null;
-    const p = this.goal.parts.get(id);
-    return p ? p.c + p.h : 0;
   }
 
   leave(): void { this.end("left"); }
@@ -153,8 +143,8 @@ export class Room {
         if (this.sendHere || now - this.lastHere >= HERE_EVERY) {
           [this.sendHere, this.lastHere] = [false, now];
           this.say({
-            t: "here", name: this.name, rev: 0, watch: this.watching ?? undefined, goal: this.goal.info ?? undefined,
-            parts: this.goal.open ? Object.fromEntries(this.goal.parts) : undefined, show: this.showCount,
+            t: "here", name: this.name, rev: 0, watch: this.watching ?? undefined,
+            done: this.showing && this.byHand > 0 ? [{ p: "", n: this.byHand }] : undefined,
           });
         }
       }
@@ -218,8 +208,7 @@ export class Room {
       case "here":
         if (!who) { if (this.state === "open" && this.first) this.seat(from, m.name, 0, now); break; }
         if (who.share !== (m.share ?? null)) who.thumb = null;
-        Object.assign(who, { share: m.share ?? null, title: m.share ? m.title ?? "" : null, rev: m.rev ?? 0, watch: m.watch ?? null, show: !!m.show });
-        this.hearGoal(from, m.goal, m.parts);
+        Object.assign(who, { share: m.share ?? null, title: m.share ? m.title ?? "" : null, rev: m.rev ?? 0, watch: m.watch ?? null, done: cleanDone(m.done) });
         if (from === this.watching) this.followWatched();
         this.changed();
         break;
@@ -256,18 +245,8 @@ export class Room {
     if (this.marks.filter(x => x.from === m.from).length > MAX_MARKS) this.marks.splice(this.marks.findIndex(x => x.from === m.from), 1);
   }
 
-  private hearGoal(from: string, info: GoalInfo | undefined, parts: Parameters<Goal["merge"]>[1]): void {
-    if (!info) return;
-    if (this.goal.hear(info)) {
-      this.byHand = 0;
-      this.goal.merge(from, parts, id => id === this.me); // new to me: take the whole list as it is told
-      if (this.goal.open) this.goal.put(this.me, { c: 0, h: 0 });
-    }
-    if (info.id === this.goal.info?.id) this.goal.merge(from, parts, id => !!this.member(id));
-  }
-
   private newMember(id: string, name: string, colour: number, now: number): Member {
-    return { id, name: cleanName(name), colour, title: null, thumb: null, share: null, rev: 0, watch: null, show: false, seen: now };
+    return { id, name: cleanName(name), colour, title: null, thumb: null, share: null, rev: 0, watch: null, done: [], seen: now };
   }
 
   /** Gives someone a seat if one is free. The first in line answers, or the next when they stay silent. */

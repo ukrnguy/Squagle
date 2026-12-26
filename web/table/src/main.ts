@@ -1,3 +1,4 @@
+import { doneWords, pageWords } from "./done.js";
 import { SupabaseLine } from "./relay.js";
 import { COLOURS, type Member, Room, type State, cleanName } from "./room.js";
 import { PageView } from "./view.js";
@@ -17,6 +18,7 @@ let line: SupabaseLine | null = null;
 let beat: ReturnType<typeof setInterval> | undefined;
 let dirty = false;
 let faces = new Map<Blob, string>();
+const opened = new Set<string>(); // whose finished pages are shown by name
 
 const ENDINGS: Partial<Record<State, string>> = {
   full: "That table is full. Five people fit.",
@@ -87,6 +89,7 @@ function getUp(words: string): void {
   [room, line, chose] = [null, null, false];
   for (const url of faces.values()) URL.revokeObjectURL(url);
   faces = new Map();
+  opened.clear();
   view.show(null, "");
   table.hidden = true;
   door.hidden = false;
@@ -127,7 +130,7 @@ function show(r: Room): void {
   const others = r.members.filter(m => m.id !== r.me);
   people.replaceChildren(...others.map(m => tile(r, m)));
   if (!others.length) people.append(el("p", "quiet", "Nobody else is here yet."));
-  goal(r);
+  finished(r);
   if (focus) people.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus();
 }
 
@@ -150,32 +153,33 @@ function tile(r: Room, m: Member): HTMLElement {
   const dot = el("i");
   dot.style.background = css(m.colour);
   who.append(dot, el("b", "", m.name));
-  const count = r.countOf(m.id);
-  const state = (muted ? "Muted" : m.title === null ? "Not sharing" : m.title || "Sharing a page") + (count === null ? "" : `, ${count} done`);
+  const state = muted ? "Muted" : m.title === null ? "Not sharing" : m.title || "Sharing a page";
   look.append(who, el("span", "quiet", state));
   look.setAttribute("aria-label", open ? `Look at ${m.name}'s page: ${state}` : `${m.name}: ${state}`);
   if (r.watching === m.id) look.setAttribute("aria-current", "true");
   const mute = button(muted ? "Unmute" : "Mute", () => r.mute(m.id, !muted), muted ? `Unmute ${m.name}` : `Mute ${m.name}, only for you`);
   mute.dataset.key = "mute" + m.id;
-  box.append(look, mute);
+  box.append(look);
+  if (m.done.length && !muted) {
+    const open = opened.has(m.id), words = doneWords(m.done);
+    const count = button(words, () => { if (!opened.delete(m.id)) opened.add(m.id); show(r); }, `${m.name}: ${words}`);
+    count.dataset.key = "done" + m.id;
+    count.setAttribute("aria-expanded", String(open));
+    box.append(count);
+    if (open) {
+      const names = el("ul", "names quiet");
+      names.append(...m.done.map(d => el("li", "", pageWords(d))));
+      box.append(names);
+    }
+  }
+  box.append(mute);
   return box;
 }
 
-function goal(r: Room): void {
-  const box = $("goal"), g = r.goal.open, p = r.progress;
-  box.hidden = !g || !p;
-  if (!g || !p) return;
-  $("goal-title").textContent = `${g.target} ${g.target === 1 ? "problem" : "problems"} ${g.each ? "each" : "between us"}`;
-  $("goal-topic").textContent = g.topic;
-  const bar = $("goal-bar");
-  const byApp = Math.min(p.checked, p.target), byHand = Math.min(p.byHand, p.target - byApp);
-  bar.style.setProperty("--checked", `${100 * byApp / Math.max(1, p.target)}%`);
-  bar.style.setProperty("--hand", `${100 * (byApp + byHand) / Math.max(1, p.target)}%`);
-  bar.setAttribute("aria-label", `${p.done} of ${p.target} done, ${p.checked} checked, ${p.byHand} marked by hand`);
-  $("goal-done").textContent = `${p.done} of ${p.target}`;
-  $("goal-kinds").textContent = `${p.checked} checked, ${p.byHand} by hand`;
-  $("goal-added").textContent = p.done >= p.target ? "Goal met." : `${p.added} of ${p.people} ${p.people === 1 ? "person" : "people"} added something.`;
-  $<HTMLButtonElement>("goal-back").hidden = r.mine === 0;
+function finished(r: Room): void {
+  $("done-mine").textContent = r.mine ? `${r.mine} done` : "";
+  $<HTMLButtonElement>("done-back").hidden = r.mine === 0;
+  $<HTMLInputElement>("done-show").checked = r.showDone;
 }
 
 $("form").addEventListener("submit", e => { e.preventDefault(); void sitDown(); });
@@ -184,9 +188,9 @@ $("marker").onclick = () => {
   view.markAll = !view.markAll;
   $("marker").setAttribute("aria-pressed", String(view.markAll));
 };
-$("goal-one").onclick = () => room?.count(1);
-$("goal-back").onclick = () => { room?.count(-1); if (room?.mine === 0) $("goal-one").focus(); };
-$<HTMLInputElement>("goal-show").onchange = e => { if (room) room.showMine = (e.target as HTMLInputElement).checked; };
+$("done-one").onclick = () => room?.count(1);
+$("done-back").onclick = () => { room?.count(-1); if (room?.mine === 0) $("done-one").focus(); };
+$<HTMLInputElement>("done-show").onchange = e => { if (room) room.showDone = (e.target as HTMLInputElement).checked; };
 for (const b of document.querySelectorAll<HTMLButtonElement>(".report")) b.onclick = () => {
   // Opens the person's own email app. Only the time is filled in: no names and nothing from a page.
   const time = new Date().toISOString().slice(0, 16).replace("T", " ");
