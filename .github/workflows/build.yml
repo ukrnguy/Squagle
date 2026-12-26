@@ -354,7 +354,8 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA 'Squagle\selftest.log'
           Remove-Item $log -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -ArgumentList '--selftest-recognition' -PassThru
-          for ($i = 0; $i -lt 150 -and -not (Test-Path $log); $i++) { Start-Sleep -Seconds 2 }
+          # About 20 readings, up to 25 s each on a slow runner. Stops early if the app closes.
+          for ($i = 0; $i -lt 300 -and -not (Test-Path $log) -and -not $p.HasExited; $i++) { Start-Sleep -Seconds 2 }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id }
           if (-not (Test-Path $log)) {
             $crash = Join-Path $env:LOCALAPPDATA 'Squagle\crash.log'
