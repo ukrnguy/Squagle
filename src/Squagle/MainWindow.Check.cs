@@ -364,7 +364,7 @@ public sealed partial class MainWindow
         var others = line.Read.Others.Where(o => o != line.Read.Latex).Take(4).ToList();
         if (others.Count > 0)
         {
-            body.Children.Add(TableText("Did you write one of these?", muted: true));
+            body.Children.Add(PanelText("Did you write one of these?", muted: true));
             foreach (var other in others)
             {
                 var pick = new Button { Content = FormulaPicture(other), Padding = new Thickness(12, 6, 12, 6), MinHeight = 44, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
@@ -373,7 +373,7 @@ public sealed partial class MainWindow
                 body.Children.Add(pick);
             }
         }
-        body.Children.Add(TableText("Or correct it here:", muted: true));
+        body.Children.Add(PanelText("Or correct it here:", muted: true));
         body.Children.Add(box);
         body.Children.Add(preview);
         var dialog = new ContentDialog
@@ -433,13 +433,12 @@ public sealed partial class MainWindow
 
     private void ShowCheckPanel()
     {
-        if (_tablePanel?.Visibility == Visibility.Visible) ToggleTable(); // one panel on this side at a time
         if (_checkPanel is null)
         {
             _checkBody = new StackPanel { Spacing = 10 };
             _checkPanel = new Border
             {
-                Width = TablePanelWidth, HorizontalAlignment = HorizontalAlignment.Right,
+                Width = SidePanelWidth, HorizontalAlignment = HorizontalAlignment.Right,
                 Child = new ScrollViewer { Content = _checkBody, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 Background = B(BarColor), BorderBrush = B(LineColor), BorderThickness = new Thickness(1, 0, 0, 0),
                 Padding = new Thickness(14, 10, 14, 12), Visibility = Visibility.Collapsed,
@@ -449,7 +448,7 @@ public sealed partial class MainWindow
         }
         if (_checkPanel.Visibility == Visibility.Visible) return;
         _checkPanel.Visibility = Visibility.Visible;
-        Surface.CoveredRight = TablePanelWidth;
+        Surface.CoveredRight = SidePanelWidth;
         RebuildCheckPanel();
         AnimateIn(_checkPanel, 6);
     }
@@ -467,7 +466,7 @@ public sealed partial class MainWindow
         if (_checkPanel?.Visibility != Visibility.Visible) return;
         _checkBody.Children.Clear();
         var head = new Grid();
-        head.Children.Add(TableHead("Check my math"));
+        head.Children.Add(PanelHead("Check my math"));
         var close = ChromeButton(Icon("close", MutedColor));
         close.HorizontalAlignment = HorizontalAlignment.Right;
         AutomationProperties.SetName(close, "Close the check panel");
@@ -475,14 +474,14 @@ public sealed partial class MainWindow
         head.Children.Add(close);
         _checkBody.Children.Add(head);
 
-        _checkStatusText = TableText(_checkStatus.Length > 0 ? _checkStatus : MarksSummary());
+        _checkStatusText = PanelText(_checkStatus.Length > 0 ? _checkStatus : MarksSummary());
         AutomationProperties.SetLiveSetting(_checkStatusText, AutomationLiveSetting.Polite);
         _checkBody.Children.Add(_checkStatusText);
-        _checkBody.Children.Add(TableAction("Check", CheckNow, main: true, name: "Check this page"));
+        _checkBody.Children.Add(PanelAction("Check", CheckNow, main: true, name: "Check this page"));
 
-        _checkBody.Children.Add(TableText(CheckPromise, muted: true));
+        _checkBody.Children.Add(PanelText(CheckPromise, muted: true));
 
-        _checkBody.Children.Add(TableHead("When marks show"));
+        _checkBody.Children.Add(PanelHead("When marks show"));
         var when = new RadioButtons();
         foreach (var words in new[] { "When I press Check", "After each line", "When I box the answer" }) when.Items.Add(words);
         when.SelectedIndex = (int)_checks.When;
@@ -490,12 +489,12 @@ public sealed partial class MainWindow
         when.SelectionChanged += (_, _) => { if (when.SelectedIndex >= 0) _ = SetCheckWhenAsync((CheckWhen)when.SelectedIndex); };
         _checkBody.Children.Add(when);
 
-        _checkBody.Children.Add(TableHead("On this page"));
+        _checkBody.Children.Add(PanelHead("On this page"));
         AddKey(LineMark.Follows, "Follows from the line above. Squagle can't check your setup.");
         AddKey(LineMark.LookAgain, "Worth another look. Tap it for the reason.");
         AddKey(LineMark.CantTell, "Can't tell, or couldn't read the line well enough.");
-        _checkBody.Children.Add(TableHead("Boxed answers"));
-        _checkBody.Children.Add(TableText("Boxing an answer ends the problem. The box turns green when every line above it holds.", muted: true));
+        _checkBody.Children.Add(PanelHead("Boxed answers"));
+        _checkBody.Children.Add(PanelText("Boxing an answer ends the problem. The box turns green when every line above it holds.", muted: true));
     }
 
     private void AddKey(LineMark mark, string words)
@@ -510,7 +509,7 @@ public sealed partial class MainWindow
             _ => new Ellipse { Width = 10, Height = 10, Stroke = B(MutedColor), StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 4, 0, 0) },
         };
         row.Children.Add(picture);
-        var text = TableText(words, muted: true);
+        var text = PanelText(words, muted: true);
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
         _checkBody.Children.Add(row);

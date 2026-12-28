@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Squagle.Connector;
 using Squagle.Ink;
-using Squagle.Table;
 
 namespace Squagle.Study;
 
@@ -60,7 +59,7 @@ public static class ProblemFinder
     private static bool Written(Stroke s) => !s.IsShape && s.Smart is null;
 
     private static bool Holds(AnswerBox box, WorkingLine line) =>
-        line.Typed is null ? line.Ink.Any(box.Hides)
+        line.Typed is null ? line.Ink.Any(box.Holds)
         : box.Box.IsBlock ? ReferenceEquals(box.Box, line.Ink[0]) && line.Typed.Contains(@"\boxed", StringComparison.Ordinal)
         : box.Area.Contains(line.Box.Center);
 

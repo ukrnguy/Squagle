@@ -153,7 +153,6 @@ public sealed partial class MainWindow
         Surface.PageLoaded(rec.Settings, rec.View);
         _thumbSaves = store.SavesCompleted;
         ChecksPageLoaded();
-        TablePageLoaded();
         UpdatePath();
         UpdatePaperChecks();
         SaveSession();
@@ -167,7 +166,6 @@ public sealed partial class MainWindow
     {
         if (_store is null || _page is null) return;
         ChecksPageLeaving();
-        TablePageLeaving();
         var store = _store;
         var pageId = _page.Id;
         var tab = _active;

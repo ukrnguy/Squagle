@@ -349,44 +349,6 @@ Needs Claude for Windows. Installing works on any plan as far as we know; note i
 6. Write in the notebook while Claude reads it: no lag and nothing lost. Move it to another shelf, ask again: it still works.
 7. By keyboard only: Tab through Settings > Claude, Space ticks a notebook. Narrator reads each name and its state.
 
-## Study table: device test
-
-Needs two PCs with Squagle (or one PC and a friend). The Table button shows once the relay address is in `TableConfig.cs`.
-
-1. Table button (or Ctrl+Shift+T) > read the rules > type a name > Start a table. Copy the link and join on the other PC.
-2. Share this page: an orange edge and "Nobody is looking yet." On the other PC tap the tile: the page opens, and new
-   writing arrives within about two seconds. The edge now names who is looking.
-3. Draw a box round an answer: the other PC shows a hatched cell. Tap "Covered. Show it" beside the box: the answer appears.
-4. Write fast for a minute while someone looks: the ink must feel the same as alone.
-5. Open another page: sharing stops and "Share this one too?" appears. Undo, a formula, a photo and a PDF page all show up.
-6. Turn Wi-Fi off for 20 seconds: "Table is paused", notes keep working. Turn it on: the page catches up by itself.
-7. A sixth person is told the table is full. Mute hides someone only for you. Only the starter can take someone off.
-8. By keyboard only, with Narrator: start, share, look at a friend's page (arrows, + and -), Esc, leave.
-
-### Marker and what you finished (after the list above)
-
-1. Look at a friend's page and circle something with the pen: it shows on both PCs in your colour and is gone after 30
-   seconds. A finger still moves the page, and two fingers zoom. The Marker button lets the mouse and a finger draw too.
-2. On the marked page press "Keep Maya's marks": they become ink in one go, and one undo takes them away.
-3. Two people mark at once while the owner writes fast: the ink must feel the same as alone.
-4. In a friend's menu hide their marker. In Settings > Study table turn all markers off. Neither tells anyone.
-5. Box an answer on a page you share: within a few seconds "1 done" is under your name on the other PC. Tap it: the page's
-   name, never the answer. Erase the box: it goes away. Answers boxed before you joined don't count.
-6. Turn "Show what I finish" off: it is gone on the other PC at once. A friend in the browser can press "I finished one".
-7. By keyboard only, with Narrator: M puts a ring in the middle of a friend's page, Ctrl K > Keep friends' marks, open a friend's "done".
-
-### Web page for iPad and Mac (after the two lists above)
-
-Needs GitHub Pages switched on (Settings > Pages > Source: GitHub Actions) and an iPad or Mac.
-
-1. Copy the table's link in Squagle and open it on the iPad: the codes are filled in. Type a name, Join: the shared page opens.
-2. Write in Squagle: the ink arrives on the iPad within about two seconds, and formulas and drawings look the same.
-3. Apple Pencil marks at once, one finger moves the page, two fingers zoom. Marker lets a finger draw. No page scroll or zoom
-   of Safari itself, and no text selection.
-4. Lock the iPad for a minute and unlock it: it comes back to the table by itself.
-5. A sixth person, a wrong second code, Mute, Report and Leave all say what they do. Try it on a phone, upright.
-6. With VoiceOver: join, look at a friend's page, count a problem, leave.
-
 ## Checkmarks: device test
 
 1. Write a problem line by line (2x + 1 = 5, 2x = 4, x = 2, then x = 3) and press the Check button or F7. First time it asks to

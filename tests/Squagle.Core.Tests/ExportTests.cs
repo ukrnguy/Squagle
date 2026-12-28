@@ -138,4 +138,12 @@ public sealed class ExportTests : IDisposable
         File.WriteAllText(path, "{ broken");
         Assert.Equal(14, AppSettings.Load(path).KeepDailyBackups);
     }
+
+    [Fact]
+    public void Settings_from_before_the_study_table_was_removed_keep_everything_else()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{ "StudyTable": true, "TableName": "Maya", "TableRulesSeen": true, "TableMarkers": false, "TableShowDone": false, "KeepDailyBackups": 30 }""");
+        Assert.Equal(30, AppSettings.Load(path).KeepDailyBackups);
+    }
 }
