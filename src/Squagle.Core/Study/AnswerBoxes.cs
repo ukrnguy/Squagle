@@ -1,21 +1,20 @@
 using System.Numerics;
 using Squagle.Ink;
 
-namespace Squagle.Table;
+namespace Squagle.Study;
 
-/// <summary>A box drawn round an answer (or a \boxed formula): its stroke, and the area inside to keep covered.</summary>
+/// <summary>A box drawn round an answer (or a \boxed formula): its stroke, and the area inside.</summary>
 public sealed record AnswerBox(Stroke Box, RectF Area)
 {
     /// <summary>
-    /// Whether a stroke belongs under the cover. One point inside is enough: showing too little is fixed with one
-    /// tap, showing too much can't be taken back.
+    /// Whether a stroke is part of the answer. One point inside is enough, so writing that runs over the edge counts.
     /// </summary>
-    public bool Hides(Stroke s) => s != Box && s.Bounds.Intersects(Area) && s.Points.Any(p => Inside(p.X, p.Y));
+    public bool Holds(Stroke s) => s != Box && s.Bounds.Intersects(Area) && s.Points.Any(p => Inside(p.X, p.Y));
 
     private bool Inside(float x, float y) => x > Area.X && x < Area.Right && y > Area.Y && y < Area.Bottom;
 }
 
-/// <summary>Finds the boxed answers on a page, so a study table covers them until their owner taps Show.</summary>
+/// <summary>Finds the boxed answers on a page. A box ends its problem.</summary>
 public static class AnswerBoxes
 {
     // A box round an answer: from a few letters to about three lines high, in page units (96 to the inch).
@@ -33,7 +32,7 @@ public static class AnswerBoxes
             }
             if (s.IsBlock || s.IsHighlighter || !IsBox(s, out var outline)) continue;
             var box = new AnswerBox(s, outline.Inflate(-2));
-            if (strokes.Any(o => o.IsBlock ? o.Bounds.Intersects(box.Area) : box.Hides(o))) found.Add(box);
+            if (strokes.Any(o => o.IsBlock ? o.Bounds.Intersects(box.Area) : box.Holds(o))) found.Add(box);
         }
         return found;
     }

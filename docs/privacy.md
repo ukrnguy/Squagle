@@ -30,21 +30,7 @@ Your notes stay on your PC. Squagle has no account, no ads and no usage tracking
   notebooks, for a quiz on them. Steps you called "Not a mistake" or "Misread" are left out. Pictures are not sent. Claude can't change your notes. Untick a notebook or turn it
   off, and Claude can't read it from the next question on; what is already in a chat stays there.
   The list of ticked notebooks is in connector.json, in the Squagle folder of your Windows user folder.
-- Study table: nothing connects until you start or join a table. Then the page you share, its title, and the name you
-  typed go to the people at your table through a relay run by Supabase. A page is sent only while someone looks at it; a
-  small picture of it goes to the table when you share. Everything is sealed on your PC with the table's second code, so the
-  relay sees only the first code, internet addresses, sizes and times. The relay stores nothing from the table. Friends can
-  take a screenshot of what they see, like anyone looking at your screen. What you draw with the marker goes to the table
-  too. How many answers you boxed since you joined goes along with the titles of the shared pages they are on, never an answer
-  or your working. Turn off "Show what I finish" and it is gone for everyone at once.
-- The study table's web page, for friends without Windows, works the same way and keeps only your name, in your browser.
-  GitHub hosts the page, so it sees internet addresses like any website. The codes in a link never reach GitHub.
 - Python code blocks: code you run can do whatever you wrote, including use the internet.
-
-## Not in this version
-
-The study feed and Ask Claude are planned. Each will be off until you turn it on,
-and this page will say what it sends before it ships.
 
 ## Removing everything
 
