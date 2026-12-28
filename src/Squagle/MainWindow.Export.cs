@@ -157,7 +157,7 @@ public sealed partial class MainWindow
     {
         var s = Surface.Settings;
         if (s.Layout == PageLayout.Pages)
-            return Enumerable.Range(0, Math.Max(1, Surface.PageCount)).Select(i => PageGeometry.PageRect(s.Size, i)).ToList();
+            return Enumerable.Range(0, PageGeometry.WrittenPageCount(s.Size, Surface.Document.ContentBottom)).Select(i => PageGeometry.PageRect(s.Size, i)).ToList();
         var pdfPages = Surface.Document.Strokes.Where(x => x.Block is PdfPageContent).Select(x => x.Bounds).OrderBy(r => r.Y).ThenBy(r => r.X).ToList();
         if (pdfPages.Count > 0) return pdfPages;
         var all = RectF.Empty;
@@ -269,7 +269,7 @@ public sealed partial class MainWindow
             if (file is null) return;
             var (bytes, sheets) = await BuildPdfAsync();
             await FileIO.WriteBytesAsync(file, bytes);
-            ShowNotice($"Saved {file.Name}: {sheets} page(s)");
+            ShowNotice($"Saved {file.Name}: {sheets} page{(sheets == 1 ? "" : "s")}");
         }
         catch (Exception ex)
         {
@@ -548,7 +548,6 @@ public sealed partial class MainWindow
     }
 
     private const string UpdateRepo = "https://github.com/ukrnguy/Squagle";
-    private Velopack.UpdateInfo? _pendingUpdate;
 
     private async Task CheckForUpdatesAsync(bool quiet)
     {
@@ -568,8 +567,13 @@ public sealed partial class MainWindow
             }
             string version = info.TargetFullRelease.Version.ToString();
             await manager.DownloadUpdatesAsync(info);
-            _pendingUpdate = info;
             Surface.Diagnostics.Log($"Update {version} downloaded");
+            if (quiet)
+            {
+                // Found on its own, maybe mid-sentence: never put a dialog in front of the pen.
+                ShowNotice($"Squagle {version} is ready. It installs the next time you start Squagle.");
+                return;
+            }
             if (await ConfirmAsync("Update ready", $"Squagle {version} is downloaded. Restart now to use it? Your notes are saved first.", "Restart"))
             {
                 ShutdownLibrary();
@@ -578,13 +582,13 @@ public sealed partial class MainWindow
             }
             else
             {
-                ShowNotice($"Squagle {version} installs the next time you close it.");
+                ShowNotice($"Squagle {version} installs the next time you start Squagle.");
             }
         }
         catch (Exception ex)
         {
             Surface.Diagnostics.Log("Update check failed: " + ex.Message);
-            if (!quiet) ShowNotice("Couldn't check for updates. If the repository is private, add a token in Settings.");
+            if (!quiet) ShowNotice("Couldn't check for updates. Check your internet and try again.");
         }
     }
 #endif

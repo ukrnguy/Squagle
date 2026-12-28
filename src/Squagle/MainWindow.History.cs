@@ -143,7 +143,7 @@ public sealed partial class MainWindow
             var settings = AppSettings.Load(AppSettings.DefaultPath());
             var plan = new Backups(settings.BackupFolder ?? Backups.DefaultFolder(), settings.KeepDailyBackups, settings.KeepWeeklyBackups);
             string library = NotebookPaths.DefaultFolder();
-            int restored = plan.ApplyPendingRestore(library, DateTime.Now);
+            int restored = RestoreIfAsked(plan, library);
             if (restored > 0)
             {
                 Surface.Diagnostics.Log($"Restored {restored} notebook(s) from a backup; the replaced files are in Backups\\Replaced");
@@ -164,6 +164,17 @@ public sealed partial class MainWindow
         {
             Surface.Diagnostics.Log("Backup before update failed: " + ex.Message);
             App.LogCrash("backup before update", ex);
+        }
+    }
+
+    private int RestoreIfAsked(Backups plan, string library)
+    {
+        try { return plan.ApplyPendingRestore(library, DateTime.Now); }
+        catch (Exception ex)
+        {
+            App.LogCrash("restore", ex);
+            _startNotice = "Couldn't restore that backup, so your notebooks are as they were. You can try again in Settings.";
+            return 0;
         }
     }
 

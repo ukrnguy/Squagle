@@ -361,4 +361,12 @@ public sealed class CheckmarkTests : IDisposable
         Assert.True(below.Frame.Y >= line.Bottom);
         Assert.True(below.Frame.Right <= 420);
     }
+
+    [Theory]
+    [InlineData(1f, 1)]
+    [InlineData(0.89f, 1)] // a Letter sheet fitted beside the tabs on a small laptop
+    [InlineData(0.75f, 1)]
+    [InlineData(0.5f, 2)]
+    public void A_note_only_grows_when_its_cells_get_hard_to_tap(float zoom, int squares) =>
+        Assert.Equal(squares * Squagle.Pages.PageGeometry.GridSpacing, Squagle.Study.MarkPanel.UnitFor(Squagle.Pages.PageGeometry.GridSpacing, zoom), 3);
 }

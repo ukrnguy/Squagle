@@ -31,6 +31,9 @@ public static class Program
         }
 #endif
 
+        // Opened twice, the two would write over each other's undo history: show the one that is running instead.
+        if (!Platform.SingleInstance.Claim()) return 0;
+
         Platform.SessionMarker.Begin(typeof(Program).Assembly.GetName().Version?.ToString() ?? "?");
         Platform.StartupTrace.Mark("installer check");
         XamlCheckProcessRequirements();

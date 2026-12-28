@@ -69,11 +69,7 @@ public sealed partial class MainWindow
         _library = new Library(NotebookPaths.DefaultFolder());
         StartInkIndexing();
         StartChecking();
-        _library.OpenFailed += (path, ex) =>
-        {
-            Surface.Diagnostics.Log($"Skipped notebook {System.IO.Path.GetFileName(path)}: {ex.Message}");
-            App.LogCrash("open notebook " + path, ex);
-        };
+        _library.OpenFailed += TellNotebookSkipped;
         BuildRail();
         SetupSearch();
         Surface.PdfDropped += file => _ = ImportPdfAsync(file);
@@ -92,7 +88,7 @@ public sealed partial class MainWindow
         {
             var notebooks = _library.Notebooks();
             var store = notebooks.FirstOrDefault(n => string.Equals(n.FilePath, System.IO.Path.GetFullPath(NotebookPaths.DefaultNotebook()), StringComparison.OrdinalIgnoreCase))
-                ?? notebooks.FirstOrDefault() ?? throw new System.IO.IOException("No notebook could be opened.");
+                ?? notebooks.FirstOrDefault() ?? _library.CreateNotebook(NotebookPaths.DefaultNotebookName); // none opens: a new one, beside them
             var rec = store.OpenLastPage();
             _tabs.Add(new Tab(store, rec.Id) { Title = rec.Title, Thumb = store.LoadThumbnail(rec.Id) });
             active = 0;
@@ -134,12 +130,8 @@ public sealed partial class MainWindow
     private void WatchStore(NotebookStore store)
     {
         if (!_watched.Add(store)) return;
-        store.SaveFailed += ex => DispatcherQueue.TryEnqueue(() =>
-        {
-            _storeStatus = "save failed, retrying: " + ex.Message;
-            Surface.Diagnostics.Log("Autosave failed, retrying: " + ex.Message);
-            App.LogCrash("autosave", ex);
-        });
+        store.SaveFailed += ex => DispatcherQueue.TryEnqueue(() => OnSaveFailed(store, ex));
+        store.ChangeSkipped += ex => DispatcherQueue.TryEnqueue(() => OnChangeSkipped(ex));
     }
 
     // ---------------------------------------------------------------- switching pages
@@ -204,6 +196,7 @@ public sealed partial class MainWindow
     {
         if (tab == _active || _switching) return;
         _switching = true;
+        var before = _active;
         try
         {
             await LeavePageAsync();
@@ -212,6 +205,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             App.LogCrash("switch page", ex);
+            StayOn(before);
             ShowNotice("Couldn't open that page: " + ex.Message);
         }
         finally
@@ -406,7 +400,8 @@ public sealed partial class MainWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Narrow: the sheet number has the whole width, or "S-01" is cut off.
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         grid.Children.Add(new Border { Background = B(spine), Margin = new Thickness(0, 8, 0, 8), Opacity = active ? 1 : 0.55 });

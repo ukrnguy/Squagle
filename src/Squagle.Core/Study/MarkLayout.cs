@@ -82,5 +82,9 @@ public sealed record MarkPanel(RectF Frame, float Unit, IReadOnlyList<RectF> Cel
         return new MarkPanel(new RectF(x, y, w, h), u, Enumerable.Range(0, cells).Select(i => new RectF(x + i * each, y + h - 2 * u, each, 2 * u)).ToList());
     }
 
-    public static float UnitFor(float grid, float scale) => grid * MathF.Max(1, MathF.Ceiling(36 / (2 * grid * MathF.Max(scale, 0.01f)) - 0.001f));
+    /// <summary>The least height of a cell on screen. A sheet fitted to a laptop sits at 75 to 95%, where the note must keep its normal size.</summary>
+    private const float TapHeight = 28;
+
+    /// <summary>One square of the note: a whole number of grid squares.</summary>
+    public static float UnitFor(float grid, float scale) => grid * MathF.Max(1, MathF.Ceiling(TapHeight / (2 * grid * MathF.Max(scale, 0.01f)) - 0.001f));
 }

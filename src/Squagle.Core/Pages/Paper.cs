@@ -84,6 +84,14 @@ public static class PageGeometry
         return Math.Max(2, last + 2);
     }
 
+    /// <summary>How many sheets to export: up to the last one with something on it, without the empty one kept for writing.</summary>
+    public static int WrittenPageCount(PaperSize size, float contentBottom)
+    {
+        if (float.IsNaN(contentBottom) || contentBottom <= 0) return 1;
+        var (_, h) = SizeOf(size);
+        return Math.Min((int)MathF.Floor(contentBottom / (h + PageGap)) + 1, PageCount(size, contentBottom));
+    }
+
     /// <summary>Indices of the sheets that overlap a world rectangle.</summary>
     public static (int First, int Last) PagesIn(PaperSize size, RectF world, int pageCount)
     {

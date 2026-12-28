@@ -332,6 +332,35 @@ jobs:
           }
           "10 of 10 starts stayed up"
 
+      # Opening it twice must not give two windows on the same notebook. Then the window is made as narrow as an upright tablet.
+      - name: Opened twice, and a narrow window
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $first = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          Start-Sleep -Seconds 6
+          $second = Start-Process -FilePath publish/Squagle-x64/Squagle.exe -PassThru
+          if (-not $second.WaitForExit(15000)) { throw "A second Squagle opened beside the first" }
+          if ($first.HasExited) { throw "The first Squagle closed when it was opened again" }
+          "Opened twice: one window"
+          Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r);'
+          $first.Refresh()
+          [Win.Api]::ShowWindow($first.MainWindowHandle, 9) | Out-Null
+          [Win.Api]::MoveWindow($first.MainWindowHandle, 0, 0, 800, 740, $true) | Out-Null
+          Start-Sleep -Seconds 2
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $bmp.Save("screenshots/narrow.png")
+          "NARROW-BASE64-BEGIN"
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("screenshots/narrow.png"))
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)) }
+          "NARROW-BASE64-END"
+          Stop-Process -Id $first.Id
+          Wait-Process -Id $first.Id -Timeout 15 -ErrorAction SilentlyContinue
+
       # The formula models (118 MB + 120 MB for MFR 1.5, compared in the self-test) are cached between runs, keyed on its pinned revision.
       - name: Cache formula model
         if: matrix.platform == 'x64'

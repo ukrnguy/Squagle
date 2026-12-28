@@ -16,7 +16,7 @@ public sealed record NumberPanel(RectF Frame, RectF Ruler, RectF Keep, RectF Put
     /// <param name="scale">Zoom: far out, cells take more squares so a pen can still hit them.</param>
     public static NumberPanel Layout(RectF number, RectF block, float top, float grid, Vector2 origin, float scale)
     {
-        float u = grid * MathF.Max(1, MathF.Ceiling(36 / (2 * grid * MathF.Max(scale, 0.01f)) - 0.001f));
+        float u = Squagle.Study.MarkPanel.UnitFor(grid, scale); // the same size as a mark's note
         float Down(float v, float o) => o + MathF.Floor((v - o) / grid + 0.001f) * grid;
         float Up(float v, float o) => o + MathF.Ceiling((v - o) / grid - 0.001f) * grid;
 
